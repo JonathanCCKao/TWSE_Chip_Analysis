@@ -2,8 +2,8 @@ name: Daily & Weekly Chip Strategy Report
 
 on:
   schedule:
-    # 1. 每日盤後快報：每週一至週五 台北時間 17:30 (UTC 09:30)
-    - cron: '30 9 * * 1-5'
+    # 1. 每日盤後快報：每週一至週五 台北時間 21:45 (UTC 13:45) — 確保資券與借券/借券賣出已結算完成
+    - cron: '45 13 * * 1-5'
     # 2. 集保籌碼週報：每週六 台北時間 10:00 (UTC 02:00) — 等待台灣集保結算所釋出當週最新數據
     - cron: '0 2 * * 6'
   workflow_dispatch:

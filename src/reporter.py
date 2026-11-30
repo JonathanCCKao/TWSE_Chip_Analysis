@@ -2453,17 +2453,19 @@ class ChipReporter:
         sbl_short_lbl = sbl_sig.get("short", "中性平穩")
         sbl_tone = sbl_sig.get("tone", "neutral")
         sbl_status_html = f"<span class='{'val-red' if sbl_tone == 'bull' else ('val-green' if sbl_tone == 'bear' else '')}'>{sbl_short_lbl}</span>"
+        sbl_b_bal_str = f"{sbl_b_bal:,} 張" if (sbl_b_bal > 0 or sbl_s_bal == 0) else "— (僅有借券賣出)"
+        sbl_b_diff_str = f"{sbl_b_diff:+,} 張" if (sbl_b_bal > 0 or sbl_s_bal == 0) else "—"
         card_sbl = f"""
             <div class="radar-card">
                 <div class="radar-card-title">🏦 借券與借券賣出 (大戶空方/避險)</div>
                 <div class="radar-items">
                     <div class="radar-item">
                         <div class="radar-label">借券總餘額</div>
-                        <div class="radar-val">{sbl_b_bal:,} 張</div>
+                        <div class="radar-val">{sbl_b_bal_str}</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">借券淨增減</div>
-                        <div class="radar-val {'val-green' if sbl_b_diff > 0 else ('val-red' if sbl_b_diff < 0 else '')}">{sbl_b_diff:+,} 張</div>
+                        <div class="radar-val {'val-green' if sbl_b_diff > 0 else ('val-red' if sbl_b_diff < 0 else '')}">{sbl_b_diff_str}</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">借券賣出餘額</div>

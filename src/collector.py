@@ -31,8 +31,15 @@ def _clean_number(val_str: str) -> float:
     except ValueError:
         return 0.0
 
+_BLOCKED_HOSTS: set = set()
+
+
 def _safe_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 15, retries: int = 2) -> Optional[requests.Response]:
-    """具備自動重試機制的 HTTP GET"""
+    """具備自動重試與 DNS 熔斷機制的 HTTP GET"""
+    from urllib.parse import urlparse
+    host = urlparse(url).netloc
+    if host in _BLOCKED_HOSTS:
+        return None
     if headers is None:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -44,6 +51,10 @@ def _safe_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int =
                 return resp
             logger.warning(f"請求 {url} 回傳狀態碼: {resp.status_code} (嘗試 {attempt + 1}/{retries + 1})")
         except Exception as e:
+            if "NameResolutionError" in str(e) or "Failed to resolve" in str(e):
+                _BLOCKED_HOSTS.add(host)
+                logger.warning(f"🌐 [DNS 熔斷] 無法解析 {host}，本次執行後續請求將直接切換備援資料源")
+                return None
             if attempt == retries:
                 logger.error(f"請求 {url} 失敗: {e}")
                 return None

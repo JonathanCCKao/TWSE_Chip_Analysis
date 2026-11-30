@@ -176,6 +176,29 @@ def run(
         disp_data = fetch_shareholding_dispersion(stock_id, db=db, force_refresh=force_refresh)
         profile_data = fetch_volume_profile_and_fundamentals(stock_id, anchor_date=anchor_date)
 
+        # 2.2.1 資料完整性自動檢核與單次補抓 (Data Completeness Guard)
+        missing_dims = []
+        if not inst_data:
+            inst_data = fetch_institutional_investors(stock_id)
+            if not inst_data:
+                missing_dims.append("三大法人")
+        if not margin_data:
+            margin_data = fetch_margin_trading(stock_id)
+            if not margin_data:
+                missing_dims.append("融資融券")
+        if not sbl_data:
+            sbl_data = fetch_sbl_trading(stock_id, trade_date=anchor_date)
+            if not sbl_data:
+                missing_dims.append("借券/借券賣出")
+        if not day_trade_data:
+            day_trade_data = fetch_day_trading_ratio(stock_id, trade_date=anchor_date)
+            if not day_trade_data:
+                missing_dims.append("當沖比")
+        if missing_dims:
+            logger.warning(f"🛡️ [Data Audit] {display_label} 補抓後仍缺漏維度: {', '.join(missing_dims)}")
+        else:
+            logger.info(f"🛡️ [Data Audit] {display_label} 核心籌碼維度 100% 完整通過")
+
         # 2.3 全量量化運算 (真假外資、集保大戶、籌碼峰支撐、1年期波段高手基因庫)
         logger.info(f"--> [Quant] 正在執行多週期量化運算、籌碼峰位階與 1 年期波段高手認證...")
         metrics = quant.analyze_stock(

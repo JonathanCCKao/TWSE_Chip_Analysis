@@ -51,7 +51,11 @@ def fmt_price(x: Any) -> str:
 
 
 def _big(value: float, vol_lots: float, min_lots: float, pct: float) -> bool:
-    limit = max(min_lots, (vol_lots or 0) * pct / 100.0)
+    if vol_lots and vol_lots > 0:
+        effective_min = min(min_lots, max(15.0, vol_lots * pct * 2.0 / 100.0))
+        limit = max(effective_min, vol_lots * pct / 100.0)
+    else:
+        limit = min_lots
     return abs(value or 0) >= limit
 
 

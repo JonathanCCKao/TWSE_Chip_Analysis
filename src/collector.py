@@ -331,8 +331,22 @@ def fetch_broker_daily_ledger(
     return trades
 
 
+def _calc_streak(values: List[int]) -> int:
+    """計算最新日起的連買(>0)或連賣(<0)天數，買為正數、賣為負數"""
+    if not values or values[0] == 0:
+        return 0
+    sign = 1 if values[0] > 0 else -1
+    streak = 0
+    for v in values:
+        if (sign > 0 and v > 0) or (sign < 0 and v < 0):
+            streak += 1
+        else:
+            break
+    return streak * sign
+
+
 def fetch_institutional_investors(stock_id: str) -> Optional[Dict[str, Any]]:
-    """抓取最新三大法人買賣超動態"""
+    """抓取最新三大法人買賣超動態，並解析近 20 日連買賣天數與 5D/20D 累計"""
     url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcl/zcl.djhtm?a={stock_id}"
     try:
         r = _safe_get(url, timeout=15, retries=2)
@@ -342,22 +356,45 @@ def fetch_institutional_investors(stock_id: str) -> Optional[Dict[str, Any]]:
         soup = BeautifulSoup(r.text, "html.parser")
         rows = soup.find_all("tr")
         found_header = False
+        daily_records: List[Dict[str, Any]] = []
         for row in rows:
             tds = [td.get_text(strip=True) for td in row.find_all(["td", "th"])]
             if len(tds) >= 11 and tds[0] == "日期" and "外資" in tds[1]:
                 found_header = True
                 continue
             if found_header and len(tds) >= 11:
-                return {
+                iso_d = roc_to_iso(tds[0])
+                if not iso_d:
+                    continue
+                daily_records.append({
                     "date": tds[0],
-                    "iso_date": roc_to_iso(tds[0]),
+                    "iso_date": iso_d,
                     "foreign_buy_net": int(_clean_number(tds[1])),
                     "investment_trust_net": int(_clean_number(tds[2])),
                     "dealer_net": int(_clean_number(tds[3])),
                     "institutional_total_net": int(_clean_number(tds[4])),
                     "foreign_ratio": _clean_number(tds[9]),
-                    "institutional_ratio": _clean_number(tds[10])
-                }
+                    "institutional_ratio": _clean_number(tds[10]),
+                })
+                if len(daily_records) >= 20:
+                    break
+        if not daily_records:
+            return None
+        latest = dict(daily_records[0])
+        f_list = [x["foreign_buy_net"] for x in daily_records]
+        t_list = [x["investment_trust_net"] for x in daily_records]
+        tot_list = [x["institutional_total_net"] for x in daily_records]
+        latest.update({
+            "foreign_streak": _calc_streak(f_list),
+            "trust_streak": _calc_streak(t_list),
+            "foreign_5d": sum(f_list[:5]),
+            "trust_5d": sum(t_list[:5]),
+            "total_5d": sum(tot_list[:5]),
+            "foreign_20d": sum(f_list),
+            "trust_20d": sum(t_list),
+            "total_20d": sum(tot_list),
+        })
+        return latest
     except Exception as e:
         logger.error(f"抓取 {stock_id} 三大法人資料異常: {e}")
     return None
@@ -442,7 +479,7 @@ def _fetch_sbl_daily_tables(date_yyyymmdd: str) -> Optional[Dict[str, Any]]:
     try:
         r93 = _safe_get(
             f"https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U?response=json&date={date_yyyymmdd}",
-            headers=headers, timeout=12, retries=1
+            headers=headers, timeout=18, retries=2
         )
         if r93 and r93.status_code == 200:
             j93 = r93.json()
@@ -514,6 +551,10 @@ def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Option
     else:
         base_dt = _dt.now()
 
+    best_b_info: Dict[str, int] = {}
+    best_s_info: Dict[str, int] = {}
+    best_date = ""
+
     for offset in range(6):
         check_dt = base_dt - _td(days=offset)
         if check_dt.weekday() >= 5:
@@ -525,22 +566,112 @@ def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Option
 
         b_info = tables["borrow"].get(stock_id, {})
         s_info = tables["sell"].get(stock_id, {})
-        if not b_info and not s_info:
-            continue
+        if not best_b_info and b_info:
+            best_b_info = b_info
+            best_date = best_date or tables["iso_date"]
+        if not best_s_info and s_info:
+            best_s_info = s_info
+            best_date = best_date or tables["iso_date"]
+        if best_b_info and best_s_info:
+            break
 
-        return {
-            "iso_date": tables["iso_date"],
-            "sbl_borrow_prev": b_info.get("sbl_borrow_prev", 0),
-            "sbl_borrow_today": b_info.get("sbl_borrow_today", 0),
-            "sbl_borrow_return": b_info.get("sbl_borrow_return", 0),
-            "sbl_borrow_balance": b_info.get("sbl_borrow_balance", 0),
-            "sbl_borrow_diff": b_info.get("sbl_borrow_diff", 0),
-            "sbl_sell_prev": s_info.get("sbl_sell_prev", 0),
-            "sbl_sell_today": s_info.get("sbl_sell_today", 0),
-            "sbl_sell_return": s_info.get("sbl_sell_return", 0),
-            "sbl_sell_balance": s_info.get("sbl_sell_balance", 0),
-            "sbl_sell_diff": s_info.get("sbl_sell_diff", 0),
-        }
+    if not best_b_info and not best_s_info:
+        return None
+
+    return {
+        "iso_date": best_date,
+        "sbl_borrow_prev": best_b_info.get("sbl_borrow_prev", 0),
+        "sbl_borrow_today": best_b_info.get("sbl_borrow_today", 0),
+        "sbl_borrow_return": best_b_info.get("sbl_borrow_return", 0),
+        "sbl_borrow_balance": best_b_info.get("sbl_borrow_balance", 0),
+        "sbl_borrow_diff": best_b_info.get("sbl_borrow_diff", 0),
+        "sbl_sell_prev": best_s_info.get("sbl_sell_prev", 0),
+        "sbl_sell_today": best_s_info.get("sbl_sell_today", 0),
+        "sbl_sell_return": best_s_info.get("sbl_sell_return", 0),
+        "sbl_sell_balance": best_s_info.get("sbl_sell_balance", 0),
+        "sbl_sell_diff": best_s_info.get("sbl_sell_diff", 0),
+    }
+
+
+_DAY_TRADE_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """抓取證交所 TWTB4U 個股當日沖銷成交股數與比重 (自動回溯至最近已公布交易日)"""
+    from datetime import datetime as _dt, timedelta as _td
+
+    if trade_date:
+        try:
+            base_dt = _dt.strptime(trade_date.replace("-", ""), "%Y%m%d")
+        except Exception:
+            base_dt = _dt.now()
+    else:
+        base_dt = _dt.now()
+
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    for offset in range(6):
+        check_dt = base_dt - _td(days=offset)
+        if check_dt.weekday() >= 5:
+            continue
+        ymd = check_dt.strftime("%Y%m%d")
+        if ymd not in _DAY_TRADE_CACHE:
+            day_map: Dict[str, int] = {}
+            try:
+                r = _safe_get(
+                    f"https://www.twse.com.tw/exchangeReport/TWTB4U?response=json&date={ymd}",
+                    headers=headers, timeout=12, retries=1
+                )
+                if r and r.status_code == 200:
+                    j = r.json()
+                    if j.get("stat") == "OK":
+                        for t in j.get("tables", []):
+                            rows = t.get("data", [])
+                            if len(rows) > 5:
+                                for row in rows:
+                                    if len(row) >= 4:
+                                        sid = str(row[0]).strip()
+                                        day_map[sid] = round(_clean_number(row[3]) / 1000)
+            except Exception as e:
+                logger.debug(f"TWTB4U ({ymd}) 讀取失敗: {e}")
+            if day_map:
+                _DAY_TRADE_CACHE[ymd] = {"iso_date": check_dt.strftime("%Y-%m-%d"), "data": day_map}
+            else:
+                _DAY_TRADE_CACHE[ymd] = {}
+
+        cached = _DAY_TRADE_CACHE.get(ymd) or {}
+        if cached and stock_id in cached.get("data", {}):
+            return {
+                "iso_date": cached["iso_date"],
+                "day_trade_lots": cached["data"][stock_id],
+            }
+    return None
+
+
+def fetch_monthly_revenue(stock_id: str) -> Optional[Dict[str, Any]]:
+    """抓取個股最新月營收、月增率 (MoM)、年增率 (YoY) 與累計營收年增率"""
+    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zch/zch.djhtm?a={stock_id}"
+    try:
+        r = _safe_get(url, timeout=12, retries=2)
+        if not r or r.status_code != 200:
+            return None
+        r.encoding = "big5"
+        soup = BeautifulSoup(r.text, "html.parser")
+        found_header = False
+        for tr in soup.find_all("tr"):
+            tds = [td.get_text(strip=True) for td in tr.find_all(["td", "th"])]
+            if len(tds) >= 7 and tds[0] == "年/月" and "營收" in tds[1]:
+                found_header = True
+                continue
+            if found_header and len(tds) >= 7 and "/" in tds[0]:
+                return {
+                    "rev_month": tds[0],
+                    "rev_amount_k": int(_clean_number(tds[1])),
+                    "rev_mom": _clean_number(tds[2]),
+                    "rev_yoy": _clean_number(tds[4]),
+                    "cum_rev_yoy": _clean_number(tds[6]),
+                }
+    except Exception as e:
+        logger.debug(f"抓取 {stock_id} 月營收異常: {e}")
     return None
 
 

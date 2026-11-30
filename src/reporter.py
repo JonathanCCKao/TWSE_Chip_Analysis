@@ -2370,17 +2370,23 @@ class ChipReporter:
                 poc_status = "⚠️承壓套牢"
 
         # 組裝雷達卡片：日報顯示 3 欄 (法人 + 資券 + 技術)，週報顯示完整 5 欄
+        f_streak = inst.get("foreign_streak", 0)
+        t_streak = inst.get("trust_streak", 0)
+        f_5d = inst.get("foreign_5d", 0)
+        t_5d = inst.get("trust_5d", 0)
+        f_streak_tag = f" (連{'買' if f_streak > 0 else '賣'}{abs(f_streak)}日)" if f_streak else ""
+        t_streak_tag = f" (連{'買' if t_streak > 0 else '賣'}{abs(t_streak)}日)" if t_streak else ""
         card_inst = f"""
             <div class="radar-card">
-                <div class="radar-card-title">🏛️ 三大法人單日買賣超</div>
+                <div class="radar-card-title">🏛️ 三大法人買賣超與連買趨勢</div>
                 <div class="radar-items">
                     <div class="radar-item">
-                        <div class="radar-label">外資</div>
-                        <div class="radar-val {'val-red' if f_net >= 0 else 'val-green'}">{f_net:+,} 張</div>
+                        <div class="radar-label">外資{f_streak_tag}</div>
+                        <div class="radar-val {'val-red' if f_net >= 0 else 'val-green'}">{f_net:+,} 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D {f_5d:+,})</span></div>
                     </div>
                     <div class="radar-item">
-                        <div class="radar-label">投信</div>
-                        <div class="radar-val {'val-red' if t_net >= 0 else 'val-green'}">{t_net:+,} 張</div>
+                        <div class="radar-label">投信{t_streak_tag}</div>
+                        <div class="radar-val {'val-red' if t_net >= 0 else 'val-green'}">{t_net:+,} 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D {t_5d:+,})</span></div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">自營商</div>
@@ -2440,6 +2446,9 @@ class ChipReporter:
         sbl_s_diff = sbl.get("sbl_sell_diff", 0)
         sbl_s_today = sbl.get("sbl_sell_today", 0)
         sbl_s_ret = sbl.get("sbl_sell_return", 0)
+        sbl_5d_diff = sbl.get("sbl_sell_5d_diff", 0)
+        sbl_days = sbl.get("sbl_days_count", 0)
+        sbl_trend_suffix = f" (5D {sbl_5d_diff:+,})" if sbl_days >= 2 else ""
         sbl_sig = derived.get("sbl", {}) if isinstance(derived, dict) else {}
         sbl_short_lbl = sbl_sig.get("short", "中性平穩")
         sbl_tone = sbl_sig.get("tone", "neutral")
@@ -2462,7 +2471,7 @@ class ChipReporter:
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">借券賣出淨增減</div>
-                        <div class="radar-val {'val-green' if sbl_s_diff > 0 else ('val-red' if sbl_s_diff < 0 else '')}">{sbl_s_diff:+,} 張</div>
+                        <div class="radar-val {'val-green' if sbl_s_diff > 0 else ('val-red' if sbl_s_diff < 0 else '')}">{sbl_s_diff:+,} 張<span style="font-size:0.74rem;color:var(--text-muted);">{sbl_trend_suffix}</span></div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">當日賣出 / 還券</div>
@@ -2557,21 +2566,31 @@ class ChipReporter:
         vol_status_text = derived["volume"]["text"]
         vol_status_class = derived["volume"]["css_class"]
 
+        dt_info = metrics.get("day_trade_summary", {}) or {}
+        dt_ratio = dt_info.get("day_trade_ratio")
+        dt_str = f"{dt_ratio:.1f}% ({dt_info.get('day_trade_lots', 0):,}張)" if dt_ratio is not None else "—"
+        rev_info = metrics.get("revenue_summary", {}) or {}
+        rev_str = f"{rev_info.get('rev_month', '')} YoY {rev_info.get('rev_yoy', 0):+.1f}% / MoM {rev_info.get('rev_mom', 0):+.1f}%" if rev_info.get("rev_month") else "—"
+
         card_tech = f"""
             <div class="radar-card">
-                <div class="radar-card-title">⚡ 技術面均線與量能共振</div>
+                <div class="radar-card-title">⚡ 技術面均線、當沖與營收動能</div>
                 <div class="radar-items">
                     <div class="radar-item">
                         <div class="radar-label">均線型態</div>
                         <div class="radar-val {tech_pattern_class}" style="font-weight:700;">{tech_pattern_text}</div>
                     </div>
                     <div class="radar-item">
-                        <div class="radar-label">成交放量比 (vs 5MA量)</div>
-                        <div class="radar-val {vol_status_class}">{vol_status_text}</div>
+                        <div class="radar-label">成交放量比 / 真實當沖比</div>
+                        <div class="radar-val {vol_status_class}">{vol_status_text} <span style="font-size:0.75rem;color:var(--text-muted);">｜ 當沖 {dt_str}</span></div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">5MA / 20MA (月線)</div>
                         <div class="radar-val">{fmt_price(t_ma5)} / {fmt_price(t_ma20)} 元</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">最新月營收動能</div>
+                        <div class="radar-val" style="font-size:0.83rem;">{rev_str}</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">60MA (季線生命線)</div>
@@ -2647,7 +2666,7 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -2963,10 +2982,18 @@ class ChipReporter:
         res_summary = f"{resonance.get('label', '中性')}: {resonance.get('desc', '')}" if resonance else "中性觀察"
         news_summary = "；".join(
             [
-                f"({i+1})[{n.get('category_label','新聞')}|{n.get('sentiment_label','動態')}|{n.get('source','')}] {n.get('title','')}"
+                f"({i+1})[{n.get('published_at','')[:10]}|{n.get('category_label','新聞')}|{n.get('sentiment_label','動態')}|{n.get('source','')}] {n.get('title','')}"
+                + (f" ({n.get('summary','')[:70]}...)" if n.get("summary") else "")
                 for i, n in enumerate(sorted_prompt_news[:5])
             ]
         ) or "近期無特殊重大個股新聞"
+        data_warnings = metrics.get("data_warnings", []) or []
+        warnings_line = "；".join(data_warnings) if data_warnings else "無（各來源日期同步）"
+        dt_info = metrics.get("day_trade_summary", {}) or {}
+        dt_prompt = f"{dt_info.get('day_trade_ratio'):.1f}%({dt_info.get('day_trade_lots', 0):,}張)" if dt_info.get("day_trade_ratio") is not None else "N/A"
+        rev_info = metrics.get("revenue_summary", {}) or {}
+        rev_prompt = f"{rev_info.get('rev_month','')} YoY {rev_info.get('rev_yoy',0):+.1f}%/MoM {rev_info.get('rev_mom',0):+.1f}%" if rev_info.get("rev_month") else "N/A"
+        inst_trend_prompt = f"外資連{inst.get('foreign_streak', 0):+d}日(5D:{inst.get('foreign_5d', 0):+,}/20D:{inst.get('foreign_20d', 0):+,}) | 投信連{inst.get('trust_streak', 0):+d}日(5D:{inst.get('trust_5d', 0):+,}/20D:{inst.get('trust_20d', 0):+,})"
 
         gov_disc = metrics.get("gov_discretionary_summary", {}) or {}
         gov_info = gov_disc.get("gov_banks", {}) or {}
@@ -3004,11 +3031,13 @@ class ChipReporter:
 
             return f"""# 台股當日籌碼戰術快報 ({stock_label} | {trade_date} | {derived['price_label']}:{ref_p_str}元)
 [量化事實(嚴禁矛盾)]
-- 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']})
+- 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']}) | 連買賣趨勢: {inst_trend_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
-- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
-- 技術: {tech_desc}
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
+- 技術與基本面: {tech_desc} | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 60D籌碼密集峰(POC)={prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元(佔比{prof.get('poc_volume_ratio', 0)}%)
+- ⚠️系統宏觀與大戶校正警示: {'; '.join(macro_signals[:6]) if macro_signals else '中性'}
+- ⏳資料新鮮度提醒: {warnings_line}
 - 🔒長線囤貨大戶: {hoarders_summary}
 - 🎯1年回測認證波段高手: {swing_summary}
 - 1D主力: VWAP={fmt_price(m1.get('vwap_buy_cost', 0.0))}元({m1.get('bias_pct', 0.0):+.2f}%), 買前3:[{b1_str}], 賣前3:[{s1_str}], 警示:{'; '.join(m1.get('behavior_flags', [])) or '無'}
@@ -3036,11 +3065,12 @@ class ChipReporter:
 
             return f"""# 台股機構籌碼戰略週報 ({stock_label} | {trade_date} | {derived['price_label']}:{ref_p_str}元 | {prof.get('sector', '台股')})
 [宏觀與1年回測主力結構(嚴禁矛盾)]
-- 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}%
+- 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}% | 連買賣趨勢: {inst_trend_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
-- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
-- 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
+- 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
+- ⏳資料新鮮度提醒: {warnings_line}
 - 🔒長線囤貨大戶(120~240D): {hoarders_summary}
 - 🎯1年回測認證波段高手: {swing_summary}
 - 📰本週Top5權威財經新聞: {news_summary}

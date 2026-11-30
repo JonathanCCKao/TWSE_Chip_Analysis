@@ -1328,6 +1328,8 @@ class QuantEngine:
         institutional_data: Optional[Dict[str, Any]] = None,
         margin_data: Optional[Dict[str, Any]] = None,
         sbl_data: Optional[Dict[str, Any]] = None,
+        day_trade_data: Optional[Dict[str, Any]] = None,
+        revenue_data: Optional[Dict[str, Any]] = None,
         dispersion_data: Optional[Dict[str, Any]] = None,
         profile_data: Optional[Dict[str, Any]] = None,
         force_rebuild_backtest: bool = False,
@@ -1344,6 +1346,8 @@ class QuantEngine:
             "institutional_summary": institutional_data or {},
             "margin_summary": margin_data or {},
             "sbl_summary": sbl_data or {},
+            "day_trade_summary": day_trade_data or {},
+            "revenue_summary": revenue_data or {},
             "dispersion_summary": dispersion_data or {},
             "profile_summary": profile_data or {},
             "macro_signals": [],
@@ -1474,12 +1478,29 @@ class QuantEngine:
             if trust_net >= self.thresholds["trust_buy_lots"]:
                 analysis_result["macro_signals"].append(f"🌟 【投信積極認養】投信單日加碼 {trust_net:+,} 張")
 
-        # 3.5 借券與借券賣出意象訊號
+        # 3.5 借券與借券賣出意象訊號 + 資料庫歷史累積趨勢 (5D/20D)
         if sbl_data:
+            self.db.save_sbl_daily(stock_id, sbl_data)
+            sbl_trend = self.db.get_sbl_trend(stock_id, up_to_date=anchor_date)
+            analysis_result["sbl_summary"].update(sbl_trend)
             inst_net_val = institutional_data.get("institutional_total_net", 0) if institutional_data else 0
             sbl_sig = classify_sbl(sbl_data, inst_net_val, vol_lots, self.thresholds, has_inst=bool(institutional_data))
             if sbl_sig.get("code") not in ("na", "neutral"):
                 analysis_result["macro_signals"].append(f"{sbl_sig['label']}：{sbl_sig['desc']}")
+            if sbl_trend.get("sbl_days_count", 0) >= 3 and sbl_trend.get("sbl_sell_5d_diff", 0) >= 100:
+                analysis_result["macro_signals"].append(
+                    f"🔻 【5日借券賣出連續壓盤】近 {min(5, sbl_trend['sbl_days_count'])} 日借券賣出累計淨增 +{sbl_trend['sbl_sell_5d_diff']:,} 張，留意大戶溫水煮青蛙式空方佈局"
+                )
+
+        # 3.6 真實當沖佔比檢驗 (當日沖銷張數 / 當日總成交張數)
+        if day_trade_data and vol_lots > 0:
+            dt_lots = day_trade_data.get("day_trade_lots", 0)
+            dt_ratio = round(dt_lots / vol_lots * 100.0, 1)
+            analysis_result["day_trade_summary"]["day_trade_ratio"] = dt_ratio
+            if dt_ratio >= 40.0:
+                analysis_result["macro_signals"].append(
+                    f"⚡ 【高當沖過熱警戒】當沖成交佔比達 {dt_ratio:.1f}% ({dt_lots:,} 張)，盤中短線沖刷劇烈，切忌盲目追高"
+                )
 
         # 4. 集保戶股權分散大戶訊號 (>200張主力大戶 ✕ <10張純散戶 巨細對照)
         if dispersion_data:

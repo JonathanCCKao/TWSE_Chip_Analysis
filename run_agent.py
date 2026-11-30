@@ -17,6 +17,8 @@ from src.collector import (
     fetch_institutional_investors,
     fetch_margin_trading,
     fetch_sbl_trading,
+    fetch_day_trading_ratio,
+    fetch_monthly_revenue,
     fetch_shareholding_dispersion,
     fetch_volume_profile_and_fundamentals,
     fetch_authoritative_financial_news,
@@ -164,11 +166,13 @@ def run(
                 else:
                     logger.warning(f"未能取得 {display_label} 【{w} 日】 資料")
 
-        # 2.2 抓取三大法人、融資券、借券賣出、集保大戶、籌碼峰與基本面 (對齊 anchor_date)
-        logger.info(f"--> [Collector] 抓取 {display_label} 三大法人、資券、借券賣出、集保大戶與 60日籌碼峰 (基準日: {anchor_date or '最新'})...")
+        # 2.2 抓取三大法人、融資券、借券賣出、當沖比、月營收、集保大戶與籌碼峰 (對齊 anchor_date)
+        logger.info(f"--> [Collector] 抓取 {display_label} 三大法人、資券、借券賣出、當沖比、月營收、集保大戶與 60日籌碼峰 (基準日: {anchor_date or '最新'})...")
         inst_data = fetch_institutional_investors(stock_id)
         margin_data = fetch_margin_trading(stock_id)
         sbl_data = fetch_sbl_trading(stock_id, trade_date=anchor_date)
+        day_trade_data = fetch_day_trading_ratio(stock_id, trade_date=anchor_date)
+        revenue_data = fetch_monthly_revenue(stock_id)
         disp_data = fetch_shareholding_dispersion(stock_id, db=db, force_refresh=force_refresh)
         profile_data = fetch_volume_profile_and_fundamentals(stock_id, anchor_date=anchor_date)
 
@@ -180,6 +184,8 @@ def run(
             institutional_data=inst_data,
             margin_data=margin_data,
             sbl_data=sbl_data,
+            day_trade_data=day_trade_data,
+            revenue_data=revenue_data,
             dispersion_data=disp_data,
             profile_data=profile_data,
             force_rebuild_backtest=(force_refresh or mode == "weekly"),

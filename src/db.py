@@ -185,6 +185,22 @@ class ChipDatabase:
             );
             """)
 
+            # 10. 借券與借券賣出每日歷史表 (累積追蹤 5 日 / 20 日借券賣出趨勢)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sbl_daily (
+                stock_id          TEXT NOT NULL,
+                trade_date        TEXT NOT NULL,
+                borrow_balance    INTEGER DEFAULT 0,
+                borrow_diff       INTEGER DEFAULT 0,
+                sell_balance      INTEGER DEFAULT 0,
+                sell_diff         INTEGER DEFAULT 0,
+                sell_today        INTEGER DEFAULT 0,
+                sell_return       INTEGER DEFAULT 0,
+                updated_at        TEXT NOT NULL,
+                PRIMARY KEY (stock_id, trade_date)
+            );
+            """)
+
             conn.commit()
 
     def save_period_data(self, period_data: Dict[str, Any]):
@@ -872,6 +888,60 @@ class ChipDatabase:
         if cached_date and cached_date >= expected_date:
             return True, cached
         return False, None
+
+    def save_sbl_daily(self, stock_id: str, sbl_data: Dict[str, Any]):
+        """寫入個股單日借券與借券賣出紀錄"""
+        if not sbl_data or not sbl_data.get("iso_date"):
+            return
+        sql = """
+        INSERT INTO sbl_daily (
+            stock_id, trade_date, borrow_balance, borrow_diff,
+            sell_balance, sell_diff, sell_today, sell_return, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(stock_id, trade_date) DO UPDATE SET
+            borrow_balance = excluded.borrow_balance,
+            borrow_diff = excluded.borrow_diff,
+            sell_balance = excluded.sell_balance,
+            sell_diff = excluded.sell_diff,
+            sell_today = excluded.sell_today,
+            sell_return = excluded.sell_return,
+            updated_at = excluded.updated_at;
+        """
+        with self.get_connection() as conn:
+            conn.execute(sql, (
+                stock_id,
+                sbl_data["iso_date"],
+                int(sbl_data.get("sbl_borrow_balance", 0)),
+                int(sbl_data.get("sbl_borrow_diff", 0)),
+                int(sbl_data.get("sbl_sell_balance", 0)),
+                int(sbl_data.get("sbl_sell_diff", 0)),
+                int(sbl_data.get("sbl_sell_today", 0)),
+                int(sbl_data.get("sbl_sell_return", 0)),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ))
+            conn.commit()
+
+    def get_sbl_trend(self, stock_id: str, up_to_date: Optional[str] = None) -> Dict[str, int]:
+        """計算資料庫已累積之近 5 日 / 20 日借券與借券賣出淨變化"""
+        with self.get_connection() as conn:
+            if up_to_date:
+                rows = conn.execute(
+                    "SELECT trade_date, borrow_diff, sell_diff FROM sbl_daily WHERE stock_id = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT 20",
+                    (stock_id, up_to_date)
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT trade_date, borrow_diff, sell_diff FROM sbl_daily WHERE stock_id = ? ORDER BY trade_date DESC LIMIT 20",
+                    (stock_id,)
+                ).fetchall()
+        if not rows:
+            return {"sbl_days_count": 0, "sbl_borrow_5d_diff": 0, "sbl_sell_5d_diff": 0, "sbl_sell_20d_diff": 0}
+        return {
+            "sbl_days_count": len(rows),
+            "sbl_borrow_5d_diff": sum(int(r["borrow_diff"]) for r in rows[:5]),
+            "sbl_sell_5d_diff": sum(int(r["sell_diff"]) for r in rows[:5]),
+            "sbl_sell_20d_diff": sum(int(r["sell_diff"]) for r in rows[:20]),
+        }
 
 
 

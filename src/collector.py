@@ -575,6 +575,33 @@ def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Option
         if best_b_info and best_s_info:
             break
 
+    if not best_s_info:
+        # 備援：GitHub Actions 海外 IP 若無法解析 www.twse.com.tw，改由 FinMind 免費 API 取得借券賣出餘額
+        try:
+            start_s = (base_dt - _td(days=7)).strftime("%Y-%m-%d")
+            fm_r = _safe_get(
+                f"https://api.finmindtrade.com/api/v4/data?dataset=TaiwanDailyShortSaleBalances&data_id={stock_id}&start_date={start_s}",
+                timeout=12, retries=1
+            )
+            if fm_r and fm_r.status_code == 200:
+                fm_data = fm_r.json().get("data", [])
+                if fm_data:
+                    latest_fm = fm_data[-1]
+                    prev_s = round(_clean_number(str(latest_fm.get("SBLShortSalesPreviousDayBalance", 0))) / 1000)
+                    s_today = round(_clean_number(str(latest_fm.get("SBLShortSalesShortSales", 0))) / 1000)
+                    s_ret = round(_clean_number(str(latest_fm.get("SBLShortSalesReturns", 0))) / 1000)
+                    s_bal = round(_clean_number(str(latest_fm.get("SBLShortSalesCurrentDayBalance", 0))) / 1000)
+                    best_s_info = {
+                        "sbl_sell_prev": prev_s,
+                        "sbl_sell_today": s_today,
+                        "sbl_sell_return": s_ret,
+                        "sbl_sell_balance": s_bal,
+                        "sbl_sell_diff": s_bal - prev_s,
+                    }
+                    best_date = best_date or str(latest_fm.get("date", ""))
+        except Exception as e:
+            logger.debug(f"FinMind SBL fallback ({stock_id}) 失敗: {e}")
+
     if not best_b_info and not best_s_info:
         return None
 
@@ -644,6 +671,24 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
                 "iso_date": cached["iso_date"],
                 "day_trade_lots": cached["data"][stock_id],
             }
+
+    # 備援：若 www.twse.com.tw 在雲端環境連線受限，改由 FinMind 取得當日沖銷張數
+    try:
+        start_s = (base_dt - _td(days=7)).strftime("%Y-%m-%d")
+        fm_r = _safe_get(
+            f"https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDayTrading&data_id={stock_id}&start_date={start_s}",
+            timeout=12, retries=1
+        )
+        if fm_r and fm_r.status_code == 200:
+            fm_data = fm_r.json().get("data", [])
+            if fm_data:
+                latest_fm = fm_data[-1]
+                return {
+                    "iso_date": str(latest_fm.get("date", "")),
+                    "day_trade_lots": round(_clean_number(str(latest_fm.get("Volume", 0))) / 1000),
+                }
+    except Exception as e:
+        logger.debug(f"FinMind DayTrade fallback ({stock_id}) 失敗: {e}")
     return None
 
 

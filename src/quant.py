@@ -1589,9 +1589,14 @@ class QuantEngine:
                         tags.append(sb_tag)
                 if b["broker_name"] in certified_disc_names and not any("代操" in t for t in tags):
                     tags.append("💼代操鎖碼")
+                b_buy = b.get("buy_shares", 0)
+                b_sell = b.get("sell_shares", 0)
                 enriched_buyers.append({
                     "rank": b["rank"],
                     "broker_name": b["broker_name"],
+                    "buy_shares": b_buy,
+                    "sell_shares": b_sell,
+                    "matched_dt": min(b_buy, b_sell),
                     "net_shares": b["net_shares"],
                     "ratio": b["ratio"],
                     "tags": tags
@@ -1605,9 +1610,14 @@ class QuantEngine:
                         tags.append(sb_tag)
                 if s["broker_name"] in certified_disc_names and not any("代操" in t for t in tags):
                     tags.append("💼代操調節")
+                s_buy = s.get("buy_shares", 0)
+                s_sell = s.get("sell_shares", 0)
                 enriched_sellers.append({
                     "rank": s["rank"],
                     "broker_name": s["broker_name"],
+                    "buy_shares": s_buy,
+                    "sell_shares": s_sell,
+                    "matched_dt": min(s_buy, s_sell),
                     "net_shares": s["net_shares"],
                     "ratio": s["ratio"],
                     "tags": tags

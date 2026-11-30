@@ -2845,10 +2845,16 @@ class ChipReporter:
             buy_tbody = ""
             for b in m.get("top_buyers", []):
                 tags_badge = self._build_tag_badges(b.get("tags", []))
+                dt_sh = b.get("matched_dt", 0) if w == 1 else 0
+                b_buy_sh, b_sell_sh = b.get("buy_shares", 0), b.get("sell_shares", 0)
+                dt_badge = (
+                    f'<span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 {b_buy_sh:,} / 賣出 {b_sell_sh:,} 張">⚡雙向沖 {dt_sh:,}張</span>'
+                    if dt_sh > 0 else ""
+                )
                 buy_tbody += f"""
                 <tr>
                     <td><strong>#{b.get('rank', '-')}</strong></td>
-                    <td>{b.get('broker_name', '')} {tags_badge}</td>
+                    <td>{b.get('broker_name', '')} {tags_badge}{dt_badge}</td>
                     <td style="text-align:right;" class="val-red">+{b.get('net_shares', 0):,}</td>
                     <td style="text-align:right;">{b.get('ratio', 0.0):.2f}%</td>
                 </tr>
@@ -2857,10 +2863,16 @@ class ChipReporter:
             sell_tbody = ""
             for s in m.get("top_sellers", []):
                 tags_badge = self._build_tag_badges(s.get("tags", []))
+                dt_sh = s.get("matched_dt", 0) if w == 1 else 0
+                s_buy_sh, s_sell_sh = s.get("buy_shares", 0), s.get("sell_shares", 0)
+                dt_badge = (
+                    f'<span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 {s_buy_sh:,} / 賣出 {s_sell_sh:,} 張">⚡雙向沖 {dt_sh:,}張</span>'
+                    if dt_sh > 0 else ""
+                )
                 sell_tbody += f"""
                 <tr>
                     <td><strong>#{s.get('rank', '-')}</strong></td>
-                    <td>{s.get('broker_name', '')} {tags_badge}</td>
+                    <td>{s.get('broker_name', '')} {tags_badge}{dt_badge}</td>
                     <td style="text-align:right;" class="val-green">-{s.get('net_shares', 0):,}</td>
                     <td style="text-align:right;">{s.get('ratio', 0.0):.2f}%</td>
                 </tr>
@@ -3018,8 +3030,8 @@ class ChipReporter:
         if mode == "daily":
             m1 = metrics.get("windows_metrics", {}).get(1, {})
             m5 = metrics.get("windows_metrics", {}).get(5, {})
-            b1_str = ", ".join([f"{b['broker_name']}(+{b['net_shares']}張/{b['tags']})" for b in m1.get("top_buyers", [])[:3]])
-            s1_str = ", ".join([f"{s['broker_name']}(-{s['net_shares']}張/{s['tags']})" for s in m1.get("top_sellers", [])[:3]])
+            b1_str = ", ".join([f"{b['broker_name']}(+{b['net_shares']}張" + (f"/雙向沖{b['matched_dt']}張" if b.get('matched_dt', 0) > 0 else "") + f"/{b['tags']})" for b in m1.get("top_buyers", [])[:3]])
+            s1_str = ", ".join([f"{s['broker_name']}(-{s['net_shares']}張" + (f"/雙向沖{s['matched_dt']}張" if s.get('matched_dt', 0) > 0 else "") + f"/{s['tags']})" for s in m1.get("top_sellers", [])[:3]])
             b5_str = ", ".join([f"{b['broker_name']}(+{b['net_shares']}張/{b['tags']})" for b in m5.get("top_buyers", [])[:3]])
             s5_str = ", ".join([f"{s['broker_name']}(-{s['net_shares']}張/{s['tags']})" for s in m5.get("top_sellers", [])[:3]])
 

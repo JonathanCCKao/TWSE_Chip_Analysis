@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from src.db import ChipDatabase
 from src.collector import fetch_historical_range_brokers, fetch_broker_daily_ledger
-from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price
+from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
 
 from datetime import datetime
 
@@ -1327,6 +1327,7 @@ class QuantEngine:
         trade_date: Optional[str] = None,
         institutional_data: Optional[Dict[str, Any]] = None,
         margin_data: Optional[Dict[str, Any]] = None,
+        sbl_data: Optional[Dict[str, Any]] = None,
         dispersion_data: Optional[Dict[str, Any]] = None,
         profile_data: Optional[Dict[str, Any]] = None,
         force_rebuild_backtest: bool = False,
@@ -1342,6 +1343,7 @@ class QuantEngine:
             "windows_metrics": {},
             "institutional_summary": institutional_data or {},
             "margin_summary": margin_data or {},
+            "sbl_summary": sbl_data or {},
             "dispersion_summary": dispersion_data or {},
             "profile_summary": profile_data or {},
             "macro_signals": [],
@@ -1364,6 +1366,9 @@ class QuantEngine:
                 analysis_result["macro_signals"].append(f"⏳ 【資券為前日資料】{w_msg}")
             if institutional_data and institutional_data.get("iso_date") and institutional_data["iso_date"] != anchor_date:
                 w_msg = f"三大法人資料日期 ({institutional_data['iso_date']}) 與分點基準日 ({anchor_date}) 不一致"
+                data_warnings.append(w_msg)
+            if sbl_data and sbl_data.get("iso_date") and sbl_data["iso_date"] != anchor_date:
+                w_msg = f"借券與借券賣出資料日期 ({sbl_data['iso_date']}) 早於分點基準日 ({anchor_date})，為前一日結算數據"
                 data_warnings.append(w_msg)
 
         # 1.5 取得長線核心買方分點清單 (統一涵蓋 60 / 120 / 240 日)
@@ -1468,6 +1473,13 @@ class QuantEngine:
 
             if trust_net >= self.thresholds["trust_buy_lots"]:
                 analysis_result["macro_signals"].append(f"🌟 【投信積極認養】投信單日加碼 {trust_net:+,} 張")
+
+        # 3.5 借券與借券賣出意象訊號
+        if sbl_data:
+            inst_net_val = institutional_data.get("institutional_total_net", 0) if institutional_data else 0
+            sbl_sig = classify_sbl(sbl_data, inst_net_val, vol_lots, self.thresholds, has_inst=bool(institutional_data))
+            if sbl_sig.get("code") not in ("na", "neutral"):
+                analysis_result["macro_signals"].append(f"{sbl_sig['label']}：{sbl_sig['desc']}")
 
         # 4. 集保戶股權分散大戶訊號 (>200張主力大戶 ✕ <10張純散戶 巨細對照)
         if dispersion_data:

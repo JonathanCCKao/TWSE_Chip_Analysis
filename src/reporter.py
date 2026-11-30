@@ -1042,8 +1042,19 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             </div>
         </div>
 
-        <div class="footer">
-            報告產出時間：{generated_at} ｜ 專案架構：TWSE Multi-Period Chip Agent
+        <div class="footer" style="text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px 20px; margin-top:28px;">
+            <div style="font-weight:700; color:#334155; font-size:0.88rem; margin-bottom:8px;">📚 資料來源與可靠度說明（Source Attribution）</div>
+            <ul style="margin:0 0 10px 18px; padding:0; font-size:0.78rem; color:#475569; line-height:1.65;">
+                <li><b>官方量價與收盤報價</b>：<a href="https://www.twse.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">臺灣證券交易所 (TWSE)</a>、<a href="https://www.tpex.org.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心 (TPEx)</a>、Yahoo Finance（歷史 K 線與均線補充）</li>
+                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
+                <li><b>券商分點、三大法人與融資融券</b>：<a href="https://fubon-ebrokerdj.fbs.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">富邦證券 e點通 / 嘉實資訊 (MoneyDJ)</a></li>
+                <li><b>集保戶股權分散表 (TDCC)</b>：<a href="https://norway.twsthr.info/" target="_blank" style="color:#2563eb;text-decoration:none;">神秘金字塔（台灣集保結算所公開資料）</a>、<a href="https://histock.tw/stock/large.aspx" target="_blank" style="color:#2563eb;text-decoration:none;">HiStock 嗨投資（備援）</a></li>
+                <li><b>即時財經新聞</b>：<a href="https://news.cnyes.com/" target="_blank" style="color:#2563eb;text-decoration:none;">鉅亨網 Anue</a>、<a href="https://news.google.com/" target="_blank" style="color:#2563eb;text-decoration:none;">Google News 財經 RSS</a></li>
+            </ul>
+            <div style="border-top:1px dashed #cbd5e1; padding-top:8px; font-size:0.76rem; color:#64748b; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                <span>🕒 報告產出時間：{generated_at}</span>
+                <span>⚙️ 專案架構：TWSE Multi-Period Chip Agent（本報告僅供籌碼研究參考，不構成投資建議）</span>
+            </div>
         </div>
     </div>
 
@@ -1083,6 +1094,7 @@ class ChipReporter:
         """計算核心量化數據指紋 (SHA-256)，確保數據未變動時 100% 命中 SQLite AI 快取 (0 Token)"""
         inst = metrics.get("institutional_summary", {}) or {}
         margin = metrics.get("margin_summary", {}) or {}
+        sbl = metrics.get("sbl_summary", {}) or {}
         disp = metrics.get("dispersion_summary", {}) or {}
         prof = metrics.get("profile_summary", {}) or {}
         tech = metrics.get("technical_summary", {}) or {}
@@ -1108,6 +1120,9 @@ class ChipReporter:
             "inst_net": inst.get("institutional_total_net", 0),
             "margin_date": margin.get("iso_date", ""),
             "margin_diff": margin.get("margin_diff", 0),
+            "sbl_date": sbl.get("iso_date", ""),
+            "sbl_borrow_diff": sbl.get("sbl_borrow_diff", 0),
+            "sbl_sell_diff": sbl.get("sbl_sell_diff", 0),
             "ma5": round(float(tech.get("ma5", 0.0) or 0.0), 2),
             "vol_r": round(float(tech.get("vol_ratio_5", 0.0) or 0.0), 2),
             "swing_masters": [
@@ -1855,6 +1870,7 @@ class ChipReporter:
         ref_p_str = fmt_price(ref_price)
         inst = metrics.get("institutional_summary", {})
         margin = metrics.get("margin_summary", {})
+        sbl = metrics.get("sbl_summary", {})
         disp = metrics.get("dispersion_summary", {})
         prof = metrics.get("profile_summary", {})
         w_metrics = metrics.get("windows_metrics", {})
@@ -2292,6 +2308,7 @@ class ChipReporter:
 
         inst = metrics.get("institutional_summary", {})
         margin = metrics.get("margin_summary", {})
+        sbl = metrics.get("sbl_summary", {})
         disp = metrics.get("dispersion_summary", {})
         prof = metrics.get("profile_summary", {})
         macro_signals = metrics.get("macro_signals", [])
@@ -2412,6 +2429,48 @@ class ChipReporter:
                     <div class="radar-item">
                         <div class="radar-label">籌碼沉澱訊號</div>
                         <div class="radar-val" style="font-size:0.85rem;">{sediment_status}</div>
+                    </div>
+                </div>
+            </div>
+        """
+
+        sbl_b_bal = sbl.get("sbl_borrow_balance", 0)
+        sbl_b_diff = sbl.get("sbl_borrow_diff", 0)
+        sbl_s_bal = sbl.get("sbl_sell_balance", 0)
+        sbl_s_diff = sbl.get("sbl_sell_diff", 0)
+        sbl_s_today = sbl.get("sbl_sell_today", 0)
+        sbl_s_ret = sbl.get("sbl_sell_return", 0)
+        sbl_sig = derived.get("sbl", {}) if isinstance(derived, dict) else {}
+        sbl_short_lbl = sbl_sig.get("short", "中性平穩")
+        sbl_tone = sbl_sig.get("tone", "neutral")
+        sbl_status_html = f"<span class='{'val-red' if sbl_tone == 'bull' else ('val-green' if sbl_tone == 'bear' else '')}'>{sbl_short_lbl}</span>"
+        card_sbl = f"""
+            <div class="radar-card">
+                <div class="radar-card-title">🏦 借券與借券賣出 (大戶空方/避險)</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">借券總餘額</div>
+                        <div class="radar-val">{sbl_b_bal:,} 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券淨增減</div>
+                        <div class="radar-val {'val-green' if sbl_b_diff > 0 else ('val-red' if sbl_b_diff < 0 else '')}">{sbl_b_diff:+,} 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券賣出餘額</div>
+                        <div class="radar-val">{sbl_s_bal:,} 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券賣出淨增減</div>
+                        <div class="radar-val {'val-green' if sbl_s_diff > 0 else ('val-red' if sbl_s_diff < 0 else '')}">{sbl_s_diff:+,} 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">當日賣出 / 還券</div>
+                        <div class="radar-val" style="font-size:0.85rem;">{sbl_s_today:,} / {sbl_s_ret:,} 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">大戶借券意象</div>
+                        <div class="radar-val" style="font-size:0.85rem;">{sbl_status_html}</div>
                     </div>
                 </div>
             </div>
@@ -2576,19 +2635,19 @@ class ChipReporter:
         """
 
         if mode == "daily":
-            radar_cards_html = f"{card_inst}\n{card_gov_disc}\n{card_margin}\n{card_tech}"
+            radar_cards_html = f"{card_inst}\n{card_gov_disc}\n{card_margin}\n{card_sbl}\n{card_tech}"
         else:
-            radar_cards_html = f"{card_inst}\n{card_gov_disc}\n{card_margin}\n{card_tech}\n{card_disp}\n{card_poc}"
+            radar_cards_html = f"{card_inst}\n{card_gov_disc}\n{card_margin}\n{card_sbl}\n{card_tech}\n{card_disp}\n{card_poc}"
 
         macro_alert_html = ""
         if macro_signals and mode == "weekly":
             alerts_text = "<br>".join(macro_signals)
             macro_alert_html = f'<div class="macro-alert-box">{alerts_text}</div>'
         elif mode == "daily":
-            # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、官股/代操與技術面共振警示
+            # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤"))
+                if any(k in s for k in ("隔日沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -2886,6 +2945,7 @@ class ChipReporter:
         ref_p_str = fmt_price(ref_price)
         inst = metrics.get("institutional_summary", {})
         margin = metrics.get("margin_summary", {})
+        sbl = metrics.get("sbl_summary", {})
         disp = metrics.get("dispersion_summary", {})
         prof = metrics.get("profile_summary", {})
         macro_signals = metrics.get("macro_signals", [])
@@ -2947,6 +3007,7 @@ class ChipReporter:
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']})
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
 - 技術: {tech_desc}
 - 🔒長線囤貨大戶: {hoarders_summary}
 - 🎯1年回測認證波段高手: {swing_summary}
@@ -2978,6 +3039,7 @@ class ChipReporter:
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}%
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
 - 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
 - 🔒長線囤貨大戶(120~240D): {hoarders_summary}
 - 🎯1年回測認證波段高手: {swing_summary}

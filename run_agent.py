@@ -16,6 +16,7 @@ from src.collector import (
     fetch_period_chip_data,
     fetch_institutional_investors,
     fetch_margin_trading,
+    fetch_sbl_trading,
     fetch_shareholding_dispersion,
     fetch_volume_profile_and_fundamentals,
     fetch_authoritative_financial_news,
@@ -163,10 +164,11 @@ def run(
                 else:
                     logger.warning(f"未能取得 {display_label} 【{w} 日】 資料")
 
-        # 2.2 抓取三大法人、融資券、集保大戶、籌碼峰與基本面 (對齊 anchor_date)
-        logger.info(f"--> [Collector] 抓取 {display_label} 三大法人、資券、集保大戶與 60日籌碼峰 (基準日: {anchor_date or '最新'})...")
+        # 2.2 抓取三大法人、融資券、借券賣出、集保大戶、籌碼峰與基本面 (對齊 anchor_date)
+        logger.info(f"--> [Collector] 抓取 {display_label} 三大法人、資券、借券賣出、集保大戶與 60日籌碼峰 (基準日: {anchor_date or '最新'})...")
         inst_data = fetch_institutional_investors(stock_id)
         margin_data = fetch_margin_trading(stock_id)
+        sbl_data = fetch_sbl_trading(stock_id, trade_date=anchor_date)
         disp_data = fetch_shareholding_dispersion(stock_id, db=db, force_refresh=force_refresh)
         profile_data = fetch_volume_profile_and_fundamentals(stock_id, anchor_date=anchor_date)
 
@@ -177,6 +179,7 @@ def run(
             windows,
             institutional_data=inst_data,
             margin_data=margin_data,
+            sbl_data=sbl_data,
             dispersion_data=disp_data,
             profile_data=profile_data,
             force_rebuild_backtest=(force_refresh or mode == "weekly"),
@@ -263,6 +266,8 @@ def run(
             print(f"三大法人: 外資 {inst_data.get('foreign_buy_net', 0):+,} 張 | 投信 {inst_data.get('investment_trust_net', 0):+,} 張 | 合計 {inst_data.get('institutional_total_net', 0):+,} 張")
         if margin_data:
             print(f"散戶資券: 融資增減 {margin_data.get('margin_diff', 0):+,} 張 | 融券增減 {margin_data.get('short_diff', 0):+,} 張")
+        if sbl_data:
+            print(f"借券賣出: 借券淨增減 {sbl_data.get('sbl_borrow_diff', 0):+,} 張 (餘 {sbl_data.get('sbl_borrow_balance', 0):,}) | 借券賣出淨增減 {sbl_data.get('sbl_sell_diff', 0):+,} 張 (餘 {sbl_data.get('sbl_sell_balance', 0):,})")
         if disp_data:
             print(f"集保大戶: 最新集中度 {disp_data.get('concentration_ratio', 0)}% (週增減 {disp_data.get('concentration_diff', 0):+.2f}%) | 大戶持股 {disp_data.get('major_holder_ratio', 0)}%")
         if profile_data and profile_data.get("poc_low", 0) > 0:

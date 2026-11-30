@@ -394,6 +394,156 @@ def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+_SBL_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def _fetch_sbl_daily_tables(date_yyyymmdd: str) -> Optional[Dict[str, Any]]:
+    """依日期快取抓取證交所 TWT72U (借券餘額)、TWT93U (上市借券賣出) 與櫃買中心 SBL (上櫃借券賣出)"""
+    if date_yyyymmdd in _SBL_CACHE:
+        return _SBL_CACHE[date_yyyymmdd]
+
+    from datetime import datetime as _dt
+    try:
+        dt_obj = _dt.strptime(date_yyyymmdd, "%Y%m%d")
+    except Exception:
+        return None
+
+    borrow_map: Dict[str, Dict[str, int]] = {}
+    sell_map: Dict[str, Dict[str, int]] = {}
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+    # 1. TWSE TWT72U: 借券餘額 (涵蓋上市與上櫃)
+    try:
+        r72 = _safe_get(
+            f"https://www.twse.com.tw/rwd/zh/lending/TWT72U?response=json&date={date_yyyymmdd}",
+            headers=headers, timeout=12, retries=1
+        )
+        if r72 and r72.status_code == 200:
+            j72 = r72.json()
+            if j72.get("stat") == "OK":
+                for row in j72.get("data", []):
+                    if len(row) >= 6:
+                        sid = str(row[0]).strip()
+                        prev_b = round(_clean_number(row[2]) / 1000)
+                        b_today = round(_clean_number(row[3]) / 1000)
+                        r_today = round(_clean_number(row[4]) / 1000)
+                        bal = round(_clean_number(row[5]) / 1000)
+                        borrow_map[sid] = {
+                            "sbl_borrow_prev": prev_b,
+                            "sbl_borrow_today": b_today,
+                            "sbl_borrow_return": r_today,
+                            "sbl_borrow_balance": bal,
+                            "sbl_borrow_diff": bal - prev_b,
+                        }
+    except Exception as e:
+        logger.debug(f"TWT72U ({date_yyyymmdd}) 讀取失敗: {e}")
+
+    # 2. TWSE TWT93U: 上市借券賣出明細
+    try:
+        r93 = _safe_get(
+            f"https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U?response=json&date={date_yyyymmdd}",
+            headers=headers, timeout=12, retries=1
+        )
+        if r93 and r93.status_code == 200:
+            j93 = r93.json()
+            if j93.get("stat") == "OK":
+                for row in j93.get("data", []):
+                    if len(row) >= 13:
+                        sid = str(row[0]).strip()
+                        prev_s = round(_clean_number(row[8]) / 1000)
+                        s_today = round(_clean_number(row[9]) / 1000)
+                        s_ret = round(_clean_number(row[10]) / 1000)
+                        s_bal = round(_clean_number(row[12]) / 1000)
+                        sell_map[sid] = {
+                            "sbl_sell_prev": prev_s,
+                            "sbl_sell_today": s_today,
+                            "sbl_sell_return": s_ret,
+                            "sbl_sell_balance": s_bal,
+                            "sbl_sell_diff": s_bal - prev_s,
+                        }
+    except Exception as e:
+        logger.debug(f"TWT93U ({date_yyyymmdd}) 讀取失敗: {e}")
+
+    # 3. TPEx SBL: 上櫃借券賣出明細
+    try:
+        tpex_date = dt_obj.strftime("%Y/%m/%d")
+        rtp = _safe_get(
+            f"https://www.tpex.org.tw/www/zh-tw/margin/sbl?date={tpex_date}&response=json",
+            headers=headers, timeout=12, retries=1
+        )
+        if rtp and rtp.status_code == 200:
+            jtp = rtp.json()
+            tables = jtp.get("tables", [])
+            if tables and tables[0].get("data"):
+                for row in tables[0]["data"]:
+                    if len(row) >= 13:
+                        sid = str(row[0]).strip()
+                        prev_s = round(_clean_number(row[8]) / 1000)
+                        s_today = round(_clean_number(row[9]) / 1000)
+                        s_ret = round(_clean_number(row[10]) / 1000)
+                        s_bal = round(_clean_number(row[12]) / 1000)
+                        sell_map[sid] = {
+                            "sbl_sell_prev": prev_s,
+                            "sbl_sell_today": s_today,
+                            "sbl_sell_return": s_ret,
+                            "sbl_sell_balance": s_bal,
+                            "sbl_sell_diff": s_bal - prev_s,
+                        }
+    except Exception as e:
+        logger.debug(f"TPEx SBL ({date_yyyymmdd}) 讀取失敗: {e}")
+
+    if not borrow_map and not sell_map:
+        return None
+
+    iso_date = dt_obj.strftime("%Y-%m-%d")
+    res = {"iso_date": iso_date, "borrow": borrow_map, "sell": sell_map}
+    _SBL_CACHE[date_yyyymmdd] = res
+    return res
+
+
+def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """抓取個股最新借券餘額與借券賣出動態 (自動從目標日回溯最多 5 天以應對盤後尚未公布)"""
+    from datetime import datetime as _dt, timedelta as _td
+
+    if trade_date:
+        clean_date = trade_date.replace("-", "")
+        try:
+            base_dt = _dt.strptime(clean_date, "%Y%m%d")
+        except Exception:
+            base_dt = _dt.now()
+    else:
+        base_dt = _dt.now()
+
+    for offset in range(6):
+        check_dt = base_dt - _td(days=offset)
+        if check_dt.weekday() >= 5:
+            continue
+        ymd = check_dt.strftime("%Y%m%d")
+        tables = _fetch_sbl_daily_tables(ymd)
+        if not tables:
+            continue
+
+        b_info = tables["borrow"].get(stock_id, {})
+        s_info = tables["sell"].get(stock_id, {})
+        if not b_info and not s_info:
+            continue
+
+        return {
+            "iso_date": tables["iso_date"],
+            "sbl_borrow_prev": b_info.get("sbl_borrow_prev", 0),
+            "sbl_borrow_today": b_info.get("sbl_borrow_today", 0),
+            "sbl_borrow_return": b_info.get("sbl_borrow_return", 0),
+            "sbl_borrow_balance": b_info.get("sbl_borrow_balance", 0),
+            "sbl_borrow_diff": b_info.get("sbl_borrow_diff", 0),
+            "sbl_sell_prev": s_info.get("sbl_sell_prev", 0),
+            "sbl_sell_today": s_info.get("sbl_sell_today", 0),
+            "sbl_sell_return": s_info.get("sbl_sell_return", 0),
+            "sbl_sell_balance": s_info.get("sbl_sell_balance", 0),
+            "sbl_sell_diff": s_info.get("sbl_sell_diff", 0),
+        }
+    return None
+
+
 def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
     """
     從台灣股市資訊網解析完整集保股權分散歷程 (近 26 週):

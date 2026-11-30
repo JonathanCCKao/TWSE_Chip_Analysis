@@ -15,6 +15,8 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
     "inst_vol_pct": 5.0,
     "margin_min_lots": 50,
     "margin_vol_pct": 2.0,
+    "sbl_min_lots": 30,
+    "sbl_vol_pct": 1.5,
     # 量能
     "vol_surge_ratio": 1.3,
     # 高檔區判定：現價 >= 20MA 且 (距 60 日高點 <= X% 或 60 日主力成本乖離 >= Y%)
@@ -191,10 +193,56 @@ def price_zone(ref_price: float, tech: Dict[str, Any], profile: Dict[str, Any],
     return out
 
 
+def classify_sbl(sbl: Dict[str, Any], inst_net: float, vol_lots: float, th: Dict[str, float],
+                 has_inst: bool = True) -> Dict[str, str]:
+    """借券與借券賣出 ✕ 法人現貨 綜合意象判讀"""
+    if not sbl:
+        return {"code": "na", "label": "資料缺漏", "desc": "借券資料缺漏", "short": "資料缺漏", "tone": "neutral"}
+
+    b_diff = sbl.get("sbl_borrow_diff", 0)
+    s_diff = sbl.get("sbl_sell_diff", 0)
+    s_bal = sbl.get("sbl_sell_balance", 0)
+    b_bal = sbl.get("sbl_borrow_balance", 0)
+
+    inst_big = has_inst and _big(inst_net, vol_lots, th["inst_min_lots"], th["inst_vol_pct"])
+    b_big = _big(b_diff, vol_lots, th["sbl_min_lots"], th["sbl_vol_pct"])
+    s_big = _big(s_diff, vol_lots, th["sbl_min_lots"], th["sbl_vol_pct"])
+
+    # 1. 借券賣出大幅增加 (真金白銀壓盤/避險)
+    if s_big and s_diff > 0:
+        if inst_big and inst_net > 0:
+            desc = f"現貨法人買超({inst_net:+,}張)但借券賣出同步大增({s_diff:+,}張)，疑為外資避險或套利鎖單"
+            return {"code": "hedge", "label": "⚠️現貨買✕借券賣", "desc": desc, "short": "⚠️避險鎖單", "tone": "neutral"}
+        if inst_big and inst_net < 0:
+            desc = f"法人現貨賣超({inst_net:+,}張)＋借券賣出大增({s_diff:+,}張)，空方雙重壓盤（總餘額{s_bal:,}張）"
+            return {"code": "double_short", "label": "🚨雙重空襲", "desc": desc, "short": "🚨雙重空襲", "tone": "bear"}
+        desc = f"借券賣出淨增 {s_diff:+,} 張（餘額 {s_bal:,} 張），大戶空方實質壓盤"
+        return {"code": "sbl_sell", "label": "🔻借券賣出壓盤", "desc": desc, "short": "🔻借券壓盤", "tone": "bear"}
+
+    # 2. 借券賣出大幅還券 (空單回補)
+    if s_big and s_diff < 0:
+        desc = f"借券賣出還券回補 {abs(s_diff):,} 張（剩餘賣出餘額 {s_bal:,} 張），空方力道減弱或止跌訊號"
+        return {"code": "sbl_cover", "label": "🔄空單還券回補", "desc": desc, "short": "🔄空單回補", "tone": "bull"}
+
+    # 3. 借券餘額大增但借券賣出未動 (備戰預備)
+    if b_big and b_diff > 0 and s_diff <= 0:
+        desc = f"借券總餘額大增 {b_diff:+,} 張（達 {b_bal:,} 張）但借券賣出未增，大戶備妥子彈待命"
+        return {"code": "sbl_prep", "label": "💣借券備戰", "desc": desc, "short": "💣借券備戰", "tone": "neutral"}
+
+    # 4. 借券大量還券 (潛在空方退潮)
+    if b_big and b_diff < 0:
+        desc = f"借券總餘額減少 {abs(b_diff):,} 張（餘 {b_bal:,} 張），整體借券部位收斂"
+        return {"code": "sbl_shrink", "label": "🧹借券部位收斂", "desc": desc, "short": "🧹借券收斂", "tone": "bull"}
+
+    desc = f"借券({b_diff:+,}張)與借券賣出({s_diff:+,}張)單日變動皆不大，整體中性"
+    return {"code": "neutral", "label": "中性平穩", "desc": desc, "short": "中性平穩", "tone": "neutral"}
+
+
 def derive_signals(metrics: Dict[str, Any], th: Dict[str, float]) -> Dict[str, Any]:
     tech = metrics.get("technical_summary") or {}
     inst = metrics.get("institutional_summary") or {}
     margin = metrics.get("margin_summary") or {}
+    sbl = metrics.get("sbl_summary") or {}
     ref_price = metrics.get("reference_price") or 0.0
     vol_lots = tech.get("volume") or 0
     has_close = bool(metrics.get("close_price"))
@@ -204,6 +252,7 @@ def derive_signals(metrics: Dict[str, Any], th: Dict[str, float]) -> Dict[str, A
         "inst": classify_institutional(inst, vol_lots, th),
         "sediment": classify_sediment(inst.get("institutional_total_net", 0), margin.get("margin_diff", 0),
                                       vol_lots, th, has_inst=bool(inst), has_margin=bool(margin)),
+        "sbl": classify_sbl(sbl, inst.get("institutional_total_net", 0), vol_lots, th, has_inst=bool(inst)),
         "volume": classify_volume(tech, th),
         "ma": classify_ma(tech, ref_price),
         "zone": metrics.get("price_zone") or {},

@@ -1,11 +1,7 @@
 name: Daily & Weekly Chip Strategy Report
 
 on:
-  schedule:
-    # 1. 每日盤後快報：每週一至週五 台北時間 21:45 (UTC 13:45) — 確保資券與借券/借券賣出已結算完成
-    - cron: '45 13 * * 1-5'
-    # 2. 集保籌碼週報：每週六 台北時間 10:00 (UTC 02:00) — 等待台灣集保結算所釋出當週最新數據
-    - cron: '0 2 * * 6'
+  # 由 Google Apps Script 雲端定時器準時觸發 (週一至週五 21:45 日報 / 週六 10:00 週報)，避免 GitHub 免費版 cron 排程延遲
   workflow_dispatch:
     inputs:
       mode:
@@ -48,13 +44,10 @@ jobs:
       - name: ⏱️ Determine Execution Mode
         id: mode_step
         run: |
-          # 判斷是排程觸發還是手動觸發
+          # 判斷執行模式 (由 Google Apps Script 或手動觸發 workflow_dispatch)
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
             echo "stock_arg=${{ github.event.inputs.stock }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event.schedule }}" = "0 2 * * 6" ]; then
-            echo "mode=weekly" >> $GITHUB_OUTPUT
-            echo "stock_arg=" >> $GITHUB_OUTPUT
           else
             echo "mode=daily" >> $GITHUB_OUTPUT
             echo "stock_arg=" >> $GITHUB_OUTPUT

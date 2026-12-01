@@ -78,6 +78,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
         dates = json.dumps([h["week_date"][5:] for h in hist])
         o200 = json.dumps([h["over_200_ratio"] for h in hist])
         u10 = json.dumps([h["under_10_ratio"] for h in hist])
+        prices = json.dumps([h.get("price") for h in hist])
         cards += f"""
         <div class="chart-card">
             <div class="chart-card-head">
@@ -87,7 +88,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
                 {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}% ｜ 散戶4W {it['u10_4w']:+.2f}%
             </div>
-            <div id="{cid}" style="width:100%;height:210px;"></div>
+            <div id="{cid}" style="width:100%;height:220px;"></div>
         </div>
         """
         scripts += f"""
@@ -102,16 +103,18 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
             ch.setOption({{
                 animation: false,
                 tooltip: {{ trigger: 'axis' }},
-                legend: {{ data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: {{ fontSize: 10 }} }},
+                legend: {{ data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: {{ fontSize: 10 }} }},
                 grid: {{ left: 38, right: 38, top: 28, bottom: 24 }},
                 xAxis: {{ type: 'category', data: {dates}, axisLabel: {{ fontSize: 10 }} }},
                 yAxis: [
                     {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#dc2626' }} }},
-                    {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#16a34a' }} }}
+                    {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#16a34a' }} }},
+                    {{ type: 'value', scale: true, show: false }}
                 ],
                 series: [
                     {{ name: '>200張大戶%', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
-                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2, type: 'dashed' }} }}
+                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2, type: 'dashed' }} }},
+                    {{ name: '股價(元)', type: 'line', yAxisIndex: 2, data: {prices}, itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2 }}, symbol: 'circle', symbolSize: 5 }}
                 ]
             }});
             window.addEventListener('resize', function(){{ ch.resize(); }});

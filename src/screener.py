@@ -304,6 +304,13 @@ def screen_potential_stocks(
         if dt_ratio is not None and dt_ratio >= 45.0:
             score -= 10.0  # 當沖過熱扣分
 
+        hist_with_price = []
+        for h in hist[-12:]:
+            w_dt = pd.to_datetime(h["week_date"])
+            pos_p = df.index.searchsorted(w_dt, side="right") - 1
+            w_price = round(float(closes.iloc[pos_p]), 2) if 0 <= pos_p < len(closes) else None
+            hist_with_price.append({**h, "price": w_price})
+
         item = {
             "stock_id": sid,
             "stock_name": meta["stock_name"],
@@ -334,7 +341,7 @@ def screen_potential_stocks(
             "net_non_dt_lots": net_non_dt_lots,
             "real_vol_ratio": real_vol_ratio,
             "score": round(min(100.0, max(0.0, score)), 1),
-            "history": hist[-12:],  # 近 12 週供繪製趨勢圖
+            "history": hist_with_price,  # 近 12 週含股價供繪製趨勢圖
         }
 
         if (o200_4w >= 0.5 and u10_4w <= -0.3) and (dt_ratio is None or dt_ratio < 50.0):

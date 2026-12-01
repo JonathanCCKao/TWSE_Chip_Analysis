@@ -275,7 +275,7 @@
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
                 🚀 初升段剛轉強 ｜ 大戶4W +2.15% ｜ 散戶4W -0.75%
             </div>
-            <div id="disp_mini_2618" style="width:100%;height:210px;"></div>
+            <div id="disp_mini_2618" style="width:100%;height:220px;"></div>
         </div>
         
         <div class="chart-card">
@@ -286,7 +286,7 @@
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
                 🌱 低位階築底吃貨 ｜ 大戶4W +2.16% ｜ 散戶4W -1.03%
             </div>
-            <div id="disp_mini_2474" style="width:100%;height:210px;"></div>
+            <div id="disp_mini_2474" style="width:100%;height:220px;"></div>
         </div>
         
         <div class="chart-card">
@@ -297,7 +297,7 @@
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
                 🌱 低位階築底吃貨 ｜ 大戶4W +0.52% ｜ 散戶4W -0.44%
             </div>
-            <div id="disp_mini_2603" style="width:100%;height:210px;"></div>
+            <div id="disp_mini_2603" style="width:100%;height:220px;"></div>
         </div>
         
         <div class="chart-card">
@@ -308,7 +308,7 @@
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
                 📊 整理轉折蓄勢 ｜ 大戶4W +1.10% ｜ 散戶4W -1.04%
             </div>
-            <div id="disp_mini_3717" style="width:100%;height:210px;"></div>
+            <div id="disp_mini_3717" style="width:100%;height:220px;"></div>
         </div>
         </div><script>
         (function init_disp_mini_2618(retry) {
@@ -322,16 +322,18 @@
             ch.setOption({
                 animation: false,
                 tooltip: { trigger: 'axis' },
-                legend: { data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: { fontSize: 10 } },
+                legend: { data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
                 grid: { left: 38, right: 38, top: 28, bottom: 24 },
                 xAxis: { type: 'category', data: ["09-11", "09-18", "09-24", "10-02", "10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27"], axisLabel: { fontSize: 10 } },
                 yAxis: [
                     { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } }
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
                 ],
                 series: [
                     { name: '>200張大戶%', type: 'line', data: [84.41, 84.56, 84.85, 84.83, 84.83, 85.43, 85.44, 85.57, 86.39, 87.07, 87.56, 87.72], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
-                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [6.45, 6.4, 6.28, 6.29, 6.29, 6.07, 6.06, 6.01, 5.75, 5.47, 5.32, 5.26], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } }
+                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [6.45, 6.4, 6.28, 6.29, 6.29, 6.07, 6.06, 6.01, 5.75, 5.47, 5.32, 5.26], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [42.35, 41.75, 42.0, 42.35, 41.4, 43.7, 42.2, 42.7, 43.6, 47.75, 44.65, 45.45], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2 }, symbol: 'circle', symbolSize: 5 }
                 ]
             });
             window.addEventListener('resize', function(){ ch.resize(); });
@@ -348,16 +350,18 @@
             ch.setOption({
                 animation: false,
                 tooltip: { trigger: 'axis' },
-                legend: { data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: { fontSize: 10 } },
+                legend: { data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
                 grid: { left: 38, right: 38, top: 28, bottom: 24 },
                 xAxis: { type: 'category', data: ["09-11", "09-18", "09-24", "10-02", "10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27"], axisLabel: { fontSize: 10 } },
                 yAxis: [
                     { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } }
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
                 ],
                 series: [
                     { name: '>200張大戶%', type: 'line', data: [74.24, 74.76, 75.24, 75.39, 75.35, 75.09, 75.11, 75.31, 75.11, 75.24, 76.22, 77.47], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
-                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [14.13, 13.81, 13.53, 13.47, 13.61, 13.75, 13.71, 13.56, 13.52, 13.41, 12.94, 12.53], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } }
+                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [14.13, 13.81, 13.53, 13.47, 13.61, 13.75, 13.71, 13.56, 13.52, 13.41, 12.94, 12.53], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [204.0, 209.5, 206.5, 207.0, 195.5, 196.0, 196.5, 193.0, 183.5, 195.0, 193.0, 199.5], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2 }, symbol: 'circle', symbolSize: 5 }
                 ]
             });
             window.addEventListener('resize', function(){ ch.resize(); });
@@ -374,16 +378,18 @@
             ch.setOption({
                 animation: false,
                 tooltip: { trigger: 'axis' },
-                legend: { data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: { fontSize: 10 } },
+                legend: { data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
                 grid: { left: 38, right: 38, top: 28, bottom: 24 },
                 xAxis: { type: 'category', data: ["09-11", "09-18", "09-24", "10-02", "10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27"], axisLabel: { fontSize: 10 } },
                 yAxis: [
                     { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } }
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
                 ],
                 series: [
                     { name: '>200張大戶%', type: 'line', data: [77.57, 77.77, 77.98, 77.82, 77.8, 79.5, 79.62, 79.85, 80.42, 80.16, 80.33, 80.37], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
-                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [12.09, 11.88, 11.8, 11.84, 11.88, 10.98, 10.85, 10.74, 10.35, 10.4, 10.34, 10.3], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } }
+                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [12.09, 11.88, 11.8, 11.84, 11.88, 10.98, 10.85, 10.74, 10.35, 10.4, 10.34, 10.3], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [234.5, 240.5, 243.0, 240.0, 232.5, 265.5, 260.0, 271.5, 246.5, 257.5, 233.0, 249.0], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2 }, symbol: 'circle', symbolSize: 5 }
                 ]
             });
             window.addEventListener('resize', function(){ ch.resize(); });
@@ -400,16 +406,18 @@
             ch.setOption({
                 animation: false,
                 tooltip: { trigger: 'axis' },
-                legend: { data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: { fontSize: 10 } },
+                legend: { data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
                 grid: { left: 38, right: 38, top: 28, bottom: 24 },
                 xAxis: { type: 'category', data: ["09-11", "09-18", "09-24", "10-02", "10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27"], axisLabel: { fontSize: 10 } },
                 yAxis: [
                     { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } }
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
                 ],
                 series: [
                     { name: '>200張大戶%', type: 'line', data: [42.38, 42.99, 45.77, 44.65, 43.02, 43.18, 42.76, 42.88, 43.15, 43.79, 43.8, 43.98], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
-                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [22.54, 22.34, 21.6, 22.6, 23.68, 23.09, 23.24, 23.09, 23.05, 22.81, 22.35, 22.05], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } }
+                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [22.54, 22.34, 21.6, 22.6, 23.68, 23.09, 23.24, 23.09, 23.05, 22.81, 22.35, 22.05], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [21.05, 25.1, 25.35, 26.45, 27.75, 28.0, 27.3, 25.35, 22.95, 22.6, 17.4, 18.85], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2 }, symbol: 'circle', symbolSize: 5 }
                 ]
             });
             window.addEventListener('resize', function(){ ch.resize(); });

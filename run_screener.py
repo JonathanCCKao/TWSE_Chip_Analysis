@@ -37,6 +37,11 @@ def _build_etf_pills(etfs: List[Dict[str, Any]]) -> str:
     )
 
 
+def _stock_link(stock_id: str, stock_name: str) -> str:
+    url = f"https://norway.twsthr.info/StockHolders.aspx?stock={stock_id}"
+    return f'<a href="{url}" target="_blank" class="stock-link" title="前往神秘金字塔查看 {stock_id} {stock_name} 詳細集保資料">{stock_id} {stock_name} ↗</a>'
+
+
 def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
     if not items:
         return '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">本週無完全符合嚴格條件之標的</td></tr>'
@@ -49,7 +54,7 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
         rows_html += f"""
         <tr>
             <td><strong>#{i}</strong></td>
-            <td><strong>{it['stock_id']} {it['stock_name']}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
             <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
@@ -76,7 +81,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
         cards += f"""
         <div class="chart-card">
             <div class="chart-card-head">
-                <strong>{it['stock_id']} {it['stock_name']}</strong>
+                <strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>
                 <span class="score-pill" style="font-size:0.78rem;">評分 {it['score']:.0f}</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
@@ -136,7 +141,7 @@ def generate_screener_html(
         recent_bt_rows += f"""
         <tr>
             <td>{t['signal_date']}</td>
-            <td><strong>{t['stock_id']} {t['stock_name']}</strong></td>
+            <td><strong>{_stock_link(t['stock_id'], t['stock_name'])}</strong></td>
             <td style="text-align:right;">{t['entry_price']}</td>
             <td style="text-align:right;">{r2}</td>
             <td style="text-align:right;" class="{c4}"><strong>{r4}</strong></td>
@@ -214,6 +219,8 @@ def generate_screener_html(
         .badge-base {{ background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; }}
         .badge-cons {{ background:#f8fafc; color:#475569; border:1px solid #cbd5e1; }}
         .score-pill {{ display:inline-block; background:#1e3a8a; color:#fff; font-weight:800; padding:3px 10px; border-radius:14px; font-size:0.85rem; }}
+        .stock-link {{ color:#0f172a; text-decoration:none; border-bottom:1px dashed #94a3b8; transition:color 0.15s, border-color 0.15s; }}
+        .stock-link:hover {{ color:#2563eb; border-bottom-color:#2563eb; }}
         .charts-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:16px; }}
         .chart-card {{ border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; }}
         .chart-card-head {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }}

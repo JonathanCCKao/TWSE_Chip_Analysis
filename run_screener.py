@@ -1,0 +1,342 @@
+import os
+import sys
+import json
+import argparse
+import logging
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Any, List
+
+if sys.platform == "win32":
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None and hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8")
+
+from src.db import ChipDatabase
+from src.etf_pool import load_etf_universe
+from src.screener import (
+    sync_tdcc_history,
+    fetch_batch_ohlcv,
+    screen_potential_stocks,
+    run_strategy_backtest,
+)
+from src.collector import fetch_latest_trade_date
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+
+def _build_etf_pills(etfs: List[Dict[str, Any]]) -> str:
+    return " ".join(
+        f'<span class="etf-pill">{e["code"]} <small>({e["weight"]:.1f}%)</small></span>'
+        for e in etfs
+    )
+
+
+def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
+    if not items:
+        return '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">本週無完全符合嚴格條件之標的</td></tr>'
+    rows_html = ""
+    for i, it in enumerate(items, 1):
+        dt_str = f"{it['dt_ratio']:.1f}%" if it.get("dt_ratio") is not None else "—"
+        dt_cls = "val-warn" if (it.get("dt_ratio") or 0) >= 40 else ""
+        etf_html = _build_etf_pills(it["etfs"])
+        stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
+        rows_html += f"""
+        <tr>
+            <td><strong>#{i}</strong></td>
+            <td><strong>{it['stock_id']} {it['stock_name']}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
+            <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
+            <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
+            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}% (連{it['fall_streak']}週)</small></td>
+            <td style="text-align:right;">{it['vol_ratio']:.2f}x<br><small style="color:#64748b;">扣當沖 {it['net_non_dt_lots']:,}張</small></td>
+            <td style="text-align:right;" class="{dt_cls}">{dt_str}</td>
+            <td style="text-align:center;"><span class="score-pill">{it['score']:.0f}</span></td>
+        </tr>
+        """
+    return rows_html
+
+
+def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
+    if not top_items:
+        return ""
+    cards = ""
+    scripts = ""
+    for idx, it in enumerate(top_items[:6]):
+        cid = f"disp_mini_{it['stock_id']}"
+        hist = it.get("history", [])
+        dates = json.dumps([h["week_date"][5:] for h in hist])
+        o200 = json.dumps([h["over_200_ratio"] for h in hist])
+        u10 = json.dumps([h["under_10_ratio"] for h in hist])
+        cards += f"""
+        <div class="chart-card">
+            <div class="chart-card-head">
+                <strong>{it['stock_id']} {it['stock_name']}</strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 {it['score']:.0f}</span>
+            </div>
+            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
+                {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}% ｜ 散戶4W {it['u10_4w']:+.2f}%
+            </div>
+            <div id="{cid}" style="width:100%;height:210px;"></div>
+        </div>
+        """
+        scripts += f"""
+        (function init_{cid}(retry) {{
+            var dom = document.getElementById('{cid}');
+            if (!dom) return;
+            if (typeof echarts === 'undefined') {{
+                if ((retry || 0) < 15) setTimeout(function(){{ init_{cid}((retry||0)+1); }}, 200);
+                return;
+            }}
+            var ch = echarts.init(dom);
+            ch.setOption({{
+                animation: false,
+                tooltip: {{ trigger: 'axis' }},
+                legend: {{ data: ['>200張大戶%', '<10張散戶%'], top: 0, textStyle: {{ fontSize: 10 }} }},
+                grid: {{ left: 38, right: 38, top: 28, bottom: 24 }},
+                xAxis: {{ type: 'category', data: {dates}, axisLabel: {{ fontSize: 10 }} }},
+                yAxis: [
+                    {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#dc2626' }} }},
+                    {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#16a34a' }} }}
+                ],
+                series: [
+                    {{ name: '>200張大戶%', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
+                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2, type: 'dashed' }} }}
+                ]
+            }});
+            window.addEventListener('resize', function(){{ ch.resize(); }});
+        }})();
+        """
+    return f'<div class="charts-grid">{cards}</div><script>{scripts}</script>'
+
+
+def generate_screener_html(
+    universe_info: Dict[str, Any],
+    tdcc_week: str,
+    strict_list: List[Dict[str, Any]],
+    watch_list: List[Dict[str, Any]],
+    backtest: Dict[str, Any],
+    out_path: Path,
+) -> Path:
+    etf_badges = " ".join(
+        f'<span class="etf-header-pill"><strong>{e["code"]}</strong> {e["name"]} ({e["count"]}檔)</span>'
+        for e in universe_info["etf_stats"]
+    )
+    recent_bt_rows = ""
+    for t in backtest.get("recent_trades", [])[:10]:
+        r2 = f"{t['ret_2w']:+.1f}%" if t["ret_2w"] is not None else "—"
+        r4 = f"{t['ret_4w']:+.1f}%" if t["ret_4w"] is not None else "—"
+        r8 = f"{t['ret_8w']:+.1f}%" if t["ret_8w"] is not None else "—"
+        c4 = "val-red" if (t["ret_4w"] or 0) > 0 else "val-green"
+        recent_bt_rows += f"""
+        <tr>
+            <td>{t['signal_date']}</td>
+            <td><strong>{t['stock_id']} {t['stock_name']}</strong></td>
+            <td style="text-align:right;">{t['entry_price']}</td>
+            <td style="text-align:right;">{r2}</td>
+            <td style="text-align:right;" class="{c4}"><strong>{r4}</strong></td>
+            <td style="text-align:right;">{r8}</td>
+            <td style="text-align:right;color:#64748b;">{t['mdd_4w']:.1f}%</td>
+        </tr>
+        """
+
+    top_charts_html = _render_top_charts(strict_list if strict_list else watch_list)
+    bt_chart_script = f"""
+    <script>
+    (function initBtChart(retry) {{
+        var dom = document.getElementById('bt_perf_chart');
+        if (!dom) return;
+        if (typeof echarts === 'undefined') {{
+            if ((retry || 0) < 15) setTimeout(function(){{ initBtChart((retry||0)+1); }}, 200);
+            return;
+        }}
+        var ch = echarts.init(dom);
+        ch.setOption({{
+            animation: false,
+            tooltip: {{ trigger: 'axis' }},
+            legend: {{ data: ['勝率 (%)', '平均報酬 (%)'], top: 0 }},
+            grid: {{ left: 45, right: 45, top: 34, bottom: 26 }},
+            xAxis: {{ type: 'category', data: ['T+2週 (10D)', 'T+4週 (20D)', 'T+8週 (40D)'] }},
+            yAxis: [
+                {{ type: 'value', name: '勝率%', min: 0, max: 100 }},
+                {{ type: 'value', name: '報酬%' }}
+            ],
+            series: [
+                {{ name: '勝率 (%)', type: 'bar', barWidth: 36, data: [{backtest['win_rate_2w']}, {backtest['win_rate_4w']}, {backtest['win_rate_8w']}], itemStyle: {{ color: '#2563eb', borderRadius: [6,6,0,0] }} }},
+                {{ name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [{backtest['avg_ret_2w']}, {backtest['avg_ret_4w']}, {backtest['avg_ret_8w']}], itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 3 }} }}
+            ]
+        }});
+        window.addEventListener('resize', function(){{ ch.resize(); }});
+    }})();
+    </script>
+    """
+
+    html = f"""<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台股潛力股籌碼掃描週報 - {tdcc_week}</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {{
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></scr' + 'ipt>');
+        }}
+    </script>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; background:#f1f5f9; color:#0f172a; margin:0; padding:20px 12px; line-height:1.55; }}
+        .container {{ max-width: 1120px; margin: 0 auto; }}
+        .hero {{ background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color:#fff; padding:24px 28px; border-radius:14px; margin-bottom:20px; box-shadow:0 4px 14px rgba(15,23,42,0.12); }}
+        .hero h1 {{ margin:0 0 8px 0; font-size:1.55rem; }}
+        .hero-meta {{ font-size:0.9rem; color:#cbd5e1; margin-bottom:12px; }}
+        .etf-header-pill {{ display:inline-block; background:rgba(255,255,255,0.14); padding:4px 10px; border-radius:20px; font-size:0.8rem; margin:3px 6px 3px 0; }}
+        .card {{ background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:20px; margin-bottom:20px; box-shadow:0 1px 4px rgba(0,0,0,0.04); }}
+        .card-title {{ font-size:1.12rem; font-weight:700; margin:0 0 14px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:10px; }}
+        .kpi-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px; }}
+        .kpi {{ background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; }}
+        .kpi-label {{ font-size:0.78rem; color:#64748b; }}
+        .kpi-val {{ font-size:1.25rem; font-weight:800; margin-top:4px; }}
+        table {{ width:100%; border-collapse:collapse; font-size:0.88rem; }}
+        th, td {{ padding:10px 8px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }}
+        th {{ background:#f8fafc; color:#475569; font-weight:700; text-align:left; font-size:0.82rem; }}
+        .table-wrap {{ overflow-x:auto; }}
+        .val-red {{ color:#dc2626; }}
+        .val-green {{ color:#16a34a; }}
+        .val-warn {{ color:#d97706; font-weight:700; }}
+        .etf-pill {{ display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:1px 6px; border-radius:4px; font-size:0.72rem; margin-right:3px; }}
+        .badge {{ display:inline-block; padding:3px 8px; border-radius:6px; font-size:0.76rem; font-weight:700; }}
+        .badge-up {{ background:#fef2f2; color:#dc2626; border:1px solid #fecaca; }}
+        .badge-base {{ background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; }}
+        .badge-cons {{ background:#f8fafc; color:#475569; border:1px solid #cbd5e1; }}
+        .score-pill {{ display:inline-block; background:#1e3a8a; color:#fff; font-weight:800; padding:3px 10px; border-radius:14px; font-size:0.85rem; }}
+        .charts-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:16px; }}
+        .chart-card {{ border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; }}
+        .chart-card-head {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }}
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="hero">
+        <h1>🔍 台股潛力股籌碼掃描週報（大戶吸籌 ✕ 散戶退場 ✕ 低位階起漲）</h1>
+        <div class="hero-meta">
+            集保基準週：<strong>{tdcc_week}</strong> ｜ 選股池總計：<strong>{len(universe_info['stocks'])} 檔</strong>（月度檢視：{universe_info['month']}） ｜ 本週嚴選入圍：<strong>{len(strict_list)} 檔</strong>
+        </div>
+        <div>{etf_badges}</div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">📊 策略量化回測績效驗證（近半年選股池歷史訊號）</div>
+        <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">{backtest['total_signals']} 次</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率</div><div class="kpi-val val-red">{backtest['win_rate_4w']}%</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 平均報酬 / 期望值</div><div class="kpi-val {'val-red' if backtest['avg_ret_4w']>=0 else 'val-green'}">{backtest['avg_ret_4w']:+.2f}%</div></div>
+            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">{backtest['win_rate_8w']}% / {backtest['avg_ret_8w']:+.2f}%</div></div>
+            <div class="kpi"><div class="kpi-label">4週持有 平均/極端最大回檔</div><div class="kpi-val val-green">{backtest['avg_mdd_4w']:.1f}% / {backtest['worst_mdd_4w']:.1f}%</div></div>
+        </div>
+        <div id="bt_perf_chart" style="width:100%;height:240px;margin-bottom:16px;"></div>
+        {bt_chart_script}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">進場價</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">4週最大回檔</th></tr></thead>
+                <tbody>{recent_bt_rows}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">🏆 本週嚴選潛力股排行榜（大戶連升 ＋ 散戶連降 ＋ 低位階/初升段 ＋ 當沖過濾）</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">潛力評分</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_candidate_rows(strict_list)}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">📈 Top 潛力股近 12 週「大戶 vs 散戶」籌碼剪刀差趨勢圖</div>
+        {top_charts_html}
+    </div>
+
+    <div class="card">
+        <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩或當沖偏高）</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">評分</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_candidate_rows(watch_list[:15])}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="background:#f8fafc;color:#475569;font-size:0.84rem;">
+        <div class="card-title" style="font-size:1rem;">🔎 資料來源與核實連結</div>
+        <ul style="margin:0;padding-left:20px;line-height:1.8;">
+            <li><strong>ETF 成分股與權重（月度更新）</strong>：ETF資訊網 —
+                <a href="https://www.etfinfo.tw/etf/00984A" target="_blank">00984A 主動安聯台灣高息</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00944" target="_blank">00944 野村臺灣趨勢動能高息</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00733" target="_blank">00733 富邦臺灣中小</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00981A" target="_blank">00981A 主動統一台股增長</a>
+            </li>
+            <li><strong>集保股權分散表（最新週大戶／散戶比例）</strong>：<a href="https://www.tdcc.com.tw/portal/zh/smWeb/qryStock" target="_blank">臺灣集中保管結算所 (TDCC) 集保戶股權分散表</a> 暨 <a href="https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5" target="_blank">TDCC 開放資料 CSV</a></li>
+            <li><strong>近 26 週歷史集保趨勢（策略回測用）</strong>：<a href="https://norway.twsthr.info/StockHolders.aspx" target="_blank">台灣股市資訊網（神秘金字塔）集保股權分散歷程</a></li>
+            <li><strong>當日沖銷交易統計（真實當沖比）</strong>：<a href="https://www.twse.com.tw/zh/trading/day-trade/twtb4u.html" target="_blank">臺灣證券交易所 TWTB4U</a> 暨 <a href="https://finmindtrade.com/" target="_blank">FinMind 台股開放資料 (TaiwanStockDayTrading)</a></li>
+            <li><strong>日線歷史股價與成交量</strong>：<a href="https://finance.yahoo.com/" target="_blank">Yahoo Finance</a></li>
+        </ul>
+    </div>
+</div>
+</body>
+</html>"""
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html, encoding="utf-8")
+    return out_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description="台股潛力股籌碼掃描週報生成器")
+    parser.add_argument("--refresh-etf", action="store_true", help="強制重新抓取本月 ETF 成分股清單")
+    args = parser.parse_args()
+
+    db = ChipDatabase("data/chips.db")
+    universe_info = load_etf_universe(db, force_refresh=args.refresh_etf)
+    stock_ids = sorted(universe_info["stocks"].keys())
+
+    tdcc_week = sync_tdcc_history(db, stock_ids)
+    ohlcv_map = fetch_batch_ohlcv(stock_ids)
+    ref_trade_date = fetch_latest_trade_date()
+
+    strict_list, watch_list = screen_potential_stocks(
+        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
+    )
+    backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map)
+
+    date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
+    out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
+    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path)
+
+    logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
+    logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")
+    for i, it in enumerate(strict_list[:8], 1):
+        etf_names = ",".join(e["code"] for e in it["etfs"])
+        logger.info(f"  #{i} {it['stock_id']} {it['stock_name']} ({it['price']}元 | {it['stage_label']}) | 大戶4W:{it['o200_4w']:+.2f}% 散戶4W:{it['u10_4w']:+.2f}% | ETF:[{etf_names}] | 評分:{it['score']}")
+
+
+if __name__ == "__main__":
+    main()

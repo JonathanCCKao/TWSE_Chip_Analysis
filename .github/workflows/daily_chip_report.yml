@@ -70,6 +70,11 @@ jobs:
             echo "Running daily and weekly reports..."
             python run_agent.py --mode daily $CMD_ARGS
             python run_agent.py --mode weekly $CMD_ARGS
+            python run_screener.py
+          elif [ "$RUN_MODE" = "weekly" ]; then
+            echo "Running in mode: weekly $CMD_ARGS"
+            python run_agent.py --mode weekly $CMD_ARGS
+            python run_screener.py
           else
             echo "Running in mode: $RUN_MODE $CMD_ARGS"
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS

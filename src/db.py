@@ -201,6 +201,33 @@ class ChipDatabase:
             );
             """)
 
+            # 11. ETF 成分股池月快取 (每月自動檢視更新)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS etf_constituents_cache (
+                etf_code          TEXT NOT NULL,
+                updated_month     TEXT NOT NULL,
+                constituents_json TEXT NOT NULL,
+                updated_at        TEXT NOT NULL,
+                PRIMARY KEY (etf_code, updated_month)
+            );
+            """)
+
+            # 12. 集保股權分散週歷史表 (供潛力股掃描與策略歷史回測使用)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS tdcc_weekly_history (
+                stock_id          TEXT NOT NULL,
+                week_date         TEXT NOT NULL,
+                over_200_ratio    REAL DEFAULT 0.0,
+                over_400_ratio    REAL DEFAULT 0.0,
+                over_1000_ratio   REAL DEFAULT 0.0,
+                under_10_ratio    REAL DEFAULT 0.0,
+                over_200_count    INTEGER DEFAULT 0,
+                under_10_count    INTEGER DEFAULT 0,
+                PRIMARY KEY (stock_id, week_date)
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tdcc_hist_stock_date ON tdcc_weekly_history (stock_id, week_date DESC);")
+
             conn.commit()
 
     def save_period_data(self, period_data: Dict[str, Any]):
@@ -942,6 +969,85 @@ class ChipDatabase:
             "sbl_sell_5d_diff": sum(int(r["sell_diff"]) for r in rows[:5]),
             "sbl_sell_20d_diff": sum(int(r["sell_diff"]) for r in rows[:20]),
         }
+
+    def save_etf_constituents_cache(self, etf_code: str, month_str: str, items: List[Dict[str, Any]]):
+        """儲存 ETF 成分股月快取"""
+        sql = """
+        INSERT INTO etf_constituents_cache (etf_code, updated_month, constituents_json, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(etf_code, updated_month) DO UPDATE SET
+            constituents_json = excluded.constituents_json,
+            updated_at = excluded.updated_at;
+        """
+        with self.get_connection() as conn:
+            conn.execute(sql, (
+                etf_code, month_str, json.dumps(items, ensure_ascii=False),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            ))
+            conn.commit()
+
+    def get_etf_constituents_cache(self, etf_code: str, month_str: str) -> Optional[List[Dict[str, Any]]]:
+        """讀取指定月份的 ETF 成分股快取"""
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT constituents_json FROM etf_constituents_cache WHERE etf_code = ? AND updated_month = ?",
+                (etf_code, month_str)
+            ).fetchone()
+        if row:
+            try:
+                return json.loads(row["constituents_json"])
+            except Exception:
+                return None
+        return None
+
+    def save_tdcc_weekly_batch(self, records: List[Dict[str, Any]]):
+        """批次寫入集保週歷史紀錄 (支援快速增量更新與初始化)"""
+        if not records:
+            return
+        sql = """
+        INSERT INTO tdcc_weekly_history (
+            stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
+            under_10_ratio, over_200_count, under_10_count
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(stock_id, week_date) DO UPDATE SET
+            over_200_ratio = excluded.over_200_ratio,
+            over_400_ratio = excluded.over_400_ratio,
+            over_1000_ratio = excluded.over_1000_ratio,
+            under_10_ratio = excluded.under_10_ratio,
+            over_200_count = excluded.over_200_count,
+            under_10_count = excluded.under_10_count;
+        """
+        params = [
+            (
+                str(r["stock_id"]), str(r["week_date"]),
+                float(r.get("over_200_ratio", 0.0)),
+                float(r.get("over_400_ratio", 0.0)),
+                float(r.get("over_1000_ratio", 0.0)),
+                float(r.get("under_10_ratio", 0.0)),
+                int(r.get("over_200_count", 0)),
+                int(r.get("under_10_count", 0)),
+            )
+            for r in records
+        ]
+        with self.get_connection() as conn:
+            conn.executemany(sql, params)
+            conn.commit()
+
+    def get_tdcc_weekly_history(self, stock_id: str, limit: int = 30) -> List[Dict[str, Any]]:
+        """讀取單一股票歷週集保分散表 (由舊到新排序)"""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
+                       under_10_ratio, over_200_count, under_10_count
+                FROM tdcc_weekly_history
+                WHERE stock_id = ?
+                ORDER BY week_date DESC
+                LIMIT ?
+                """,
+                (str(stock_id), limit)
+            ).fetchall()
+        return [dict(r) for r in reversed(rows)]
 
 
 

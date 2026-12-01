@@ -1,0 +1,445 @@
+import csv
+import io
+import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta
+from typing import Dict, Any, List, Optional, Tuple
+import requests
+import yfinance as yf
+import pandas as pd
+
+from src.db import ChipDatabase
+from src.collector import fetch_day_trading_ratio, _fetch_dispersion_norway
+
+logger = logging.getLogger(__name__)
+
+_UA = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
+
+
+def _fetch_latest_tdcc_opendata(target_ids: set) -> List[Dict[str, Any]]:
+    """一次下載集保中心開放資料 CSV (id=1-5)，解析目標股票池最新一週分散比例"""
+    url = "https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5"
+    try:
+        r = requests.get(url, headers=_UA, timeout=20)
+        if r.status_code != 200 or not r.text:
+            return []
+        text = r.content.decode("utf-8-sig", errors="ignore")
+        reader = csv.reader(io.StringIO(text))
+        agg: Dict[str, Dict[str, Any]] = {}
+        for row in reader:
+            if len(row) < 6:
+                continue
+            sid = row[1].strip()
+            if sid not in target_ids:
+                continue
+            raw_date = row[0].strip()
+            if not raw_date.isdigit() or len(raw_date) != 8:
+                continue
+            week_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}"
+            try:
+                level = int(row[2].strip())
+                cnt = int(float(row[3].strip().replace(",", "")))
+                pct = float(row[5].strip().replace(",", ""))
+            except ValueError:
+                continue
+
+            rec = agg.setdefault(sid, {
+                "stock_id": sid,
+                "week_date": week_date,
+                "over_200_ratio": 0.0,
+                "over_400_ratio": 0.0,
+                "over_1000_ratio": 0.0,
+                "under_10_ratio": 0.0,
+                "over_200_count": 0,
+                "under_10_count": 0,
+            })
+            if level in (1, 2, 3):
+                rec["under_10_ratio"] = round(rec["under_10_ratio"] + pct, 2)
+                rec["under_10_count"] += cnt
+            if level >= 11 and level <= 15:
+                rec["over_200_ratio"] = round(rec["over_200_ratio"] + pct, 2)
+                rec["over_200_count"] += cnt
+            if level >= 12 and level <= 15:
+                rec["over_400_ratio"] = round(rec["over_400_ratio"] + pct, 2)
+            if level == 15:
+                rec["over_1000_ratio"] = round(rec["over_1000_ratio"] + pct, 2)
+        return list(agg.values())
+    except Exception as e:
+        logger.warning(f"TDCC OpenData 批次抓取失敗: {e}")
+        return []
+
+
+def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
+    """從神秘金字塔 (_fetch_dispersion_norway) 免費取得近 26 週集保分散歷程"""
+    try:
+        res = _fetch_dispersion_norway(stock_id)
+        if not res:
+            return []
+        tc = res.get("trend_chart") or {}
+        dates = tc.get("dates") or []
+        o200 = tc.get("over_200_pct") or []
+        u10 = tc.get("under_10_pct") or []
+        o200_cnt = tc.get("over_200_cnt") or []
+        u10_cnt = tc.get("under_10_cnt") or []
+        out: List[Dict[str, Any]] = []
+        for i, d in enumerate(dates):
+            if not d:
+                continue
+            out.append({
+                "stock_id": stock_id,
+                "week_date": str(d),
+                "over_200_ratio": float(o200[i]) if i < len(o200) and o200[i] is not None else 0.0,
+                "over_400_ratio": 0.0,
+                "over_1000_ratio": 0.0,
+                "under_10_ratio": float(u10[i]) if i < len(u10) and u10[i] is not None else 0.0,
+                "over_200_count": int(o200_cnt[i]) if i < len(o200_cnt) and o200_cnt[i] is not None else 0,
+                "under_10_count": int(u10_cnt[i]) if i < len(u10_cnt) and u10_cnt[i] is not None else 0,
+            })
+        return out
+    except Exception as e:
+        logger.debug(f"Norway 集保歷史 ({stock_id}) 抓取異常: {e}")
+        return []
+
+
+def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 10) -> str:
+    """同步最新一週全市場集保資料，並為歷史不足之標的補齊近 26 週紀錄"""
+    target_set = set(stock_ids)
+    latest_rows = _fetch_latest_tdcc_opendata(target_set)
+    latest_week = ""
+    if latest_rows:
+        db.save_tdcc_weekly_batch(latest_rows)
+        latest_week = max(r["week_date"] for r in latest_rows)
+        logger.info(f"📥 [TDCC OpenData] 已批次更新 {len(latest_rows)} 檔最新週集保資料 ({latest_week})")
+
+    need_backfill = [sid for sid in stock_ids if len(db.get_tdcc_weekly_history(sid, limit=30)) < min_weeks]
+    if need_backfill:
+        logger.info(f"🔄 [TDCC Backfill] 正在為 {len(need_backfill)} 檔成分股補齊近半年集保週歷史...")
+        batch_all: List[Dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = {pool.submit(_fetch_norway_tdcc_history, sid): sid for sid in need_backfill}
+            for fut in as_completed(futs):
+                rows = fut.result()
+                if rows:
+                    batch_all.extend(rows)
+        if batch_all:
+            db.save_tdcc_weekly_batch(batch_all)
+            logger.info(f"💾 [TDCC Backfill] 已寫入 {len(batch_all)} 筆歷週集保紀錄至 chips.db")
+
+    if not latest_week and stock_ids:
+        hist = db.get_tdcc_weekly_history(stock_ids[0], limit=1)
+        if hist:
+            latest_week = hist[-1]["week_date"]
+    return latest_week
+
+
+def fetch_batch_ohlcv(stock_ids: List[str]) -> Dict[str, pd.DataFrame]:
+    """透過 yfinance 批次下載全選股池近 1 年日線 OHLCV (自動處理 .TW 與 .TWO)"""
+    tickers_tw = [f"{sid}.TW" for sid in stock_ids]
+    logger.info(f"📈 [Price Batch] 正在批次下載 {len(stock_ids)} 檔成分股近 1 年日線價量...")
+    ohlcv_map: Dict[str, pd.DataFrame] = {}
+
+    try:
+        df_all = yf.download(tickers_tw, period="1y", group_by="ticker", threads=True, progress=False)
+        missing_two: List[str] = []
+        for sid in stock_ids:
+            tk = f"{sid}.TW"
+            sub = None
+            if isinstance(df_all.columns, pd.MultiIndex) and tk in df_all.columns.get_level_values(0):
+                sub = df_all[tk].dropna(subset=["Close"])
+            elif not isinstance(df_all.columns, pd.MultiIndex) and len(stock_ids) == 1:
+                sub = df_all.dropna(subset=["Close"])
+            if sub is not None and len(sub) >= 30:
+                sub = sub.copy()
+                sub.index = pd.to_datetime(sub.index).tz_localize(None)
+                ohlcv_map[sid] = sub
+            else:
+                missing_two.append(sid)
+
+        if missing_two:
+            tickers_two = [f"{sid}.TWO" for sid in missing_two]
+            df_two = yf.download(tickers_two, period="1y", group_by="ticker", threads=True, progress=False)
+            for sid in missing_two:
+                tk = f"{sid}.TWO"
+                sub = None
+                if isinstance(df_two.columns, pd.MultiIndex) and tk in df_two.columns.get_level_values(0):
+                    sub = df_two[tk].dropna(subset=["Close"])
+                elif not isinstance(df_two.columns, pd.MultiIndex) and len(missing_two) == 1:
+                    sub = df_two.dropna(subset=["Close"])
+                if sub is not None and len(sub) >= 30:
+                    sub = sub.copy()
+                    sub.index = pd.to_datetime(sub.index).tz_localize(None)
+                    ohlcv_map[sid] = sub
+    except Exception as e:
+        logger.error(f"yfinance 批次下載失敗: {e}")
+
+    logger.info(f"📈 [Price Batch] 成功載入 {len(ohlcv_map)}/{len(stock_ids)} 檔完整日線價量")
+    return ohlcv_map
+
+
+def _calc_consecutive_rising(vals: List[float]) -> int:
+    cnt = 0
+    for i in range(len(vals) - 1, 0, -1):
+        if vals[i] > vals[i - 1]:
+            cnt += 1
+        else:
+            break
+    return cnt
+
+
+def _calc_consecutive_falling(vals: List[float]) -> int:
+    cnt = 0
+    for i in range(len(vals) - 1, 0, -1):
+        if vals[i] < vals[i - 1]:
+            cnt += 1
+        else:
+            break
+    return cnt
+
+
+def screen_potential_stocks(
+    db: ChipDatabase,
+    universe: Dict[str, Dict[str, Any]],
+    ohlcv_map: Dict[str, pd.DataFrame],
+    ref_trade_date: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    核心篩選：
+    1. >200張大戶持股比例持續上升（近2週 & 近4週為正，或連升 >= 2 週）
+    2. <10張散戶持股比例持續下降（近2週 & 近4週為負）
+    3. 股價位於低位階或初升段（60MA 乖離 <= 15%，距半年高點未過度追高）
+    4. 結合量能異常放大與扣除當沖後真實留倉量
+    回傳 (嚴選名單, 觀察名單)
+    """
+    strict_candidates: List[Dict[str, Any]] = []
+    watch_candidates: List[Dict[str, Any]] = []
+
+    for sid, meta in universe.items():
+        hist = db.get_tdcc_weekly_history(sid, limit=28)
+        df = ohlcv_map.get(sid)
+        if len(hist) < 5 or df is None or len(df) < 60:
+            continue
+
+        o200 = [h["over_200_ratio"] for h in hist]
+        u10 = [h["under_10_ratio"] for h in hist]
+
+        o200_now = o200[-1]
+        o200_1w = round(o200[-1] - o200[-2], 2)
+        o200_2w = round(o200[-1] - o200[-3], 2)
+        o200_4w = round(o200[-1] - o200[-5], 2)
+
+        u10_now = u10[-1]
+        u10_1w = round(u10[-1] - u10[-2], 2)
+        u10_2w = round(u10[-1] - u10[-3], 2)
+        u10_4w = round(u10[-1] - u10[-5], 2)
+
+        rise_streak = _calc_consecutive_rising(o200)
+        fall_streak = _calc_consecutive_falling(u10)
+
+        # 籌碼雙向共振條件：大戶持續升、散戶持續降
+        chip_rising = (o200_2w > 0 and o200_4w > 0 and (o200_1w >= 0 or rise_streak >= 2))
+        retail_falling = (u10_2w < 0 and u10_4w < 0 and (u10_1w <= 0 or fall_streak >= 2))
+        if not (chip_rising and retail_falling):
+            continue
+
+        # 價量與位階計算
+        closes = df["Close"].astype(float)
+        vols_lots = (df["Volume"].astype(float) / 1000.0)
+        price = float(closes.iloc[-1])
+        ma5 = float(closes.rolling(5).mean().iloc[-1])
+        ma20 = float(closes.rolling(20).mean().iloc[-1])
+        ma60 = float(closes.rolling(60).mean().iloc[-1])
+        ma20_prev = float(closes.rolling(20).mean().iloc[-5]) if len(closes) >= 25 else ma20
+        high_120 = float(closes.tail(120).max())
+        low_120 = float(closes.tail(120).min())
+
+        vol_5d_avg = float(vols_lots.tail(5).mean())
+        vol_20d_avg = float(vols_lots.tail(20).mean())
+        if vol_20d_avg < 300:  # 濾除極低流動性股
+            continue
+
+        vol_ratio = round(vol_5d_avg / vol_20d_avg, 2) if vol_20d_avg > 0 else 1.0
+        bias20 = round((price - ma20) / ma20 * 100.0, 2) if ma20 > 0 else 0.0
+        bias60 = round((price - ma60) / ma60 * 100.0, 2) if ma60 > 0 else 0.0
+        from_high_pct = round((price - high_120) / high_120 * 100.0, 2) if high_120 > 0 else 0.0
+
+        # 排除已過度飆漲的高檔股（60MA 乖離 > 15% 或 20MA 乖離 > 12%）
+        if bias60 > 15.0 or bias20 > 12.0:
+            continue
+        # 排除無止境破底股（低於 20MA 超過 7% 且均線向下）
+        if bias20 < -7.0:
+            continue
+
+        # 判定股價位階標籤
+        if price >= ma20 and ma20 >= ma20_prev and bias60 > 0:
+            stage_label = "🚀 初升段剛轉強"
+            stage_code = "early_up"
+        elif bias60 <= 3.0 and price >= ma20 * 0.96:
+            stage_label = "🌱 低位階築底吃貨"
+            stage_code = "low_base"
+        else:
+            stage_label = "📊 整理轉折蓄勢"
+            stage_code = "consolidate"
+
+        # 查詢當沖佔比並計算「扣除當沖後真實留倉換手量」
+        latest_vol_lots = float(vols_lots.iloc[-1])
+        dt_info = fetch_day_trading_ratio(sid, trade_date=ref_trade_date)
+        dt_lots = dt_info.get("day_trade_lots", 0) if dt_info else 0
+        dt_ratio = round(dt_lots / latest_vol_lots * 100.0, 1) if (dt_info and latest_vol_lots > 0) else None
+        net_non_dt_lots = max(0, round(latest_vol_lots - dt_lots)) if dt_info else round(latest_vol_lots)
+        # 真實留倉量相較 20 日均量比（扣當沖）
+        real_vol_ratio = round((net_non_dt_lots / vol_20d_avg), 2) if vol_20d_avg > 0 else vol_ratio
+
+        # 綜合籌碼潛力評分 (滿分 100)
+        chip_net_4w = round(o200_4w - u10_4w, 2)
+        score = 40.0
+        score += min(20.0, max(0.0, o200_4w * 3.0))
+        score += min(15.0, max(0.0, abs(u10_4w) * 3.0))
+        score += min(10.0, rise_streak * 2.5)
+        if stage_code in ("early_up", "low_base"):
+            score += 8.0
+        if vol_ratio >= 1.25:
+            score += 7.0
+        if dt_ratio is not None and dt_ratio >= 45.0:
+            score -= 10.0  # 當沖過熱扣分
+
+        item = {
+            "stock_id": sid,
+            "stock_name": meta["stock_name"],
+            "etfs": meta["etfs"],
+            "price": round(price, 2),
+            "ma20": round(ma20, 2),
+            "ma60": round(ma60, 2),
+            "bias20": bias20,
+            "bias60": bias60,
+            "from_high_pct": from_high_pct,
+            "stage_label": stage_label,
+            "stage_code": stage_code,
+            "o200_now": o200_now,
+            "o200_1w": o200_1w,
+            "o200_2w": o200_2w,
+            "o200_4w": o200_4w,
+            "u10_now": u10_now,
+            "u10_1w": u10_1w,
+            "u10_2w": u10_2w,
+            "u10_4w": u10_4w,
+            "chip_net_4w": chip_net_4w,
+            "rise_streak": rise_streak,
+            "fall_streak": fall_streak,
+            "vol_5d_avg": round(vol_5d_avg),
+            "vol_20d_avg": round(vol_20d_avg),
+            "vol_ratio": vol_ratio,
+            "dt_ratio": dt_ratio,
+            "net_non_dt_lots": net_non_dt_lots,
+            "real_vol_ratio": real_vol_ratio,
+            "score": round(min(100.0, max(0.0, score)), 1),
+            "history": hist[-12:],  # 近 12 週供繪製趨勢圖
+        }
+
+        if (o200_4w >= 0.5 and u10_4w <= -0.3) and (dt_ratio is None or dt_ratio < 50.0):
+            strict_candidates.append(item)
+        else:
+            watch_candidates.append(item)
+
+    strict_candidates.sort(key=lambda x: x["score"], reverse=True)
+    watch_candidates.sort(key=lambda x: x["score"], reverse=True)
+    return strict_candidates, watch_candidates
+
+
+def run_strategy_backtest(
+    db: ChipDatabase,
+    universe: Dict[str, Dict[str, Any]],
+    ohlcv_map: Dict[str, pd.DataFrame],
+) -> Dict[str, Any]:
+    """
+    針對同一策略條件進行近半年歷史回測：
+    統計每次觸發「大戶連升 + 散戶連降 + 低位階/初升段」後，持有 T+2週 / T+4週 / T+8週 之勝率、平均報酬與最大回檔。
+    """
+    trades: List[Dict[str, Any]] = []
+
+    for sid, meta in universe.items():
+        hist = db.get_tdcc_weekly_history(sid, limit=30)
+        df = ohlcv_map.get(sid)
+        if len(hist) < 10 or df is None or len(df) < 80:
+            continue
+
+        closes = df["Close"].astype(float)
+        ma20_series = closes.rolling(20).mean()
+        ma60_series = closes.rolling(60).mean()
+
+        last_trigger_idx = -10
+        for idx in range(4, len(hist) - 2):
+            if idx - last_trigger_idx < 4:  # 同檔股票 4 週內不重複計算同波段訊號
+                continue
+
+            o200_2w = hist[idx]["over_200_ratio"] - hist[idx - 2]["over_200_ratio"]
+            o200_4w = hist[idx]["over_200_ratio"] - hist[idx - 4]["over_200_ratio"]
+            u10_2w = hist[idx]["under_10_ratio"] - hist[idx - 2]["under_10_ratio"]
+            u10_4w = hist[idx]["under_10_ratio"] - hist[idx - 4]["under_10_ratio"]
+            if not (o200_2w > 0 and o200_4w >= 0.5 and u10_2w < 0 and u10_4w <= -0.3):
+                continue
+
+            w_dt = pd.to_datetime(hist[idx]["week_date"])
+            pos_list = df.index.searchsorted(w_dt, side="right") - 1
+            if pos_list < 60 or pos_list >= len(df) - 10:
+                continue
+
+            entry_p = float(closes.iloc[pos_list])
+            m20_p = float(ma20_series.iloc[pos_list])
+            m60_p = float(ma60_series.iloc[pos_list])
+            if not (m20_p > 0 and m60_p > 0):
+                continue
+            b20 = (entry_p - m20_p) / m20_p * 100.0
+            b60 = (entry_p - m60_p) / m60_p * 100.0
+            if b60 > 15.0 or b20 > 12.0 or b20 < -7.0:
+                continue
+
+            last_trigger_idx = idx
+            # T+10D (2W), T+20D (4W), T+40D (8W)
+            ret_2w = ((float(closes.iloc[pos_list + 10]) - entry_p) / entry_p * 100.0) if pos_list + 10 < len(df) else None
+            ret_4w = ((float(closes.iloc[pos_list + 20]) - entry_p) / entry_p * 100.0) if pos_list + 20 < len(df) else None
+            ret_8w = ((float(closes.iloc[pos_list + 40]) - entry_p) / entry_p * 100.0) if pos_list + 40 < len(df) else None
+
+            window_end = min(len(df), pos_list + 21)
+            min_p = float(closes.iloc[pos_list:window_end].min())
+            mdd_4w = (min_p - entry_p) / entry_p * 100.0
+
+            trades.append({
+                "stock_id": sid,
+                "stock_name": meta["stock_name"],
+                "signal_date": hist[idx]["week_date"],
+                "entry_price": round(entry_p, 2),
+                "ret_2w": round(ret_2w, 2) if ret_2w is not None else None,
+                "ret_4w": round(ret_4w, 2) if ret_4w is not None else None,
+                "ret_8w": round(ret_8w, 2) if ret_8w is not None else None,
+                "mdd_4w": round(mdd_4w, 2),
+            })
+
+    def _stats(vals: List[float]) -> Tuple[float, float, int]:
+        if not vals:
+            return 0.0, 0.0, 0
+        wins = sum(1 for v in vals if v > 0)
+        return round(wins / len(vals) * 100.0, 1), round(sum(vals) / len(vals), 2), len(vals)
+
+    r2 = [t["ret_2w"] for t in trades if t["ret_2w"] is not None]
+    r4 = [t["ret_4w"] for t in trades if t["ret_4w"] is not None]
+    r8 = [t["ret_8w"] for t in trades if t["ret_8w"] is not None]
+    mdds = [t["mdd_4w"] for t in trades]
+
+    wr2, avg2, n2 = _stats(r2)
+    wr4, avg4, n4 = _stats(r4)
+    wr8, avg8, n8 = _stats(r8)
+    worst_mdd = round(min(mdds), 2) if mdds else 0.0
+    avg_mdd = round(sum(mdds) / len(mdds), 2) if mdds else 0.0
+
+    trades.sort(key=lambda x: x["signal_date"], reverse=True)
+    return {
+        "total_signals": len(trades),
+        "win_rate_2w": wr2, "avg_ret_2w": avg2, "n_2w": n2,
+        "win_rate_4w": wr4, "avg_ret_4w": avg4, "n_4w": n4,
+        "win_rate_8w": wr8, "avg_ret_8w": avg8, "n_8w": n8,
+        "avg_mdd_4w": avg_mdd,
+        "worst_mdd_4w": worst_mdd,
+        "recent_trades": trades[:15],
+    }

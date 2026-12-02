@@ -40,10 +40,10 @@ def _build_etf_pills(etfs: List[Dict[str, Any]]) -> str:
 
 def _stock_link(stock_id: str, stock_name: str) -> str:
     url = f"stock_{stock_id}.html"
-    sd_url = f"https://statementdog.com/analysis/{stock_id}/equity-distribution"
+    hs_url = f"https://histock.tw/stock/large.aspx?no={stock_id}"
     return (
         f'<a href="{url}" class="stock-link" title="查看 {stock_id} {stock_name} 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">{stock_id} {stock_name} ↗</a>'
-        f'<a href="{sd_url}" target="_blank" class="sd-icon-link" title="前往財報狗查看 {stock_id} {stock_name} 股權分散圖表">🐶</a>'
+        f'<a href="{hs_url}" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 {stock_id} {stock_name} 大戶籌碼圖表">📊</a>'
     )
 
 
@@ -229,8 +229,8 @@ def generate_screener_html(
         .score-pill {{ display:inline-block; background:#1e3a8a; color:#fff; font-weight:800; padding:3px 10px; border-radius:14px; font-size:0.85rem; }}
         .stock-link {{ color:#0f172a; text-decoration:none; border-bottom:1px dashed #94a3b8; transition:color 0.15s, border-color 0.15s; }}
         .stock-link:hover {{ color:#2563eb; border-bottom-color:#2563eb; }}
-        .sd-icon-link {{ display:inline-block; margin-left:6px; font-size:0.82rem; text-decoration:none; opacity:0.8; transition:opacity 0.15s, transform 0.15s; }}
-        .sd-icon-link:hover {{ opacity:1; transform:scale(1.15); }}
+        .hs-icon-link {{ display:inline-block; margin-left:6px; font-size:0.82rem; text-decoration:none; opacity:0.8; transition:opacity 0.15s, transform 0.15s; }}
+        .hs-icon-link:hover {{ opacity:1; transform:scale(1.15); }}
         .charts-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:16px; }}
         .chart-card {{ border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; }}
         .chart-card-head {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }}

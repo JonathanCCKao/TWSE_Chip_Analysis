@@ -147,7 +147,7 @@ def generate_fubon_style_detail_page(
     <div class="top-nav">
         <a href="{back_report_name}" class="back-btn">← 返回潛力股週報</a>
         <div>
-            <a href="https://statementdog.com/analysis/{stock_id}/equity-distribution" target="_blank" class="ext-btn" style="margin-right:10px;">🐶 財報狗 ↗</a>
+            <a href="https://histock.tw/stock/large.aspx?no={stock_id}" target="_blank" class="ext-btn" style="margin-right:10px;">📊 HiStock ↗</a>
             <a href="https://norway.twsthr.info/StockHolders.aspx?stock={stock_id}" target="_blank" class="ext-btn">神秘金字塔 ↗</a>
         </div>
     </div>

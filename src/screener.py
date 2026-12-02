@@ -218,6 +218,23 @@ def _calc_consecutive_falling(vals: List[float]) -> int:
     return cnt
 
 
+def _passes_dual_track_strict(
+    o200_2w: float, o200_4w: float,
+    u10_2w: float, u10_4w: float,
+    bias20: float, bias60: float, vol_ratio: float,
+) -> bool:
+    """
+    雙軌升級版嚴選核心條件 (Single Source of Truth，篩選與回測共用)：
+    - 軌道 A（低位階築底重倉）：大戶4W>=0.8% & 散戶4W<=-0.3% & 20MA乖離[-3%, +8%] & 60MA乖離[-8%, +5%]
+    - 軌道 B（強勢低乖離放量）：大戶4W>=0.8% & 散戶4W<=-0.4% & 站上月線(0~+10%) & 60MA<=12% & 量比>=1.1x
+    """
+    if not (o200_2w > 0 and o200_4w >= 0.8 and u10_2w < 0):
+        return False
+    track_a = (u10_4w <= -0.3 and -3.0 <= bias20 <= 8.0 and -8.0 <= bias60 <= 5.0)
+    track_b = (u10_4w <= -0.4 and 0.0 <= bias20 <= 10.0 and bias60 <= 12.0 and vol_ratio >= 1.1)
+    return track_a or track_b
+
+
 def screen_potential_stocks(
     db: ChipDatabase,
     universe: Dict[str, Dict[str, Any]],
@@ -370,7 +387,7 @@ def screen_potential_stocks(
             "history": hist_with_price,  # 近 12 週含股價供繪製趨勢圖
         }
 
-        if (o200_4w >= 0.5 and u10_4w <= -0.3) and (dt_ratio is None or dt_ratio < 50.0):
+        if _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio) and (dt_ratio is None or dt_ratio < 50.0):
             strict_candidates.append(item)
         else:
             watch_candidates.append(item)
@@ -398,8 +415,11 @@ def run_strategy_backtest(
             continue
 
         closes = df["Close"].astype(float)
+        vols_lots = (df["Volume"].astype(float) / 1000.0)
         ma20_series = closes.rolling(20).mean()
         ma60_series = closes.rolling(60).mean()
+        v5_series = vols_lots.rolling(5).mean()
+        v20_series = vols_lots.rolling(20).mean()
 
         last_trigger_idx = -10
         for idx in range(4, len(hist) - 2):
@@ -410,8 +430,6 @@ def run_strategy_backtest(
             o200_4w = hist[idx]["over_200_ratio"] - hist[idx - 4]["over_200_ratio"]
             u10_2w = hist[idx]["under_10_ratio"] - hist[idx - 2]["under_10_ratio"]
             u10_4w = hist[idx]["under_10_ratio"] - hist[idx - 4]["under_10_ratio"]
-            if not (o200_2w > 0 and o200_4w >= 0.5 and u10_2w < 0 and u10_4w <= -0.3):
-                continue
 
             w_dt = pd.to_datetime(hist[idx]["week_date"])
             pos_list = df.index.searchsorted(w_dt, side="right") - 1
@@ -421,11 +439,14 @@ def run_strategy_backtest(
             entry_p = float(closes.iloc[pos_list])
             m20_p = float(ma20_series.iloc[pos_list])
             m60_p = float(ma60_series.iloc[pos_list])
-            if not (m20_p > 0 and m60_p > 0):
+            v20_p = float(v20_series.iloc[pos_list])
+            v5_p = float(v5_series.iloc[pos_list])
+            if not (m20_p > 0 and m60_p > 0 and v20_p >= 300):
                 continue
             b20 = (entry_p - m20_p) / m20_p * 100.0
             b60 = (entry_p - m60_p) / m60_p * 100.0
-            if b60 > 15.0 or b20 > 12.0 or b20 < -7.0:
+            vr = (v5_p / v20_p) if v20_p > 0 else 1.0
+            if not _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr):
                 continue
 
             last_trigger_idx = idx

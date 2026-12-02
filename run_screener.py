@@ -20,6 +20,7 @@ from src.screener import (
     screen_potential_stocks,
     run_strategy_backtest,
 )
+from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
 
 logging.basicConfig(
@@ -38,8 +39,8 @@ def _build_etf_pills(etfs: List[Dict[str, Any]]) -> str:
 
 
 def _stock_link(stock_id: str, stock_name: str) -> str:
-    url = f"https://norway.twsthr.info/StockHolders.aspx?stock={stock_id}"
-    return f'<a href="{url}" target="_blank" class="stock-link" title="前往神秘金字塔查看 {stock_id} {stock_name} 詳細集保資料">{stock_id} {stock_name} ↗</a>'
+    url = f"stock_{stock_id}.html"
+    return f'<a href="{url}" class="stock-link" title="查看 {stock_id} {stock_name} 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">{stock_id} {stock_name} ↗</a>'
 
 
 def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
@@ -339,6 +340,30 @@ def main():
 
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
     out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
+
+    # 為所有入圍、觀察與近期回測樣本股票產出富邦 App 同款大戶籌碼互動詳情頁
+    detail_stocks = {}
+    for it in (strict_list + watch_list[:15]):
+        detail_stocks[it["stock_id"]] = {"name": it["stock_name"], "etfs": it["etfs"]}
+    for t in backtest.get("recent_trades", [])[:15]:
+        if t["stock_id"] not in detail_stocks:
+            meta = universe_info["stocks"].get(t["stock_id"], {})
+            detail_stocks[t["stock_id"]] = {"name": t["stock_name"], "etfs": meta.get("etfs", [])}
+
+    ensure_15tier_detail(db, list(detail_stocks.keys()))
+    for sid, dmeta in detail_stocks.items():
+        hist_full = db.get_tdcc_weekly_history(sid, limit=30)
+        generate_fubon_style_detail_page(
+            stock_id=sid,
+            stock_name=dmeta["name"],
+            etfs=dmeta["etfs"],
+            hist=hist_full,
+            df_price=ohlcv_map.get(sid),
+            out_dir=out_path.parent,
+            back_report_name=out_path.name,
+        )
+    logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
+
     generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path)
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")

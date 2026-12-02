@@ -48,7 +48,7 @@
     <div class="hero">
         <h1>🔍 台股潛力股籌碼掃描週報（大戶吸籌 ✕ 散戶退場 ✕ 低位階起漲）</h1>
         <div class="hero-meta">
-            集保基準週：<strong>2026-11-27</strong> ｜ 選股池總計：<strong>152 檔</strong>（月度檢視：2026-12） ｜ 本週嚴選入圍：<strong>5 檔</strong>
+            集保基準週：<strong>2026-11-27</strong> ｜ 選股池總計：<strong>152 檔</strong>（月度檢視：2026-12） ｜ 本週嚴選入圍：<strong>4 檔</strong>
         </div>
         <div><span class="etf-header-pill"><strong>00984A</strong> 主動安聯台灣高息 (63檔)</span> <span class="etf-header-pill"><strong>00944</strong> 野村臺灣趨勢動能高息 (46檔)</span> <span class="etf-header-pill"><strong>00733</strong> 富邦臺灣中小 (49檔)</span> <span class="etf-header-pill"><strong>00981A</strong> 主動統一台股增長 (36檔)</span></div>
     </div>
@@ -56,11 +56,11 @@
     <div class="card">
         <div class="card-title">📊 策略量化回測績效驗證（近半年選股池歷史訊號）</div>
         <div class="kpi-grid">
-            <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">155 次</div></div>
-            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率</div><div class="kpi-val val-red">51.0%</div></div>
-            <div class="kpi"><div class="kpi-label">T+4週 平均報酬 / 期望值</div><div class="kpi-val val-red">+2.26%</div></div>
-            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">49.6% / +3.31%</div></div>
-            <div class="kpi"><div class="kpi-label">4週持有 平均/極端最大回檔</div><div class="kpi-val val-green">-9.7% / -46.3%</div></div>
+            <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">145 次</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率</div><div class="kpi-val val-red">51.1%</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 平均報酬 / 期望值</div><div class="kpi-val val-red">+2.66%</div></div>
+            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">48.6% / +3.31%</div></div>
+            <div class="kpi"><div class="kpi-label">4週持有 平均/極端最大回檔</div><div class="kpi-val val-green">-9.6% / -46.3%</div></div>
         </div>
         <div id="bt_perf_chart" style="width:100%;height:240px;margin-bottom:16px;"></div>
         
@@ -84,8 +84,8 @@
                 { type: 'value', name: '報酬%' }
             ],
             series: [
-                { name: '勝率 (%)', type: 'bar', barWidth: 36, data: [48.4, 51.0, 49.6], itemStyle: { color: '#2563eb', borderRadius: [6,6,0,0] } },
-                { name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [2.05, 2.26, 3.31], itemStyle: { color: '#dc2626' }, lineStyle: { width: 3 } }
+                { name: '勝率 (%)', type: 'bar', barWidth: 36, data: [48.3, 51.1, 48.6], itemStyle: { color: '#2563eb', borderRadius: [6,6,0,0] } },
+                { name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [2.29, 2.66, 3.31], itemStyle: { color: '#dc2626' }, lineStyle: { width: 3 } }
             ]
         });
         window.addEventListener('resize', function(){ ch.resize(); });
@@ -98,7 +98,7 @@
                 <tbody>
         <tr>
             <td>2026-11-13</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2618" target="_blank" class="stock-link" title="前往神秘金字塔查看 2618 長榮航 詳細集保資料">2618 長榮航 ↗</a></strong></td>
+            <td><strong><a href="stock_2618.html" class="stock-link" title="查看 2618 長榮航 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2618 長榮航 ↗</a></strong></td>
             <td style="text-align:right;">47.75</td>
             <td style="text-align:right;">-4.8%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -108,7 +108,7 @@
         
         <tr>
             <td>2026-11-13</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2634" target="_blank" class="stock-link" title="前往神秘金字塔查看 2634 漢翔 詳細集保資料">2634 漢翔 ↗</a></strong></td>
+            <td><strong><a href="stock_2634.html" class="stock-link" title="查看 2634 漢翔 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2634 漢翔 ↗</a></strong></td>
             <td style="text-align:right;">54.2</td>
             <td style="text-align:right;">-10.6%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -118,7 +118,7 @@
         
         <tr>
             <td>2026-11-13</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2317" target="_blank" class="stock-link" title="前往神秘金字塔查看 2317 鴻海 詳細集保資料">2317 鴻海 ↗</a></strong></td>
+            <td><strong><a href="stock_2317.html" class="stock-link" title="查看 2317 鴻海 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2317 鴻海 ↗</a></strong></td>
             <td style="text-align:right;">241.0</td>
             <td style="text-align:right;">-9.1%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -128,7 +128,7 @@
         
         <tr>
             <td>2026-11-13</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=1809" target="_blank" class="stock-link" title="前往神秘金字塔查看 1809 中釉 詳細集保資料">1809 中釉 ↗</a></strong></td>
+            <td><strong><a href="stock_1809.html" class="stock-link" title="查看 1809 中釉 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1809 中釉 ↗</a></strong></td>
             <td style="text-align:right;">45.1</td>
             <td style="text-align:right;">-30.8%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -138,7 +138,7 @@
         
         <tr>
             <td>2026-11-13</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=6271" target="_blank" class="stock-link" title="前往神秘金字塔查看 6271 同欣電 詳細集保資料">6271 同欣電 ↗</a></strong></td>
+            <td><strong><a href="stock_6271.html" class="stock-link" title="查看 6271 同欣電 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6271 同欣電 ↗</a></strong></td>
             <td style="text-align:right;">221.0</td>
             <td style="text-align:right;">-16.1%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -148,7 +148,7 @@
         
         <tr>
             <td>2026-11-06</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=6446" target="_blank" class="stock-link" title="前往神秘金字塔查看 6446 藥華藥 詳細集保資料">6446 藥華藥 ↗</a></strong></td>
+            <td><strong><a href="stock_6446.html" class="stock-link" title="查看 6446 藥華藥 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6446 藥華藥 ↗</a></strong></td>
             <td style="text-align:right;">1270.0</td>
             <td style="text-align:right;">-13.4%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -158,7 +158,7 @@
         
         <tr>
             <td>2026-11-06</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=9933" target="_blank" class="stock-link" title="前往神秘金字塔查看 9933 中鼎 詳細集保資料">9933 中鼎 ↗</a></strong></td>
+            <td><strong><a href="stock_9933.html" class="stock-link" title="查看 9933 中鼎 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">9933 中鼎 ↗</a></strong></td>
             <td style="text-align:right;">44.4</td>
             <td style="text-align:right;">+16.0%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -168,7 +168,7 @@
         
         <tr>
             <td>2026-11-06</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=9917" target="_blank" class="stock-link" title="前往神秘金字塔查看 9917 中保科 詳細集保資料">9917 中保科 ↗</a></strong></td>
+            <td><strong><a href="stock_9917.html" class="stock-link" title="查看 9917 中保科 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">9917 中保科 ↗</a></strong></td>
             <td style="text-align:right;">105.0</td>
             <td style="text-align:right;">-2.9%</td>
             <td style="text-align:right;" class="val-green"><strong>—</strong></td>
@@ -178,7 +178,7 @@
         
         <tr>
             <td>2026-10-30</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=1216" target="_blank" class="stock-link" title="前往神秘金字塔查看 1216 統一 詳細集保資料">1216 統一 ↗</a></strong></td>
+            <td><strong><a href="stock_1216.html" class="stock-link" title="查看 1216 統一 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1216 統一 ↗</a></strong></td>
             <td style="text-align:right;">80.2</td>
             <td style="text-align:right;">-2.4%</td>
             <td style="text-align:right;" class="val-green"><strong>-2.9%</strong></td>
@@ -188,7 +188,7 @@
         
         <tr>
             <td>2026-10-30</td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2637" target="_blank" class="stock-link" title="前往神秘金字塔查看 2637 慧洋-KY 詳細集保資料">2637 慧洋-KY ↗</a></strong></td>
+            <td><strong><a href="stock_2637.html" class="stock-link" title="查看 2637 慧洋-KY 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2637 慧洋-KY ↗</a></strong></td>
             <td style="text-align:right;">100.5</td>
             <td style="text-align:right;">-2.2%</td>
             <td style="text-align:right;" class="val-green"><strong>-12.4%</strong></td>
@@ -214,60 +214,48 @@
                 <tbody>
         <tr>
             <td><strong>#1</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2618" target="_blank" class="stock-link" title="前往神秘金字塔查看 2618 長榮航 詳細集保資料">2618 長榮航 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.8%)</small></span> <span class="etf-pill">00981A <small>(0.2%)</small></span></div></td>
-            <td style="text-align:right;"><strong>47.15</strong><br><small style="color:#64748b;">60MA乖離 +7.8%</small></td>
+            <td><strong><a href="stock_2618.html" class="stock-link" title="查看 2618 長榮航 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2618 長榮航 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.8%)</small></span> <span class="etf-pill">00981A <small>(0.2%)</small></span></div></td>
+            <td style="text-align:right;"><strong>47.05</strong><br><small style="color:#64748b;">60MA乖離 +7.5%</small></td>
             <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
             <td style="text-align:right;" class="val-red"><strong>87.7%</strong><br><small>4W +2.15% (連7週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>5.3%</strong><br><small>4W -0.75% (連7週)</small></td>
-            <td style="text-align:right;">1.20x<br><small style="color:#64748b;">扣當沖 43,410張</small></td>
+            <td style="text-align:right;">1.22x<br><small style="color:#64748b;">扣當沖 43,410張</small></td>
             <td style="text-align:right;" class="">27.9%</td>
             <td style="text-align:center;"><span class="score-pill">67</span></td>
         </tr>
         
         <tr>
             <td><strong>#2</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2474" target="_blank" class="stock-link" title="前往神秘金字塔查看 2474 可成 詳細集保資料">2474 可成 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(2.0%)</small></span></div></td>
-            <td style="text-align:right;"><strong>198.0</strong><br><small style="color:#64748b;">60MA乖離 -0.5%</small></td>
+            <td><strong><a href="stock_2474.html" class="stock-link" title="查看 2474 可成 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2474 可成 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(2.0%)</small></span></div></td>
+            <td style="text-align:right;"><strong>197.0</strong><br><small style="color:#64748b;">60MA乖離 -1.0%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>77.5%</strong><br><small>4W +2.16% (連3週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>12.5%</strong><br><small>4W -1.03% (連6週)</small></td>
-            <td style="text-align:right;">0.65x<br><small style="color:#64748b;">扣當沖 2,742張</small></td>
+            <td style="text-align:right;">0.70x<br><small style="color:#64748b;">扣當沖 2,742張</small></td>
             <td style="text-align:right;" class="">12.2%</td>
             <td style="text-align:center;"><span class="score-pill">65</span></td>
         </tr>
         
         <tr>
             <td><strong>#3</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=3717" target="_blank" class="stock-link" title="前往神秘金字塔查看 3717 聯嘉投控 詳細集保資料">3717 聯嘉投控 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.2%)</small></span></div></td>
-            <td style="text-align:right;"><strong>20.1</strong><br><small style="color:#64748b;">60MA乖離 -16.2%</small></td>
-            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td><strong><a href="stock_3717.html" class="stock-link" title="查看 3717 聯嘉投控 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3717 聯嘉投控 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.2%)</small></span></div></td>
+            <td style="text-align:right;"><strong>19.8</strong><br><small style="color:#64748b;">60MA乖離 -17.4%</small></td>
+            <td><span class="badge badge-cons">📊 整理轉折蓄勢</span></td>
             <td style="text-align:right;" class="val-red"><strong>44.0%</strong><br><small>4W +1.10% (連5週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>22.1%</strong><br><small>4W -1.04% (連5週)</small></td>
-            <td style="text-align:right;">0.64x<br><small style="color:#64748b;">扣當沖 2,178張</small></td>
+            <td style="text-align:right;">0.66x<br><small style="color:#64748b;">扣當沖 2,178張</small></td>
             <td style="text-align:right;" class="">27.7%</td>
-            <td style="text-align:center;"><span class="score-pill">64</span></td>
+            <td style="text-align:center;"><span class="score-pill">56</span></td>
         </tr>
         
         <tr>
             <td><strong>#4</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2603" target="_blank" class="stock-link" title="前往神秘金字塔查看 2603 長榮 詳細集保資料">2603 長榮 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(2.8%)</small></span></div></td>
-            <td style="text-align:right;"><strong>253.5</strong><br><small style="color:#64748b;">60MA乖離 +1.7%</small></td>
-            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
-            <td style="text-align:right;" class="val-red"><strong>80.4%</strong><br><small>4W +0.52% (連2週)</small></td>
-            <td style="text-align:right;" class="val-green"><strong>10.3%</strong><br><small>4W -0.44% (連2週)</small></td>
-            <td style="text-align:right;">1.46x<br><small style="color:#64748b;">扣當沖 23,613張</small></td>
-            <td style="text-align:right;" class="">30.0%</td>
-            <td style="text-align:center;"><span class="score-pill">63</span></td>
-        </tr>
-        
-        <tr>
-            <td><strong>#5</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2030" target="_blank" class="stock-link" title="前往神秘金字塔查看 2030 彰源 詳細集保資料">2030 彰源 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.3%)</small></span></div></td>
-            <td style="text-align:right;"><strong>23.1</strong><br><small style="color:#64748b;">60MA乖離 -14.1%</small></td>
+            <td><strong><a href="stock_2030.html" class="stock-link" title="查看 2030 彰源 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2030 彰源 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.3%)</small></span></div></td>
+            <td style="text-align:right;"><strong>22.8</strong><br><small style="color:#64748b;">60MA乖離 -15.2%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>57.5%</strong><br><small>4W +0.78% (連3週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>20.1%</strong><br><small>4W -0.79% (連5週)</small></td>
-            <td style="text-align:right;">0.63x<br><small style="color:#64748b;">扣當沖 1,693張</small></td>
+            <td style="text-align:right;">0.67x<br><small style="color:#64748b;">扣當沖 1,693張</small></td>
             <td style="text-align:right;" class="val-warn">47.2%</td>
             <td style="text-align:center;"><span class="score-pill">50</span></td>
         </tr>
@@ -281,7 +269,7 @@
         <div class="charts-grid">
         <div class="chart-card">
             <div class="chart-card-head">
-                <strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2618" target="_blank" class="stock-link" title="前往神秘金字塔查看 2618 長榮航 詳細集保資料">2618 長榮航 ↗</a></strong>
+                <strong><a href="stock_2618.html" class="stock-link" title="查看 2618 長榮航 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2618 長榮航 ↗</a></strong>
                 <span class="score-pill" style="font-size:0.78rem;">評分 67</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
@@ -292,7 +280,7 @@
         
         <div class="chart-card">
             <div class="chart-card-head">
-                <strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2474" target="_blank" class="stock-link" title="前往神秘金字塔查看 2474 可成 詳細集保資料">2474 可成 ↗</a></strong>
+                <strong><a href="stock_2474.html" class="stock-link" title="查看 2474 可成 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2474 可成 ↗</a></strong>
                 <span class="score-pill" style="font-size:0.78rem;">評分 65</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
@@ -303,29 +291,18 @@
         
         <div class="chart-card">
             <div class="chart-card-head">
-                <strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=3717" target="_blank" class="stock-link" title="前往神秘金字塔查看 3717 聯嘉投控 詳細集保資料">3717 聯嘉投控 ↗</a></strong>
-                <span class="score-pill" style="font-size:0.78rem;">評分 64</span>
+                <strong><a href="stock_3717.html" class="stock-link" title="查看 3717 聯嘉投控 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3717 聯嘉投控 ↗</a></strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 56</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
-                🌱 低位階築底吃貨 ｜ 大戶4W +1.10% ｜ 散戶4W -1.04%
+                📊 整理轉折蓄勢 ｜ 大戶4W +1.10% ｜ 散戶4W -1.04%
             </div>
             <div id="disp_mini_3717" style="width:100%;height:220px;"></div>
         </div>
         
         <div class="chart-card">
             <div class="chart-card-head">
-                <strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2603" target="_blank" class="stock-link" title="前往神秘金字塔查看 2603 長榮 詳細集保資料">2603 長榮 ↗</a></strong>
-                <span class="score-pill" style="font-size:0.78rem;">評分 63</span>
-            </div>
-            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
-                🌱 低位階築底吃貨 ｜ 大戶4W +0.52% ｜ 散戶4W -0.44%
-            </div>
-            <div id="disp_mini_2603" style="width:100%;height:220px;"></div>
-        </div>
-        
-        <div class="chart-card">
-            <div class="chart-card-head">
-                <strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2030" target="_blank" class="stock-link" title="前往神秘金字塔查看 2030 彰源 詳細集保資料">2030 彰源 ↗</a></strong>
+                <strong><a href="stock_2030.html" class="stock-link" title="查看 2030 彰源 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2030 彰源 ↗</a></strong>
                 <span class="score-pill" style="font-size:0.78rem;">評分 50</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
@@ -418,34 +395,6 @@
             window.addEventListener('resize', function(){ ch.resize(); });
         })();
         
-        (function init_disp_mini_2603(retry) {
-            var dom = document.getElementById('disp_mini_2603');
-            if (!dom) return;
-            if (typeof echarts === 'undefined') {
-                if ((retry || 0) < 15) setTimeout(function(){ init_disp_mini_2603((retry||0)+1); }, 200);
-                return;
-            }
-            var ch = echarts.init(dom);
-            ch.setOption({
-                animation: false,
-                tooltip: { trigger: 'axis' },
-                legend: { data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
-                grid: { left: 38, right: 38, top: 28, bottom: 24 },
-                xAxis: { type: 'category', data: ["09-11", "09-18", "09-24", "10-02", "10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27"], axisLabel: { fontSize: 10 } },
-                yAxis: [
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
-                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
-                    { type: 'value', scale: true, show: false }
-                ],
-                series: [
-                    { name: '>200張大戶%', type: 'line', data: [77.57, 77.77, 77.98, 77.82, 77.8, 79.5, 79.62, 79.85, 80.42, 80.16, 80.33, 80.37], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
-                    { name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: [12.09, 11.88, 11.8, 11.84, 11.88, 10.98, 10.85, 10.74, 10.35, 10.4, 10.34, 10.3], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2 } },
-                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [234.5, 240.5, 243.0, 240.0, 232.5, 265.5, 260.0, 271.5, 246.5, 257.5, 233.0, 249.0], itemStyle: { color: '#f97316' }, lineStyle: { width: 2, type: 'dashed' }, symbol: 'circle', symbolSize: 5 }
-                ]
-            });
-            window.addEventListener('resize', function(){ ch.resize(); });
-        })();
-        
         (function init_disp_mini_2030(retry) {
             var dom = document.getElementById('disp_mini_2030');
             if (!dom) return;
@@ -490,144 +439,144 @@
                 <tbody>
         <tr>
             <td><strong>#1</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=5876" target="_blank" class="stock-link" title="前往神秘金字塔查看 5876 上海商銀 詳細集保資料">5876 上海商銀 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.7%)</small></span></div></td>
-            <td style="text-align:right;"><strong>50.9</strong><br><small style="color:#64748b;">60MA乖離 -0.3%</small></td>
+            <td><strong><a href="stock_5876.html" class="stock-link" title="查看 5876 上海商銀 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">5876 上海商銀 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.7%)</small></span></div></td>
+            <td style="text-align:right;"><strong>51.3</strong><br><small style="color:#64748b;">60MA乖離 +0.4%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>93.2%</strong><br><small>4W +0.15% (連13週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>1.1%</strong><br><small>4W -0.04% (連0週)</small></td>
-            <td style="text-align:right;">1.59x<br><small style="color:#64748b;">扣當沖 11,077張</small></td>
+            <td style="text-align:right;">1.62x<br><small style="color:#64748b;">扣當沖 11,077張</small></td>
             <td style="text-align:right;" class="val-warn">41.6%</td>
             <td style="text-align:center;"><span class="score-pill">66</span></td>
         </tr>
         
         <tr>
             <td><strong>#2</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=6226" target="_blank" class="stock-link" title="前往神秘金字塔查看 6226 光鼎 詳細集保資料">6226 光鼎 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.2%)</small></span></div></td>
-            <td style="text-align:right;"><strong>27.75</strong><br><small style="color:#64748b;">60MA乖離 -23.0%</small></td>
+            <td><strong><a href="stock_2345.html" class="stock-link" title="查看 2345 智邦 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2345 智邦 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00981A <small>(4.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>1615.0</strong><br><small style="color:#64748b;">60MA乖離 -7.5%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
-            <td style="text-align:right;" class="val-red"><strong>25.6%</strong><br><small>4W +4.01% (連5週)</small></td>
-            <td style="text-align:right;" class="val-green"><strong>45.0%</strong><br><small>4W -1.73% (連4週)</small></td>
-            <td style="text-align:right;">0.66x<br><small style="color:#64748b;">扣當沖 1,604張</small></td>
-            <td style="text-align:right;" class="val-warn">58.3%</td>
-            <td style="text-align:center;"><span class="score-pill">65</span></td>
+            <td style="text-align:right;" class="val-red"><strong>79.1%</strong><br><small>4W +1.26% (連5週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>6.7%</strong><br><small>4W -0.18% (連1週)</small></td>
+            <td style="text-align:right;">1.12x<br><small style="color:#64748b;">扣當沖 5,378張</small></td>
+            <td style="text-align:right;" class="">33.1%</td>
+            <td style="text-align:center;"><span class="score-pill">62</span></td>
         </tr>
         
         <tr>
             <td><strong>#3</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2633" target="_blank" class="stock-link" title="前往神秘金字塔查看 2633 台灣高鐵 詳細集保資料">2633 台灣高鐵 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(1.1%)</small></span></div></td>
-            <td style="text-align:right;"><strong>25.2</strong><br><small style="color:#64748b;">60MA乖離 -2.4%</small></td>
+            <td><strong><a href="stock_2633.html" class="stock-link" title="查看 2633 台灣高鐵 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2633 台灣高鐵 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(1.1%)</small></span></div></td>
+            <td style="text-align:right;"><strong>25.1</strong><br><small style="color:#64748b;">60MA乖離 -2.8%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>88.4%</strong><br><small>4W +0.15% (連2週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>4.0%</strong><br><small>4W -0.03% (連2週)</small></td>
-            <td style="text-align:right;">1.41x<br><small style="color:#64748b;">扣當沖 3,649張</small></td>
+            <td style="text-align:right;">1.46x<br><small style="color:#64748b;">扣當沖 3,649張</small></td>
             <td style="text-align:right;" class="">10.7%</td>
             <td style="text-align:center;"><span class="score-pill">60</span></td>
         </tr>
         
         <tr>
             <td><strong>#4</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2637" target="_blank" class="stock-link" title="前往神秘金字塔查看 2637 慧洋-KY 詳細集保資料">2637 慧洋-KY ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.6%)</small></span> <span class="etf-pill">00944 <small>(1.3%)</small></span></div></td>
-            <td style="text-align:right;"><strong>90.0</strong><br><small style="color:#64748b;">60MA乖離 -7.6%</small></td>
+            <td><strong><a href="stock_2637.html" class="stock-link" title="查看 2637 慧洋-KY 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2637 慧洋-KY ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.6%)</small></span> <span class="etf-pill">00944 <small>(1.3%)</small></span></div></td>
+            <td style="text-align:right;"><strong>89.2</strong><br><small style="color:#64748b;">60MA乖離 -8.4%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>87.9%</strong><br><small>4W +0.42% (連4週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>4.5%</strong><br><small>4W -0.11% (連2週)</small></td>
-            <td style="text-align:right;">0.51x<br><small style="color:#64748b;">扣當沖 1,071張</small></td>
+            <td style="text-align:right;">0.55x<br><small style="color:#64748b;">扣當沖 1,071張</small></td>
             <td style="text-align:right;" class="">32.6%</td>
             <td style="text-align:center;"><span class="score-pill">60</span></td>
         </tr>
         
         <tr>
             <td><strong>#5</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2412" target="_blank" class="stock-link" title="前往神秘金字塔查看 2412 中華電 詳細集保資料">2412 中華電 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.0%)</small></span> <span class="etf-pill">00944 <small>(2.9%)</small></span></div></td>
+            <td><strong><a href="stock_2412.html" class="stock-link" title="查看 2412 中華電 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2412 中華電 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.0%)</small></span> <span class="etf-pill">00944 <small>(2.9%)</small></span></div></td>
             <td style="text-align:right;"><strong>161.5</strong><br><small style="color:#64748b;">60MA乖離 +5.3%</small></td>
             <td><span class="badge badge-cons">📊 整理轉折蓄勢</span></td>
             <td style="text-align:right;" class="val-red"><strong>81.9%</strong><br><small>4W +0.51% (連13週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>6.3%</strong><br><small>4W -0.15% (連7週)</small></td>
-            <td style="text-align:right;">1.34x<br><small style="color:#64748b;">扣當沖 17,230張</small></td>
+            <td style="text-align:right;">1.38x<br><small style="color:#64748b;">扣當沖 17,230張</small></td>
             <td style="text-align:right;" class="val-warn">44.7%</td>
             <td style="text-align:center;"><span class="score-pill">59</span></td>
         </tr>
         
         <tr>
             <td><strong>#6</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=6669" target="_blank" class="stock-link" title="前往神秘金字塔查看 6669 緯穎 詳細集保資料">6669 緯穎 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.1%)</small></span> <span class="etf-pill">00981A <small>(1.6%)</small></span></div></td>
-            <td style="text-align:right;"><strong>1600.0</strong><br><small style="color:#64748b;">60MA乖離 -16.5%</small></td>
+            <td><strong><a href="stock_6669.html" class="stock-link" title="查看 6669 緯穎 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6669 緯穎 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.1%)</small></span> <span class="etf-pill">00981A <small>(1.6%)</small></span></div></td>
+            <td style="text-align:right;"><strong>1590.0</strong><br><small style="color:#64748b;">60MA乖離 -17.0%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>79.5%</strong><br><small>4W +0.25% (連4週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>9.6%</strong><br><small>4W -0.04% (連2週)</small></td>
-            <td style="text-align:right;">1.15x<br><small style="color:#64748b;">扣當沖 3,094張</small></td>
+            <td style="text-align:right;">1.19x<br><small style="color:#64748b;">扣當沖 3,094張</small></td>
             <td style="text-align:right;" class="val-warn">43.5%</td>
             <td style="text-align:center;"><span class="score-pill">59</span></td>
         </tr>
         
         <tr>
             <td><strong>#7</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=6166" target="_blank" class="stock-link" title="前往神秘金字塔查看 6166 凌華 詳細集保資料">6166 凌華 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.9%)</small></span></div></td>
-            <td style="text-align:right;"><strong>92.4</strong><br><small style="color:#64748b;">60MA乖離 -12.4%</small></td>
+            <td><strong><a href="stock_6166.html" class="stock-link" title="查看 6166 凌華 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6166 凌華 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.9%)</small></span></div></td>
+            <td style="text-align:right;"><strong>92.2</strong><br><small style="color:#64748b;">60MA乖離 -12.6%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>78.3%</strong><br><small>4W +0.77% (連3週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>9.3%</strong><br><small>4W -0.08% (連3週)</small></td>
-            <td style="text-align:right;">0.72x<br><small style="color:#64748b;">扣當沖 688張</small></td>
+            <td style="text-align:right;">0.76x<br><small style="color:#64748b;">扣當沖 688張</small></td>
             <td style="text-align:right;" class="val-warn">41.5%</td>
             <td style="text-align:center;"><span class="score-pill">58</span></td>
         </tr>
         
         <tr>
             <td><strong>#8</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2059" target="_blank" class="stock-link" title="前往神秘金字塔查看 2059 川湖 詳細集保資料">2059 川湖 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(2.5%)</small></span></div></td>
-            <td style="text-align:right;"><strong>7570.0</strong><br><small style="color:#64748b;">60MA乖離 -23.8%</small></td>
+            <td><strong><a href="stock_2059.html" class="stock-link" title="查看 2059 川湖 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2059 川湖 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(2.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>7265.0</strong><br><small style="color:#64748b;">60MA乖離 -26.8%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>71.5%</strong><br><small>4W +0.52% (連2週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>6.7%</strong><br><small>4W -0.14% (連2週)</small></td>
-            <td style="text-align:right;">0.97x<br><small style="color:#64748b;">扣當沖 578張</small></td>
+            <td style="text-align:right;">1.02x<br><small style="color:#64748b;">扣當沖 578張</small></td>
             <td style="text-align:right;" class="val-warn">42.3%</td>
             <td style="text-align:center;"><span class="score-pill">55</span></td>
         </tr>
         
         <tr>
             <td><strong>#9</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=1210" target="_blank" class="stock-link" title="前往神秘金字塔查看 1210 大成 詳細集保資料">1210 大成 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(0.8%)</small></span></div></td>
-            <td style="text-align:right;"><strong>50.7</strong><br><small style="color:#64748b;">60MA乖離 -1.3%</small></td>
+            <td><strong><a href="stock_1210.html" class="stock-link" title="查看 1210 大成 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1210 大成 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(0.8%)</small></span></div></td>
+            <td style="text-align:right;"><strong>50.6</strong><br><small style="color:#64748b;">60MA乖離 -1.5%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>68.1%</strong><br><small>4W +0.36% (連2週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>14.8%</strong><br><small>4W -0.20% (連2週)</small></td>
-            <td style="text-align:right;">0.60x<br><small style="color:#64748b;">扣當沖 929張</small></td>
+            <td style="text-align:right;">0.61x<br><small style="color:#64748b;">扣當沖 929張</small></td>
             <td style="text-align:right;" class="">33.0%</td>
             <td style="text-align:center;"><span class="score-pill">55</span></td>
         </tr>
         
         <tr>
             <td><strong>#10</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=1216" target="_blank" class="stock-link" title="前往神秘金字塔查看 1216 統一 詳細集保資料">1216 統一 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.7%)</small></span></div></td>
-            <td style="text-align:right;"><strong>76.8</strong><br><small style="color:#64748b;">60MA乖離 -0.2%</small></td>
+            <td><strong><a href="stock_1216.html" class="stock-link" title="查看 1216 統一 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1216 統一 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.7%)</small></span></div></td>
+            <td style="text-align:right;"><strong>75.7</strong><br><small style="color:#64748b;">60MA乖離 -1.7%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>91.8%</strong><br><small>4W +0.25% (連2週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>3.5%</strong><br><small>4W -0.14% (連2週)</small></td>
-            <td style="text-align:right;">1.03x<br><small style="color:#64748b;">扣當沖 11,477張</small></td>
+            <td style="text-align:right;">1.05x<br><small style="color:#64748b;">扣當沖 11,477張</small></td>
             <td style="text-align:right;" class="">22.1%</td>
             <td style="text-align:center;"><span class="score-pill">54</span></td>
         </tr>
         
         <tr>
             <td><strong>#11</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=5483" target="_blank" class="stock-link" title="前往神秘金字塔查看 5483 中美晶 詳細集保資料">5483 中美晶 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(2.6%)</small></span></div></td>
-            <td style="text-align:right;"><strong>153.5</strong><br><small style="color:#64748b;">60MA乖離 -12.8%</small></td>
+            <td><strong><a href="stock_5483.html" class="stock-link" title="查看 5483 中美晶 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">5483 中美晶 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(2.6%)</small></span></div></td>
+            <td style="text-align:right;"><strong>149.0</strong><br><small style="color:#64748b;">60MA乖離 -15.4%</small></td>
             <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
             <td style="text-align:right;" class="val-red"><strong>63.8%</strong><br><small>4W +0.44% (連1週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>22.4%</strong><br><small>4W -0.04% (連1週)</small></td>
-            <td style="text-align:right;">0.86x<br><small style="color:#64748b;">扣當沖 2,358張</small></td>
+            <td style="text-align:right;">0.89x<br><small style="color:#64748b;">扣當沖 4,351張</small></td>
             <td style="text-align:right;" class="">0.0%</td>
             <td style="text-align:center;"><span class="score-pill">52</span></td>
         </tr>
         
         <tr>
             <td><strong>#12</strong></td>
-            <td><strong><a href="https://norway.twsthr.info/StockHolders.aspx?stock=2458" target="_blank" class="stock-link" title="前往神秘金字塔查看 2458 義隆 詳細集保資料">2458 義隆 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(1.5%)</small></span></div></td>
-            <td style="text-align:right;"><strong>106.5</strong><br><small style="color:#64748b;">60MA乖離 -14.6%</small></td>
+            <td><strong><a href="stock_2458.html" class="stock-link" title="查看 2458 義隆 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2458 義隆 ↗</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00944 <small>(1.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>105.0</strong><br><small style="color:#64748b;">60MA乖離 -15.8%</small></td>
             <td><span class="badge badge-cons">📊 整理轉折蓄勢</span></td>
             <td style="text-align:right;" class="val-red"><strong>62.2%</strong><br><small>4W +0.13% (連3週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>21.1%</strong><br><small>4W -0.40% (連4週)</small></td>
-            <td style="text-align:right;">0.64x<br><small style="color:#64748b;">扣當沖 955張</small></td>
+            <td style="text-align:right;">0.68x<br><small style="color:#64748b;">扣當沖 955張</small></td>
             <td style="text-align:right;" class="">38.6%</td>
             <td style="text-align:center;"><span class="score-pill">49</span></td>
         </tr>

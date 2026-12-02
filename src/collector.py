@@ -854,8 +854,10 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                                 "over_1000_pct": o1000,
                                 "price": p_info.get("price", 0.0),
                                 "total_holders": tot_h,
+                                "over_400_cnt": o400_cnt,
                                 "over_200_cnt": o200_cnt,
-                                "under_10_cnt": u10_cnt
+                                "under_10_cnt": u10_cnt,
+                                "tiers_pct": floats[:15],
                             })
                             seen_dates.add(d_str)
                         except Exception:
@@ -916,7 +918,10 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                 "under_10_pct": [w["under_10_pct"] for w in history_asc],
                 "prices": [w["price"] for w in history_asc],
                 "over_200_cnt": [w["over_200_cnt"] for w in history_asc],
-                "under_10_cnt": [w["under_10_cnt"] for w in history_asc]
+                "under_10_cnt": [w["under_10_cnt"] for w in history_asc],
+                "tiers_pct": [w.get("tiers_pct", []) for w in history_asc],
+                "total_holders": [w.get("total_holders", 0) for w in history_asc],
+                "over_400_cnt": [w.get("over_400_cnt", 0) for w in history_asc],
             }
         }
     except Exception as e:

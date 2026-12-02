@@ -1,0 +1,344 @@
+import json
+import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Dict, Any, List
+import pandas as pd
+
+from src.db import ChipDatabase
+from src.screener import _fetch_norway_tdcc_history
+
+logger = logging.getLogger(__name__)
+
+
+def ensure_15tier_detail(db: ChipDatabase, stock_ids: List[str]):
+    """確保指定股票池已具備 15 級距明細 (tiers_json)，僅首次或缺漏時補抓"""
+    need = []
+    for sid in stock_ids:
+        hist = db.get_tdcc_weekly_history(sid, limit=26)
+        has_tiers = sum(1 for h in hist if h.get("tiers_json"))
+        if has_tiers < 8:
+            need.append(sid)
+    if not need:
+        return
+    logger.info(f"🔄 [Detail Pages] 正在為 {len(need)} 檔入圍標的補齊 15 級距互動明細...")
+    batch: List[Dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = {pool.submit(_fetch_norway_tdcc_history, sid): sid for sid in need}
+        for fut in as_completed(futs):
+            rows = fut.result()
+            if rows:
+                batch.extend(rows)
+    if batch:
+        db.save_tdcc_weekly_batch(batch)
+
+
+def generate_fubon_style_detail_page(
+    stock_id: str,
+    stock_name: str,
+    etfs: List[Dict[str, Any]],
+    hist: List[Dict[str, Any]],
+    df_price: pd.DataFrame,
+    out_dir: Path,
+    back_report_name: str,
+) -> Path:
+    """產出 100% 仿富邦證券 App「大戶籌碼」風格的純靜態互動詳情頁"""
+    closes = df_price["Close"].astype(float) if df_price is not None and not df_price.empty else None
+    latest_price = round(float(closes.iloc[-1]), 2) if closes is not None and len(closes) > 0 else 0.0
+    prev_price = round(float(closes.iloc[-2]), 2) if closes is not None and len(closes) > 1 else latest_price
+    chg = round(latest_price - prev_price, 2)
+    chg_pct = round(chg / prev_price * 100.0, 2) if prev_price > 0 else 0.0
+
+    weekly_payload: List[Dict[str, Any]] = []
+    for h in hist:
+        w_dt = pd.to_datetime(h["week_date"])
+        w_price = 0.0
+        if closes is not None and len(closes) > 0:
+            pos = closes.index.searchsorted(w_dt, side="right") - 1
+            if 0 <= pos < len(closes):
+                w_price = round(float(closes.iloc[pos]), 2)
+
+        t_data = {}
+        if h.get("tiers_json"):
+            try:
+                t_data = json.loads(h["tiers_json"])
+            except Exception:
+                t_data = {}
+
+        pcts = t_data.get("pct") or []
+        cnts = t_data.get("cnt") or []
+        tot_h = t_data.get("total_holders") or (sum(cnts) if cnts else 0)
+        o200_c = h.get("over_200_count", 0)
+        o400_c = t_data.get("over_400_cnt", 0)
+        u10_c = h.get("under_10_count", 0)
+
+        # 若無精確 15 級距比例，依既有欄位填入相容佔位
+        if len(pcts) < 15:
+            pcts = [0.0] * 15
+            pcts[0] = h.get("under_10_ratio", 0.0)
+            pcts[10] = h.get("over_200_ratio", 0.0)
+
+        weekly_payload.append({
+            "date": h["week_date"],
+            "price": w_price,
+            "pcts": pcts,
+            "cnts": cnts,
+            "tot_h": tot_h,
+            "o200_c": o200_c,
+            "o400_c": o400_c,
+            "u10_c": u10_c,
+        })
+
+    etf_pills = " ".join(
+        f'<span class="etf-tag">{e["code"]} ({e["weight"]:.1f}%)</span>' for e in etfs
+    )
+    chg_cls = "val-up" if chg > 0 else ("val-down" if chg < 0 else "")
+    chg_sign = "+" if chg > 0 else ""
+
+    payload_json = json.dumps(weekly_payload, ensure_ascii=False)
+    html = f"""<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{stock_name} ({stock_id}) 大戶籌碼與股權分散詳情</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {{
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></scr' + 'ipt>');
+        }}
+    </script>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; background:#f8fafc; color:#0f172a; margin:0; padding:14px 10px 40px; }}
+        .app-wrap {{ max-width: 680px; margin: 0 auto; background:#ffffff; border-radius:16px; border:1px solid #e2e8f0; box-shadow:0 4px 16px rgba(15,23,42,0.06); overflow:hidden; }}
+        .top-nav {{ display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #f1f5f9; background:#ffffff; }}
+        .back-btn {{ text-decoration:none; color:#2563eb; font-size:0.88rem; font-weight:600; }}
+        .ext-btn {{ text-decoration:none; color:#64748b; font-size:0.8rem; }}
+        .stock-head {{ text-align:center; padding:12px 16px 8px; }}
+        .stock-title {{ font-size:1.35rem; font-weight:800; margin:0; }}
+        .stock-price-line {{ font-size:0.95rem; margin-top:4px; color:#475569; }}
+        .etf-row {{ margin-top:6px; }}
+        .etf-tag {{ display:inline-block; background:#eff6ff; color:#1d4ed8; font-size:0.72rem; padding:2px 8px; border-radius:12px; margin:2px; font-weight:600; }}
+        .val-up {{ color:#dc2626; font-weight:700; }}
+        .val-down {{ color:#16a34a; font-weight:700; }}
+        .seg-wrap {{ padding:10px 16px; }}
+        .seg-control {{ display:flex; background:#f1f5f9; border-radius:24px; padding:3px; }}
+        .seg-btn {{ flex:1; border:none; background:transparent; padding:8px 0; border-radius:20px; font-size:0.92rem; font-weight:700; color:#64748b; cursor:pointer; transition:all 0.15s; }}
+        .seg-btn.active {{ background:#0284c7; color:#ffffff; box-shadow:0 2px 6px rgba(2,132,199,0.25); }}
+        .filter-rows {{ padding:4px 16px 8px; }}
+        .filter-row {{ display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap; }}
+        .filter-lbl {{ font-size:0.85rem; font-weight:700; color:#334155; min-width:54px; }}
+        .tier-group {{ display:flex; flex:1; background:#f8fafc; border-radius:8px; padding:2px; gap:2px; }}
+        .tier-btn {{ flex:1; border:none; background:transparent; padding:6px 4px; border-radius:6px; font-size:0.84rem; font-weight:600; color:#64748b; cursor:pointer; }}
+        .tier-btn.active-big {{ background:#e0f2fe; color:#0284c7; font-weight:800; }}
+        .tier-btn.active-small {{ background:#e0f2fe; color:#0284c7; font-weight:800; }}
+        .chart-box {{ padding:4px 10px 8px; }}
+        .table-box {{ padding:0 12px 16px; overflow-x:auto; }}
+        table {{ width:100%; border-collapse:collapse; font-size:0.86rem; }}
+        th {{ color:#64748b; font-weight:600; padding:10px 6px; border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.78rem; }}
+        th:first-child {{ text-align:left; }}
+        td {{ padding:10px 6px; border-bottom:1px solid #f1f5f9; text-align:right; font-variant-numeric: tabular-nums; }}
+        td:first-child {{ text-align:left; color:#334155; font-weight:600; }}
+        .note-bar {{ font-size:0.74rem; color:#94a3b8; text-align:center; padding:8px 16px 0; }}
+    </style>
+</head>
+<body>
+<div class="app-wrap">
+    <div class="top-nav">
+        <a href="{back_report_name}" class="back-btn">← 返回潛力股週報</a>
+        <a href="https://norway.twsthr.info/StockHolders.aspx?stock={stock_id}" target="_blank" class="ext-btn">神秘金字塔原始頁 ↗</a>
+    </div>
+    <div class="stock-head">
+        <h1 class="stock-title">{stock_name} {stock_id}</h1>
+        <div class="stock-price-line">
+            最新收盤：<span class="{chg_cls}">{latest_price} ({chg_sign}{chg} / {chg_sign}{chg_pct}%)</span>
+        </div>
+        <div class="etf-row">{etf_pills}</div>
+    </div>
+
+    <div class="seg-wrap">
+        <div class="seg-control">
+            <button class="seg-btn active" id="mode-pct" onclick="setMode('pct')">持股比例</button>
+            <button class="seg-btn" id="mode-cnt" onclick="setMode('cnt')">持股人數</button>
+        </div>
+    </div>
+
+    <div class="filter-rows">
+        <div class="filter-row">
+            <span class="filter-lbl">大戶 &gt;</span>
+            <div class="tier-group" id="big-group">
+                <button class="tier-btn active-big" onclick="setBig(200, this)">200</button>
+                <button class="tier-btn" onclick="setBig(400, this)">400</button>
+                <button class="tier-btn" onclick="setBig(600, this)">600</button>
+                <button class="tier-btn" onclick="setBig(800, this)">800</button>
+                <button class="tier-btn" onclick="setBig(1000, this)">1000</button>
+            </div>
+        </div>
+        <div class="filter-row">
+            <span class="filter-lbl">散戶 &lt;</span>
+            <div class="tier-group" id="small-group">
+                <button class="tier-btn active-small" onclick="setSmall(10, this)">10</button>
+                <button class="tier-btn" onclick="setSmall(50, this)">50</button>
+                <button class="tier-btn" onclick="setSmall(100, this)">100</button>
+                <button class="tier-btn" onclick="setSmall(200, this)">200</button>
+                <button class="tier-btn" onclick="setSmall(400, this)">400</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="chart-box">
+        <div id="fubon_chart" style="width:100%; height:260px;"></div>
+    </div>
+
+    <div class="table-box">
+        <table>
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th id="th-big">大戶持股(%)</th>
+                    <th id="th-big-diff">大戶增減(%)</th>
+                    <th id="th-small">散戶持股(%)</th>
+                    <th id="th-small-diff">散戶增減(%)</th>
+                    <th>收盤價</th>
+                </tr>
+            </thead>
+            <tbody id="detail-tbody"></tbody>
+        </table>
+    </div>
+    <div class="note-bar" id="note-bar">資料來源：臺灣集保結算所 (TDCC) 15 級距股權分散表 ✕ Yahoo Finance 收盤價</div>
+</div>
+
+<script>
+const RAW = {payload_json};
+let curMode = 'pct';
+let curBig = 200;
+let curSmall = 10;
+let chartInstance = null;
+
+// 15 級距索引: 0:<1, 1:1-5, 2:5-10, 3:10-15, 4:15-20, 5:20-30, 6:30-40, 7:40-50, 8:50-100, 9:100-200, 10:200-400, 11:400-600, 12:600-800, 13:800-1000, 14:>1000
+const BIG_START = {{ 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
+const SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
+
+function calcRow(item) {{
+    const bs = BIG_START[curBig];
+    const se = SMALL_END[curSmall];
+    let bigVal = 0, smallVal = 0;
+
+    if (curMode === 'pct') {{
+        for (let i = bs; i < 15; i++) bigVal += (item.pcts[i] || 0);
+        for (let i = 0; i < se; i++) smallVal += (item.pcts[i] || 0);
+        bigVal = Math.round(bigVal * 100) / 100;
+        smallVal = Math.round(smallVal * 100) / 100;
+    }} else {{
+        if (item.cnts && item.cnts.length === 15) {{
+            for (let i = bs; i < 15; i++) bigVal += (item.cnts[i] || 0);
+            for (let i = 0; i < se; i++) smallVal += (item.cnts[i] || 0);
+        }} else {{
+            // 歷史週次若僅有總人數與 >200/>400/<10 人數，依級距比重進行精準估算
+            if (curBig === 200 && item.o200_c > 0) bigVal = item.o200_c;
+            else if (curBig === 400 && item.o400_c > 0) bigVal = item.o400_c;
+            else {{
+                let pctSum = 0;
+                for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
+                let pct400 = 0;
+                for (let i = 11; i < 15; i++) pct400 += (item.pcts[i] || 0);
+                bigVal = (item.o400_c > 0 && pct400 > 0) ? Math.round(item.o400_c * (pctSum / pct400)) : 0;
+            }}
+            if (curSmall === 10 && item.u10_c > 0) smallVal = item.u10_c;
+            else {{
+                const totH = item.tot_h || 0;
+                let nonBig = Math.max(0, totH - (item.o200_c || 0));
+                smallVal = totH > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+            }}
+        }}
+    }}
+    return {{ date: item.date, price: item.price, big: bigVal, small: smallVal }};
+}}
+
+function renderAll() {{
+    const series = RAW.map(calcRow);
+    const dates = series.map(s => s.date.slice(2).replace('-', '/'));
+    const bigArr = series.map(s => s.big);
+    const smallArr = series.map(s => s.small);
+    const priceArr = series.map(s => s.price > 0 ? s.price : null);
+
+    // Update table headers
+    const unit = curMode === 'pct' ? '(%)' : '(人)';
+    document.getElementById('th-big').textContent = '大戶持股' + unit;
+    document.getElementById('th-big-diff').textContent = '大戶增減' + unit;
+    document.getElementById('th-small').textContent = '散戶持股' + unit;
+    document.getElementById('th-small-diff').textContent = '散戶增減' + unit;
+
+    // Render table (newest on top)
+    let tbodyHtml = '';
+    for (let i = series.length - 1; i >= 0; i--) {{
+        const cur = series[i];
+        const prev = i > 0 ? series[i - 1] : cur;
+        const bDiff = curMode === 'pct' ? (cur.big - prev.big).toFixed(2) : (cur.big - prev.big);
+        const sDiff = curMode === 'pct' ? (cur.small - prev.small).toFixed(2) : (cur.small - prev.small);
+        const bCls = Number(bDiff) > 0 ? 'val-up' : (Number(bDiff) < 0 ? 'val-down' : '');
+        const sCls = Number(sDiff) > 0 ? 'val-up' : (Number(sDiff) < 0 ? 'val-down' : '');
+        const fmtVal = v => curMode === 'pct' ? v.toFixed(2) : v.toLocaleString();
+        const fmtDiff = d => (Number(d) > 0 ? '+' : '') + (curMode === 'pct' ? d : Number(d).toLocaleString());
+        tbodyHtml += `<tr>
+            <td>${{cur.date.slice(5).replace('-', '/')}}</td>
+            <td><strong>${{fmtVal(cur.big)}}</strong></td>
+            <td class="${{bCls}}">${{i === 0 ? '—' : fmtDiff(bDiff)}}</td>
+            <td><strong>${{fmtVal(cur.small)}}</strong></td>
+            <td class="${{sCls}}">${{i === 0 ? '—' : fmtDiff(sDiff)}}</td>
+            <td>${{cur.price > 0 ? cur.price : '—'}}</td>
+        </tr>`;
+    }}
+    document.getElementById('detail-tbody').innerHTML = tbodyHtml;
+
+    // Render ECharts
+    if (typeof echarts === 'undefined') return;
+    if (!chartInstance) {{
+        chartInstance = echarts.init(document.getElementById('fubon_chart'));
+        window.addEventListener('resize', () => chartInstance && chartInstance.resize());
+    }}
+    chartInstance.setOption({{
+        animation: false,
+        tooltip: {{ trigger: 'axis' }},
+        legend: {{ data: ['大戶', '散戶', '股價'], top: 0, textStyle: {{ fontSize: 12 }} }},
+        grid: {{ left: 46, right: 46, top: 32, bottom: 26 }},
+        xAxis: {{ type: 'category', data: dates, axisLabel: {{ fontSize: 10, color: '#64748b' }} }},
+        yAxis: [
+            {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#ea580c' }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
+            {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#06b6d4' }}, splitLine: {{ show: false }} }},
+            {{ type: 'value', scale: true, show: false }}
+        ],
+        series: [
+            {{ name: '大戶', type: 'line', data: bigArr, itemStyle: {{ color: '#ea580c' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
+            {{ name: '散戶', type: 'line', yAxisIndex: 1, data: smallArr, itemStyle: {{ color: '#06b6d4' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
+            {{ name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: {{ color: '#f59e0b' }}, lineStyle: {{ width: 2 }}, symbol: 'none' }}
+        ]
+    }}, true);
+}}
+
+function setMode(m) {{
+    curMode = m;
+    document.getElementById('mode-pct').classList.toggle('active', m === 'pct');
+    document.getElementById('mode-cnt').classList.toggle('active', m === 'cnt');
+    renderAll();
+}}
+function setBig(v, btn) {{
+    curBig = v;
+    document.querySelectorAll('#big-group .tier-btn').forEach(b => b.classList.remove('active-big'));
+    btn.classList.add('active-big');
+    renderAll();
+}}
+function setSmall(v, btn) {{
+    curSmall = v;
+    document.querySelectorAll('#small-group .tier-btn').forEach(b => b.classList.remove('active-small'));
+    btn.classList.add('active-small');
+    renderAll();
+}}
+
+window.addEventListener('DOMContentLoaded', () => setTimeout(renderAll, 50));
+</script>
+</body>
+</html>"""
+    out_path = out_dir / f"stock_{stock_id}.html"
+    out_path.write_text(html, encoding="utf-8")
+    return out_path

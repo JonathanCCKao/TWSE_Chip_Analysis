@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
@@ -54,7 +55,12 @@ def _fetch_latest_tdcc_opendata(target_ids: set) -> List[Dict[str, Any]]:
                 "under_10_ratio": 0.0,
                 "over_200_count": 0,
                 "under_10_count": 0,
+                "_pcts": [0.0] * 15,
+                "_cnts": [0] * 15,
             })
+            if 1 <= level <= 15:
+                rec["_pcts"][level - 1] = round(pct, 2)
+                rec["_cnts"][level - 1] = cnt
             if level in (1, 2, 3):
                 rec["under_10_ratio"] = round(rec["under_10_ratio"] + pct, 2)
                 rec["under_10_count"] += cnt
@@ -65,7 +71,13 @@ def _fetch_latest_tdcc_opendata(target_ids: set) -> List[Dict[str, Any]]:
                 rec["over_400_ratio"] = round(rec["over_400_ratio"] + pct, 2)
             if level == 15:
                 rec["over_1000_ratio"] = round(rec["over_1000_ratio"] + pct, 2)
-        return list(agg.values())
+        out = []
+        for rec in agg.values():
+            pcts = rec.pop("_pcts")
+            cnts = rec.pop("_cnts")
+            rec["tiers_json"] = json.dumps({"pct": pcts, "cnt": cnts})
+            out.append(rec)
+        return out
     except Exception as e:
         logger.warning(f"TDCC OpenData 批次抓取失敗: {e}")
         return []
@@ -83,19 +95,27 @@ def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
         u10 = tc.get("under_10_pct") or []
         o200_cnt = tc.get("over_200_cnt") or []
         u10_cnt = tc.get("under_10_cnt") or []
+        tiers_pct_list = tc.get("tiers_pct") or []
+        tot_h_list = tc.get("total_holders") or []
+        o400_cnt_list = tc.get("over_400_cnt") or []
         out: List[Dict[str, Any]] = []
         for i, d in enumerate(dates):
             if not d:
                 continue
+            tp = tiers_pct_list[i] if i < len(tiers_pct_list) else []
+            th = tot_h_list[i] if i < len(tot_h_list) else 0
+            o4c = o400_cnt_list[i] if i < len(o400_cnt_list) else 0
+            tj = json.dumps({"pct": tp, "total_holders": th, "over_400_cnt": o4c}) if tp else ""
             out.append({
                 "stock_id": stock_id,
                 "week_date": str(d),
                 "over_200_ratio": float(o200[i]) if i < len(o200) and o200[i] is not None else 0.0,
-                "over_400_ratio": 0.0,
-                "over_1000_ratio": 0.0,
+                "over_400_ratio": round(sum(tp[11:15]), 2) if len(tp) >= 15 else 0.0,
+                "over_1000_ratio": round(tp[14], 2) if len(tp) >= 15 else 0.0,
                 "under_10_ratio": float(u10[i]) if i < len(u10) and u10[i] is not None else 0.0,
                 "over_200_count": int(o200_cnt[i]) if i < len(o200_cnt) and o200_cnt[i] is not None else 0,
                 "under_10_count": int(u10_cnt[i]) if i < len(u10_cnt) and u10_cnt[i] is not None else 0,
+                "tiers_json": tj,
             })
         return out
     except Exception as e:

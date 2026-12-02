@@ -223,9 +223,14 @@ class ChipDatabase:
                 under_10_ratio    REAL DEFAULT 0.0,
                 over_200_count    INTEGER DEFAULT 0,
                 under_10_count    INTEGER DEFAULT 0,
+                tiers_json        TEXT DEFAULT '',
                 PRIMARY KEY (stock_id, week_date)
             );
             """)
+            cursor.execute("PRAGMA table_info(tdcc_weekly_history);")
+            tdcc_cols = {row["name"] for row in cursor.fetchall()}
+            if "tiers_json" not in tdcc_cols:
+                cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN tiers_json TEXT DEFAULT '';")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tdcc_hist_stock_date ON tdcc_weekly_history (stock_id, week_date DESC);")
 
             conn.commit()
@@ -1007,15 +1012,16 @@ class ChipDatabase:
         sql = """
         INSERT INTO tdcc_weekly_history (
             stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
-            under_10_ratio, over_200_count, under_10_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            under_10_ratio, over_200_count, under_10_count, tiers_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(stock_id, week_date) DO UPDATE SET
             over_200_ratio = excluded.over_200_ratio,
             over_400_ratio = excluded.over_400_ratio,
             over_1000_ratio = excluded.over_1000_ratio,
             under_10_ratio = excluded.under_10_ratio,
             over_200_count = excluded.over_200_count,
-            under_10_count = excluded.under_10_count;
+            under_10_count = excluded.under_10_count,
+            tiers_json = CASE WHEN excluded.tiers_json != '' THEN excluded.tiers_json ELSE tdcc_weekly_history.tiers_json END;
         """
         params = [
             (
@@ -1026,6 +1032,7 @@ class ChipDatabase:
                 float(r.get("under_10_ratio", 0.0)),
                 int(r.get("over_200_count", 0)),
                 int(r.get("under_10_count", 0)),
+                str(r.get("tiers_json", "")),
             )
             for r in records
         ]
@@ -1039,7 +1046,7 @@ class ChipDatabase:
             rows = conn.execute(
                 """
                 SELECT stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
-                       under_10_ratio, over_200_count, under_10_count
+                       under_10_ratio, over_200_count, under_10_count, tiers_json
                 FROM tdcc_weekly_history
                 WHERE stock_id = ?
                 ORDER BY week_date DESC

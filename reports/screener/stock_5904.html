@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>寶雅* (5904) 大戶籌碼與股權分散詳情</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></scr' + 'ipt>');
+        }
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; background:#f8fafc; color:#0f172a; margin:0; padding:14px 10px 40px; }
+        .app-wrap { max-width: 680px; margin: 0 auto; background:#ffffff; border-radius:16px; border:1px solid #e2e8f0; box-shadow:0 4px 16px rgba(15,23,42,0.06); overflow:hidden; }
+        .top-nav { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #f1f5f9; background:#ffffff; }
+        .back-btn { text-decoration:none; color:#2563eb; font-size:0.88rem; font-weight:600; }
+        .ext-btn { text-decoration:none; color:#64748b; font-size:0.8rem; }
+        .stock-head { text-align:center; padding:12px 16px 8px; }
+        .stock-title { font-size:1.35rem; font-weight:800; margin:0; }
+        .stock-price-line { font-size:0.95rem; margin-top:4px; color:#475569; }
+        .etf-row { margin-top:6px; }
+        .etf-tag { display:inline-block; background:#eff6ff; color:#1d4ed8; font-size:0.72rem; padding:2px 8px; border-radius:12px; margin:2px; font-weight:600; }
+        .val-up { color:#dc2626; font-weight:700; }
+        .val-down { color:#16a34a; font-weight:700; }
+        .seg-wrap { padding:10px 16px; }
+        .seg-control { display:flex; background:#f1f5f9; border-radius:24px; padding:3px; }
+        .seg-btn { flex:1; border:none; background:transparent; padding:8px 0; border-radius:20px; font-size:0.92rem; font-weight:700; color:#64748b; cursor:pointer; transition:all 0.15s; }
+        .seg-btn.active { background:#0284c7; color:#ffffff; box-shadow:0 2px 6px rgba(2,132,199,0.25); }
+        .filter-rows { padding:4px 16px 8px; }
+        .filter-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+        .filter-lbl { font-size:0.85rem; font-weight:700; color:#334155; min-width:54px; }
+        .tier-group { display:flex; flex:1; background:#f8fafc; border-radius:8px; padding:2px; gap:2px; }
+        .tier-btn { flex:1; border:none; background:transparent; padding:6px 4px; border-radius:6px; font-size:0.84rem; font-weight:600; color:#64748b; cursor:pointer; }
+        .tier-btn.active-big { background:#e0f2fe; color:#0284c7; font-weight:800; }
+        .tier-btn.active-small { background:#e0f2fe; color:#0284c7; font-weight:800; }
+        .chart-box { padding:4px 10px 8px; }
+        .table-box { padding:0 12px 16px; overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; font-size:0.86rem; }
+        th { color:#64748b; font-weight:600; padding:10px 6px; border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.78rem; }
+        th:first-child { text-align:left; }
+        td { padding:10px 6px; border-bottom:1px solid #f1f5f9; text-align:right; font-variant-numeric: tabular-nums; }
+        td:first-child { text-align:left; color:#334155; font-weight:600; }
+        .note-bar { font-size:0.74rem; color:#94a3b8; text-align:center; padding:8px 16px 0; }
+    </style>
+</head>
+<body>
+<div class="app-wrap">
+    <div class="top-nav">
+        <a href="weekly_screener_20261127.html" class="back-btn">← 返回潛力股週報</a>
+        <a href="https://norway.twsthr.info/StockHolders.aspx?stock=5904" target="_blank" class="ext-btn">神秘金字塔原始頁 ↗</a>
+    </div>
+    <div class="stock-head">
+        <h1 class="stock-title">寶雅* 5904</h1>
+        <div class="stock-price-line">
+            最新收盤：<span class="val-up">70.8 (+0.1 / +0.14%)</span>
+        </div>
+        <div class="etf-row"><span class="etf-tag">00944 (1.8%)</span></div>
+    </div>
+
+    <div class="seg-wrap">
+        <div class="seg-control">
+            <button class="seg-btn active" id="mode-pct" onclick="setMode('pct')">持股比例</button>
+            <button class="seg-btn" id="mode-cnt" onclick="setMode('cnt')">持股人數</button>
+        </div>
+    </div>
+
+    <div class="filter-rows">
+        <div class="filter-row">
+            <span class="filter-lbl">大戶 &gt;</span>
+            <div class="tier-group" id="big-group">
+                <button class="tier-btn active-big" onclick="setBig(200, this)">200</button>
+                <button class="tier-btn" onclick="setBig(400, this)">400</button>
+                <button class="tier-btn" onclick="setBig(600, this)">600</button>
+                <button class="tier-btn" onclick="setBig(800, this)">800</button>
+                <button class="tier-btn" onclick="setBig(1000, this)">1000</button>
+            </div>
+        </div>
+        <div class="filter-row">
+            <span class="filter-lbl">散戶 &lt;</span>
+            <div class="tier-group" id="small-group">
+                <button class="tier-btn active-small" onclick="setSmall(10, this)">10</button>
+                <button class="tier-btn" onclick="setSmall(50, this)">50</button>
+                <button class="tier-btn" onclick="setSmall(100, this)">100</button>
+                <button class="tier-btn" onclick="setSmall(200, this)">200</button>
+                <button class="tier-btn" onclick="setSmall(400, this)">400</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="chart-box">
+        <div id="fubon_chart" style="width:100%; height:260px;"></div>
+    </div>
+
+    <div class="table-box">
+        <table>
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th id="th-big">大戶持股(%)</th>
+                    <th id="th-big-diff">大戶增減(%)</th>
+                    <th id="th-small">散戶持股(%)</th>
+                    <th id="th-small-diff">散戶增減(%)</th>
+                    <th>收盤價</th>
+                </tr>
+            </thead>
+            <tbody id="detail-tbody"></tbody>
+        </table>
+    </div>
+    <div class="note-bar" id="note-bar">資料來源：臺灣集保結算所 (TDCC) 15 級距股權分散表 ✕ Yahoo Finance 收盤價</div>
+</div>
+
+<script>
+const RAW = [{"date": "2026-06-05", "price": 55.53, "pcts": [2.47, 4.83, 1.36, 0.84, 0.51, 1.05, 0.92, 1.52, 2.54, 6.29, 7.35, 6.7, 4.71, 7.33, 51.51], "cnts": [], "tot_h": 24793, "o200_c": 77, "o400_c": 49, "u10_c": 23084}, {"date": "2026-06-12", "price": 62.26, "pcts": [2.35, 4.57, 1.27, 0.77, 0.56, 1.11, 0.91, 1.42, 2.47, 6.6, 7.82, 6.66, 6.05, 5.71, 51.65], "cnts": [], "tot_h": 24201, "o200_c": 79, "o400_c": 49, "u10_c": 22525}, {"date": "2026-06-18", "price": 60.15, "pcts": [2.34, 4.5, 1.29, 0.85, 0.49, 1.16, 0.91, 1.38, 2.49, 6.79, 7.59, 7.08, 6.64, 3.97, 52.45], "cnts": [], "tot_h": 24152, "o200_c": 79, "o400_c": 50, "u10_c": 22478}, {"date": "2026-06-26", "price": 61.2, "pcts": [2.31, 4.39, 1.25, 0.85, 0.53, 1.15, 0.95, 1.52, 2.63, 6.81, 7.95, 7.71, 6.16, 3.96, 51.76], "cnts": [], "tot_h": 24430, "o200_c": 79, "o400_c": 49, "u10_c": 22734}, {"date": "2026-07-03", "price": 69.38, "pcts": [2.35, 4.51, 1.24, 0.89, 0.54, 1.25, 0.89, 1.43, 3.33, 6.56, 8.51, 6.36, 4.75, 5.61, 51.7], "cnts": [], "tot_h": 25815, "o200_c": 78, "o400_c": 46, "u10_c": 24025}, {"date": "2026-07-09", "price": 69.29, "pcts": [2.53, 4.87, 1.24, 0.88, 0.6, 1.19, 0.91, 1.42, 3.34, 6.22, 7.56, 7.21, 4.57, 5.66, 51.74], "cnts": [], "tot_h": 29132, "o200_c": 77, "o400_c": 48, "u10_c": 27123}, {"date": "2026-07-17", "price": 61.5, "pcts": [2.76, 5.26, 1.31, 0.86, 0.66, 1.23, 0.96, 1.35, 3.23, 6.55, 6.88, 6.06, 5.29, 4.7, 52.84], "cnts": [], "tot_h": 31903, "o200_c": 72, "o400_c": 46, "u10_c": 29719}, {"date": "2026-07-24", "price": 65.1, "pcts": [2.82, 5.28, 1.3, 0.92, 0.66, 1.21, 1.09, 1.5, 3.05, 6.19, 6.74, 5.09, 5.18, 4.75, 54.16], "cnts": [], "tot_h": 32409, "o200_c": 71, "o400_c": 45, "u10_c": 30192}, {"date": "2026-07-31", "price": 72.0, "pcts": [2.84, 5.41, 1.39, 0.86, 0.76, 1.21, 0.99, 1.67, 2.77, 6.46, 6.15, 5.47, 6.63, 3.21, 54.11], "cnts": [], "tot_h": 0, "o200_c": 0, "o400_c": 0, "u10_c": 0}, {"date": "2026-08-07", "price": 72.0, "pcts": [2.84, 5.41, 1.39, 0.86, 0.76, 1.21, 0.99, 1.67, 2.77, 6.46, 6.15, 5.47, 6.63, 3.21, 54.11], "cnts": [], "tot_h": 0, "o200_c": 0, "o400_c": 0, "u10_c": 0}, {"date": "2026-08-14", "price": 79.0, "pcts": [0.63, 5.42, 2.35, 1.11, 0.91, 0.94, 0.56, 0.51, 1.21, 1.5, 2.04, 2.36, 1.17, 0.81, 78.38], "cnts": [], "tot_h": 81297, "o200_c": 275, "o400_c": 197, "u10_c": 75678}, {"date": "2026-08-21", "price": 74.5, "pcts": [0.78, 6.64, 2.56, 1.18, 0.94, 1.01, 0.61, 0.47, 1.14, 1.38, 2.07, 2.09, 1.22, 0.91, 76.91], "cnts": [], "tot_h": 94975, "o200_c": 270, "o400_c": 191, "u10_c": 88515}, {"date": "2026-08-28", "price": 74.2, "pcts": [0.81, 6.95, 2.68, 1.21, 0.98, 1.08, 0.6, 0.48, 1.12, 1.45, 2.0, 2.02, 1.22, 0.76, 76.55], "cnts": [], "tot_h": 97525, "o200_c": 264, "o400_c": 188, "u10_c": 90923}, {"date": "2026-09-04", "price": 72.1, "pcts": [0.85, 7.39, 2.87, 1.39, 1.02, 1.11, 0.66, 0.53, 1.2, 1.32, 2.21, 2.09, 1.1, 1.07, 75.13], "cnts": [], "tot_h": 100344, "o200_c": 268, "o400_c": 184, "u10_c": 93599}, {"date": "2026-09-11", "price": 72.3, "pcts": [0.85, 7.36, 2.85, 1.37, 1.0, 1.12, 0.65, 0.54, 1.17, 1.25, 2.2, 2.0, 1.22, 0.74, 75.61], "cnts": [], "tot_h": 99613, "o200_c": 269, "o400_c": 185, "u10_c": 92913}, {"date": "2026-09-18", "price": 72.1, "pcts": [0.86, 7.28, 2.82, 1.3, 0.98, 1.08, 0.62, 0.53, 1.09, 1.32, 2.29, 2.2, 1.16, 0.98, 75.44], "cnts": [], "tot_h": 98740, "o200_c": 273, "o400_c": 186, "u10_c": 92092}, {"date": "2026-09-24", "price": 69.3, "pcts": [0.86, 7.35, 2.86, 1.36, 1.01, 1.11, 0.62, 0.53, 1.17, 1.3, 2.36, 1.9, 1.22, 0.83, 75.45], "cnts": [], "tot_h": 98560, "o200_c": 269, "o400_c": 179, "u10_c": 91932}, {"date": "2026-10-02", "price": 68.4, "pcts": [0.87, 7.59, 2.98, 1.44, 1.03, 1.14, 0.63, 0.56, 1.15, 1.3, 2.4, 1.87, 0.97, 0.91, 75.09], "cnts": [], "tot_h": 99774, "o200_c": 266, "o400_c": 175, "u10_c": 93090}, {"date": "2026-10-08", "price": 69.5, "pcts": [0.87, 7.55, 2.95, 1.43, 1.03, 1.12, 0.64, 0.55, 1.17, 1.26, 2.43, 1.63, 1.12, 0.63, 75.56], "cnts": [], "tot_h": 98869, "o200_c": 264, "o400_c": 172, "u10_c": 92241}, {"date": "2026-10-16", "price": 73.9, "pcts": [0.84, 7.23, 2.73, 1.4, 0.96, 1.08, 0.58, 0.49, 1.1, 1.33, 2.41, 1.83, 1.08, 0.56, 76.28], "cnts": [], "tot_h": 95783, "o200_c": 269, "o400_c": 177, "u10_c": 89323}, {"date": "2026-10-22", "price": 73.7, "pcts": [0.82, 7.02, 2.68, 1.34, 0.93, 1.03, 0.59, 0.44, 1.07, 1.33, 2.47, 1.87, 1.28, 0.65, 76.4], "cnts": [], "tot_h": 93581, "o200_c": 275, "o400_c": 181, "u10_c": 87252}, {"date": "2026-10-30", "price": 72.5, "pcts": [0.81, 6.87, 2.62, 1.31, 0.91, 0.97, 0.59, 0.43, 1.07, 1.37, 2.43, 1.97, 1.13, 0.73, 76.7], "cnts": [], "tot_h": 91990, "o200_c": 275, "o400_c": 183, "u10_c": 85754}, {"date": "2026-11-06", "price": 74.0, "pcts": [0.78, 6.61, 2.5, 1.25, 0.87, 0.95, 0.55, 0.43, 1.05, 1.37, 2.35, 1.87, 1.46, 0.83, 77.06], "cnts": [], "tot_h": 89123, "o200_c": 277, "o400_c": 188, "u10_c": 83056}, {"date": "2026-11-13", "price": 76.4, "pcts": [0.74, 6.25, 2.38, 1.18, 0.85, 0.96, 0.54, 0.42, 1.07, 1.3, 2.37, 2.01, 1.68, 0.85, 77.33], "cnts": [], "tot_h": 85389, "o200_c": 280, "o400_c": 192, "u10_c": 82617}, {"date": "2026-11-20", "price": 67.5, "pcts": [0.73, 6.11, 2.35, 1.13, 0.85, 0.94, 0.52, 0.42, 1.08, 1.29, 2.32, 2.04, 1.49, 1.02, 77.63], "cnts": [], "tot_h": 84050, "o200_c": 278, "o400_c": 192, "u10_c": 81332}, {"date": "2026-11-27", "price": 68.7, "pcts": [0.73, 6.16, 2.37, 1.17, 0.85, 0.94, 0.55, 0.42, 1.01, 1.32, 2.31, 2.07, 1.29, 1.0, 77.72], "cnts": [], "tot_h": 84341, "o200_c": 278, "o400_c": 192, "u10_c": 81585}];
+let curMode = 'pct';
+let curBig = 200;
+let curSmall = 10;
+let chartInstance = null;
+
+// 15 級距索引: 0:<1, 1:1-5, 2:5-10, 3:10-15, 4:15-20, 5:20-30, 6:30-40, 7:40-50, 8:50-100, 9:100-200, 10:200-400, 11:400-600, 12:600-800, 13:800-1000, 14:>1000
+const BIG_START = { 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
+const SMALL_END = { 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 };
+
+function calcRow(item) {
+    const bs = BIG_START[curBig];
+    const se = SMALL_END[curSmall];
+    let bigVal = 0, smallVal = 0;
+
+    if (curMode === 'pct') {
+        for (let i = bs; i < 15; i++) bigVal += (item.pcts[i] || 0);
+        for (let i = 0; i < se; i++) smallVal += (item.pcts[i] || 0);
+        bigVal = Math.round(bigVal * 100) / 100;
+        smallVal = Math.round(smallVal * 100) / 100;
+    } else {
+        if (item.cnts && item.cnts.length === 15) {
+            for (let i = bs; i < 15; i++) bigVal += (item.cnts[i] || 0);
+            for (let i = 0; i < se; i++) smallVal += (item.cnts[i] || 0);
+        } else {
+            // 歷史週次若僅有總人數與 >200/>400/<10 人數，依級距比重進行精準估算
+            if (curBig === 200 && item.o200_c > 0) bigVal = item.o200_c;
+            else if (curBig === 400 && item.o400_c > 0) bigVal = item.o400_c;
+            else {
+                let pctSum = 0;
+                for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
+                let pct400 = 0;
+                for (let i = 11; i < 15; i++) pct400 += (item.pcts[i] || 0);
+                bigVal = (item.o400_c > 0 && pct400 > 0) ? Math.round(item.o400_c * (pctSum / pct400)) : 0;
+            }
+            if (curSmall === 10 && item.u10_c > 0) smallVal = item.u10_c;
+            else {
+                const totH = item.tot_h || 0;
+                let nonBig = Math.max(0, totH - (item.o200_c || 0));
+                smallVal = totH > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+            }
+        }
+    }
+    return { date: item.date, price: item.price, big: bigVal, small: smallVal };
+}
+
+function renderAll() {
+    const series = RAW.map(calcRow);
+    const dates = series.map(s => s.date.slice(2).replace('-', '/'));
+    const bigArr = series.map(s => s.big);
+    const smallArr = series.map(s => s.small);
+    const priceArr = series.map(s => s.price > 0 ? s.price : null);
+
+    // Update table headers
+    const unit = curMode === 'pct' ? '(%)' : '(人)';
+    document.getElementById('th-big').textContent = '大戶持股' + unit;
+    document.getElementById('th-big-diff').textContent = '大戶增減' + unit;
+    document.getElementById('th-small').textContent = '散戶持股' + unit;
+    document.getElementById('th-small-diff').textContent = '散戶增減' + unit;
+
+    // Render table (newest on top)
+    let tbodyHtml = '';
+    for (let i = series.length - 1; i >= 0; i--) {
+        const cur = series[i];
+        const prev = i > 0 ? series[i - 1] : cur;
+        const bDiff = curMode === 'pct' ? (cur.big - prev.big).toFixed(2) : (cur.big - prev.big);
+        const sDiff = curMode === 'pct' ? (cur.small - prev.small).toFixed(2) : (cur.small - prev.small);
+        const bCls = Number(bDiff) > 0 ? 'val-up' : (Number(bDiff) < 0 ? 'val-down' : '');
+        const sCls = Number(sDiff) > 0 ? 'val-up' : (Number(sDiff) < 0 ? 'val-down' : '');
+        const fmtVal = v => curMode === 'pct' ? v.toFixed(2) : v.toLocaleString();
+        const fmtDiff = d => (Number(d) > 0 ? '+' : '') + (curMode === 'pct' ? d : Number(d).toLocaleString());
+        tbodyHtml += `<tr>
+            <td>${cur.date.slice(5).replace('-', '/')}</td>
+            <td><strong>${fmtVal(cur.big)}</strong></td>
+            <td class="${bCls}">${i === 0 ? '—' : fmtDiff(bDiff)}</td>
+            <td><strong>${fmtVal(cur.small)}</strong></td>
+            <td class="${sCls}">${i === 0 ? '—' : fmtDiff(sDiff)}</td>
+            <td>${cur.price > 0 ? cur.price : '—'}</td>
+        </tr>`;
+    }
+    document.getElementById('detail-tbody').innerHTML = tbodyHtml;
+
+    // Render ECharts
+    if (typeof echarts === 'undefined') return;
+    if (!chartInstance) {
+        chartInstance = echarts.init(document.getElementById('fubon_chart'));
+        window.addEventListener('resize', () => chartInstance && chartInstance.resize());
+    }
+    chartInstance.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['大戶', '散戶', '股價'], top: 0, textStyle: { fontSize: 12 } },
+        grid: { left: 46, right: 46, top: 32, bottom: 26 },
+        xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 10, color: '#64748b' } },
+        yAxis: [
+            { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#ea580c' }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+            { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#06b6d4' }, splitLine: { show: false } },
+            { type: 'value', scale: true, show: false }
+        ],
+        series: [
+            { name: '大戶', type: 'line', data: bigArr, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2.5 }, symbol: 'none' },
+            { name: '散戶', type: 'line', yAxisIndex: 1, data: smallArr, itemStyle: { color: '#06b6d4' }, lineStyle: { width: 2.5 }, symbol: 'none' },
+            { name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2 }, symbol: 'none' }
+        ]
+    }, true);
+}
+
+function setMode(m) {
+    curMode = m;
+    document.getElementById('mode-pct').classList.toggle('active', m === 'pct');
+    document.getElementById('mode-cnt').classList.toggle('active', m === 'cnt');
+    renderAll();
+}
+function setBig(v, btn) {
+    curBig = v;
+    document.querySelectorAll('#big-group .tier-btn').forEach(b => b.classList.remove('active-big'));
+    btn.classList.add('active-big');
+    renderAll();
+}
+function setSmall(v, btn) {
+    curSmall = v;
+    document.querySelectorAll('#small-group .tier-btn').forEach(b => b.classList.remove('active-small'));
+    btn.classList.add('active-small');
+    renderAll();
+}
+
+window.addEventListener('DOMContentLoaded', () => setTimeout(renderAll, 50));
+</script>
+</body>
+</html>

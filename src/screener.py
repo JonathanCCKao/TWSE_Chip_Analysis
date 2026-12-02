@@ -282,12 +282,18 @@ def screen_potential_stocks(
             stage_label = "📊 整理轉折蓄勢"
             stage_code = "consolidate"
 
-        # 查詢當沖佔比並計算「扣除當沖後真實留倉換手量」
+        # 查詢當沖佔比並計算「扣除當沖後真實留倉換手量」(嚴格對齊同一交易日之全天成交量，避免盤中誤除)
         latest_vol_lots = float(vols_lots.iloc[-1])
         dt_info = fetch_day_trading_ratio(sid, trade_date=ref_trade_date)
         dt_lots = dt_info.get("day_trade_lots", 0) if dt_info else 0
-        dt_ratio = round(dt_lots / latest_vol_lots * 100.0, 1) if (dt_info and latest_vol_lots > 0) else None
-        net_non_dt_lots = max(0, round(latest_vol_lots - dt_lots)) if dt_info else round(latest_vol_lots)
+        dt_date_str = dt_info.get("iso_date", "") if dt_info else ""
+        dt_day_vol = latest_vol_lots
+        if dt_date_str:
+            pos_dt = df.index.searchsorted(pd.to_datetime(dt_date_str), side="right") - 1
+            if 0 <= pos_dt < len(vols_lots) and df.index[pos_dt].strftime("%Y-%m-%d") == dt_date_str:
+                dt_day_vol = float(vols_lots.iloc[pos_dt])
+        dt_ratio = round(dt_lots / dt_day_vol * 100.0, 1) if (dt_info and dt_day_vol > 0) else None
+        net_non_dt_lots = max(0, round(dt_day_vol - dt_lots)) if dt_info else round(latest_vol_lots)
         # 真實留倉量相較 20 日均量比（扣當沖）
         real_vol_ratio = round((net_non_dt_lots / vol_20d_avg), 2) if vol_20d_avg > 0 else vol_ratio
 

@@ -113,8 +113,8 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
                 ],
                 series: [
                     {{ name: '>200張大戶%', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
-                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2, type: 'dashed' }} }},
-                    {{ name: '股價(元)', type: 'line', yAxisIndex: 2, data: {prices}, itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2 }}, symbol: 'circle', symbolSize: 5 }}
+                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2 }} }},
+                    {{ name: '股價(元)', type: 'line', yAxisIndex: 2, data: {prices}, itemStyle: {{ color: '#f97316' }}, lineStyle: {{ width: 2, type: 'dashed' }}, symbol: 'circle', symbolSize: 5 }}
                 ]
             }});
             window.addEventListener('resize', function(){{ ch.resize(); }});

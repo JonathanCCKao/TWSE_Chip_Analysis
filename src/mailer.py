@@ -18,6 +18,10 @@ from email.mime.application import MIMEApplication
 from typing import List, Dict, Any, Optional
 from bs4 import BeautifulSoup
 
+_PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 from src.screener import DEFAULT_SCREENER_PICKS_PATH, load_latest_screener_picks
 from src.stock_resolver import StockResolver, load_watchlist
 

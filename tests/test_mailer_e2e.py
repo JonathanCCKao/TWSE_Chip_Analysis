@@ -1,6 +1,8 @@
 """End-to-end tests for ChipReportMailer daily/weekly email content & attachments."""
 
 import email
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -161,6 +163,17 @@ class TestMailerE2E(unittest.TestCase):
         self.assertEqual(screener_attachments, ["weekly_screener_20261204.html"])
         for code in self.stocks:
             self.assertNotIn(f"weekly_report_{code}_20261204.html", screener_attachments)
+
+    def test_cli_script_runs_without_pythonpath(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        proc = subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / "src" / "mailer.py"), "--help"],
+            cwd=str(PROJECT_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
 
     def test_dry_run_skips_smtp_and_password(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="", recipient_email="to@example.com")

@@ -80,19 +80,6 @@ jobs:
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
           fi
 
-      - name: ☁️ Sync Reports & DB to Google Drive
-        env:
-          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
-          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-        run: |
-          TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
-          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(date +'%Y%m%d'); fi
-          echo "Syncing reports for trade date: $TARGET_DATE to Google Drive..."
-          python src/gdrive_sync.py --date "$TARGET_DATE" --backup-db
-
       - name: 💾 Commit & Push Updated Database & Reports
         run: |
           git config --global user.name "github-actions[bot]"
@@ -128,3 +115,17 @@ jobs:
           else
             python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS
           fi
+
+      - name: ☁️ Sync Reports & DB to Google Drive
+        continue-on-error: true
+        env:
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: |
+          TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
+          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(date +'%Y%m%d'); fi
+          echo "Syncing reports for trade date: $TARGET_DATE to Google Drive..."
+          python src/gdrive_sync.py --date "$TARGET_DATE" --backup-db

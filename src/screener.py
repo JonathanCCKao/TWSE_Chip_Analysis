@@ -527,12 +527,53 @@ def save_latest_screener_picks(
     return out_path
 
 
+def _parse_picks_from_screener_html(screener_dir: Path) -> tuple:
+    """Fallback parser: extract strict picks from latest weekly_screener_*.html if JSON is absent."""
+    html_files = sorted(screener_dir.glob("weekly_screener_*.html"))
+    if not html_files:
+        return [], ""
+    latest_html = html_files[-1]
+    try:
+        import re
+        from bs4 import BeautifulSoup
+        raw = latest_html.read_text(encoding="utf-8")
+        soup = BeautifulSoup(raw, "html.parser")
+        week_m = re.search(r"集保基準週：\s*([0-9-]+)", soup.get_text(" ", strip=True))
+        tdcc_week = week_m.group(1) if week_m else latest_html.stem.replace("weekly_screener_", "")
+        picks: List[Dict[str, Any]] = []
+        # Find leaderboard table right after "本週嚴選潛力股排行榜"
+        for el in soup.find_all(class_="card-title") + soup.find_all(["h2", "h3"]):
+            if "本週嚴選潛力股排行榜" in el.get_text():
+                tbl = el.find_next("table")
+                if tbl:
+                    for tr in tbl.find_all("tr")[1:]:
+                        tds = tr.find_all("td")
+                        if len(tds) < 2:
+                            continue
+                        link_el = tds[1].find("a", class_="stock-link") or tds[1].find("a")
+                        txt = link_el.get_text(" ", strip=True) if link_el else tds[1].get_text(" ", strip=True)
+                        m = re.match(r"(\d{4,6}[A-Za-z]?)\s+([^\s↗]+)", txt)
+                        if m:
+                            picks.append({
+                                "stock_id": m.group(1),
+                                "stock_name": m.group(2),
+                                "score": 0.0,
+                                "stage_label": "",
+                                "price": None,
+                            })
+                break
+        return picks, tdcc_week
+    except Exception as e:
+        logger.warning(f"⚠️ 從 {latest_html.name} 解析潛力股失敗: {e}")
+        return [], ""
+
+
 def load_latest_screener_picks(
     picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
 ) -> tuple:
-    """Load latest weekly strict-screen picks; returns (picks_list, tdcc_week)."""
+    """Load latest weekly strict-screen picks; falls back to latest weekly_screener_*.html."""
     if not picks_path.exists():
-        return [], ""
+        return _parse_picks_from_screener_html(picks_path.parent)
     try:
         data = json.loads(picks_path.read_text(encoding="utf-8"))
         picks = data.get("strict_picks", []) if isinstance(data, dict) else []
@@ -540,4 +581,4 @@ def load_latest_screener_picks(
         return picks, tdcc_week
     except Exception as e:
         logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
-        return [], ""
+        return _parse_picks_from_screener_html(picks_path.parent)

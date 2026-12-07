@@ -1,0 +1,26 @@
+{
+  "tdcc_week": "2026-12-04",
+  "strict_picks": [
+    {
+      "stock_id": "3105",
+      "stock_name": "穩懋",
+      "score": 0.0,
+      "stage_label": "",
+      "price": null
+    },
+    {
+      "stock_id": "3293",
+      "stock_name": "鈊象",
+      "score": 0.0,
+      "stage_label": "",
+      "price": null
+    },
+    {
+      "stock_id": "6271",
+      "stock_name": "同欣電",
+      "score": 0.0,
+      "stage_label": "",
+      "price": null
+    }
+  ]
+}

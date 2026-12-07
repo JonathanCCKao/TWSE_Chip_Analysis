@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.mailer import ChipReportMailer  # noqa: E402
-from src.screener import save_latest_screener_picks  # noqa: E402
+from src.screener import load_latest_screener_picks, save_latest_screener_picks  # noqa: E402
 
 
 def _parse_mime(raw_msg: str) -> Tuple[str, List[str]]:
@@ -132,6 +132,20 @@ class TestMailerE2E(unittest.TestCase):
         # Ensure overlapping 2301 appears only once (not duplicated into Part 2)
         self.assertEqual(attachments.count("daily_report_2301_20261204.html"), 1)
         self.assertEqual(len(attachments), 6)
+
+    def test_load_picks_falls_back_to_html_when_json_missing(self) -> None:
+        self.picks_path.unlink(missing_ok=True)
+        html_sample = """<html><body>
+        <div>集保基準週： 2026-12-04</div>
+        <h2>🏆 本週嚴選潛力股排行榜</h2>
+        <table><tr><th>名次</th><th>標的</th></tr>
+        <tr><td>#1</td><td><a class="stock-link" href="stock_3105.html">3105 穩懋 ↗</a></td></tr>
+        <tr><td>#2</td><td><a class="stock-link" href="stock_3293.html">3293 鈊象 ↗</a></td></tr>
+        </table></body></html>"""
+        (self.picks_path.parent / "weekly_screener_20261204.html").write_text(html_sample, encoding="utf-8")
+        picks, week = load_latest_screener_picks(self.picks_path)
+        self.assertEqual(week, "2026-12-04")
+        self.assertEqual([p["stock_id"] for p in picks], ["3105", "3293"])
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

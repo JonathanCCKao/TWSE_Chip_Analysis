@@ -109,9 +109,8 @@ class ChipReportMailer:
         target_date_str: str,
         report_files: List[Path],
         mode: str = "daily",
-        screener_file: Optional[Path] = None,
     ) -> tuple:
-        """Constructs subject and HTML body for email."""
+        """Constructs subject and HTML body for stock daily/weekly email."""
         is_weekly = (mode == "weekly")
         mode_label = "【集保大戶籌碼戰略週報】" if is_weekly else "【主力分點當日戰術快報】"
         date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
@@ -122,26 +121,6 @@ class ChipReportMailer:
 
         # Build Stock Cards HTML
         pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
-
-        screener_card_html = ""
-        if is_weekly and screener_file and screener_file.exists():
-            screener_url = f"{pages_base}/reports/screener/{screener_file.name}"
-            screener_card_html = f"""
-            <div style="background:linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%); border:2px solid #93c5fd; border-radius:10px; padding:18px; margin-bottom:18px; box-shadow:0 2px 6px rgba(37,99,235,0.08);">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dbeafe; padding-bottom:10px; margin-bottom:10px;">
-                    <span style="font-size:16px; font-weight:800; color:#1e3a8a;">🔍 本週潛力股籌碼掃描週報（4 檔互補 ETF 精選 ＋ 歷史回測）</span>
-                    <span style="font-size:12px; background:#1e3a8a; color:#ffffff; padding:3px 10px; border-radius:12px; font-weight:600;">潛力股掃描</span>
-                </div>
-                <div style="font-size:13.5px; color:#334155; line-height:1.6; margin-bottom:14px;">
-                    自動掃描 00984A、00944、00733、00981A 共百餘檔成分股，篩選「&gt;200張大戶連升 ＋ &lt;10張散戶連降 ＋ 低位階／初升段 ＋ 當沖過濾」潛力標的，內含富邦 App 同款 15 級距互動詳情頁。
-                </div>
-                <div>
-                    <a href="{screener_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; padding:10px 18px; border-radius:8px;">
-                        🚀 一鍵線上看潛力股掃描週報
-                    </a>
-                </div>
-            </div>
-            """
 
         stock_cards_html = ""
         for p in report_files:
@@ -200,7 +179,6 @@ class ChipReportMailer:
                         📊 今日重點戰況快速瀏覽：
                     </div>
 
-                    {screener_card_html}
                     {stock_cards_html}
 
                     <!-- Footer Tip -->
@@ -220,6 +198,134 @@ class ChipReportMailer:
 
         return subject, html_body
 
+    def build_screener_email_content(self, target_date_str: str, screener_file: Path) -> tuple:
+        """Constructs dedicated subject and HTML body for the weekly potential-stock screener email."""
+        date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
+        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+        screener_url = f"{pages_base}/reports/screener/{screener_file.name}"
+        subject = f"【潛力股籌碼掃描週報】 {date_formatted} ｜ 4 檔互補 ETF 精選 ＋ 歷史回測"
+
+        html_body = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color:#f1f5f9; margin:0; padding:24px 16px; color:#0f172a;">
+            <div style="max-width:680px; margin:0 auto; background:#ffffff; border-radius:14px; overflow:hidden; border:1px solid #cbd5e1; box-shadow:0 4px 16px rgba(15,23,42,0.08);">
+                <div style="background:linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%); padding:28px 24px; color:#ffffff;">
+                    <div style="font-size:13px; text-transform:uppercase; letter-spacing:1px; color:#93c5fd; font-weight:700; margin-bottom:6px;">
+                        TWSE Potential Stock Screener
+                    </div>
+                    <div style="font-size:22px; font-weight:800; line-height:1.3;">
+                        【潛力股籌碼掃描週報】
+                    </div>
+                    <div style="font-size:14px; color:#cbd5e1; margin-top:8px;">
+                        📅 資料基準日：{date_formatted} ｜ 4 檔互補 ETF 成分股籌碼掃描
+                    </div>
+                </div>
+
+                <div style="padding:24px 20px; background:#f8fafc;">
+                    <div style="background:linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); border:2px solid #93c5fd; border-radius:10px; padding:18px; margin-bottom:16px;">
+                        <div style="font-size:16px; font-weight:800; color:#1e3a8a; border-bottom:1px solid #dbeafe; padding-bottom:10px; margin-bottom:10px;">
+                            🔍 本週潛力股籌碼掃描週報（雙軌高勝率篩選 ＋ 歷史回測）
+                        </div>
+                        <div style="font-size:13.5px; color:#334155; line-height:1.6; margin-bottom:14px;">
+                            自動掃描 00984A、00944、00733、00981A 成分股，篩選「&gt;200張大戶連升 ＋ &lt;10張散戶連降 ＋ 低位階／初升段 ＋ 當沖過濾」潛力標的，內含富邦 App 同款 15 級距互動詳情頁。
+                        </div>
+                        <div style="margin-bottom:12px;">
+                            <a href="{screener_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; padding:10px 18px; border-radius:8px;">
+                                🚀 一鍵線上看潛力股掃描週報
+                            </a>
+                        </div>
+                        <div style="font-size:12px; color:#64748b; background:#f8fafc; padding:8px 12px; border-radius:6px;">
+                            📎 亦附上離線備份檔：<b>{screener_file.name}</b>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background:#ffffff; border-top:1px solid #e2e8f0; padding:16px 20px; text-align:center; font-size:12px; color:#94a3b8;">
+                    此郵件由 GitHub Actions 雲端台股籌碼分析系統自動產出並寄送 ｜ 專案架構：TWSE Chip Agent
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return subject, html_body
+
+    def _deliver_email(
+        self,
+        subject: str,
+        html_body: str,
+        attach_list: List[Path],
+        dry_run: bool = False,
+    ) -> bool:
+        """Assemble MIME message with attachments and send via SMTP_SSL (or log in dry-run)."""
+        msg = MIMEMultipart("mixed")
+        msg["From"] = f"台股籌碼戰情報告 <{self.sender_email}>"
+        msg["To"] = self.recipient_email
+        msg["Subject"] = subject
+
+        msg_alternative = MIMEMultipart("alternative")
+        msg_alternative.attach(MIMEText(html_body, "html", "utf-8"))
+        msg.attach(msg_alternative)
+
+        for f in attach_list:
+            try:
+                part = MIMEApplication(f.read_bytes(), Name=f.name)
+                part['Content-Disposition'] = f'attachment; filename="{f.name}"'
+                msg.attach(part)
+                logger.info(f"📎 已夾帶附件: {f.name} ({f.stat().st_size:,} bytes)")
+            except Exception as e:
+                logger.error(f"夾帶附件 {f.name} 失敗: {e}")
+
+        if dry_run:
+            logger.info(f"🧪 [DRY-RUN] 主旨: {subject}")
+            logger.info(f"🧪 [DRY-RUN] 共計 {len(attach_list)} 份附件: {[f.name for f in attach_list]}")
+            return True
+
+        try:
+            logger.info(f"正在連線 Gmail SMTP 伺服器 ({self.SMTP_SERVER}:{self.SMTP_PORT})...")
+            with smtplib.SMTP_SSL(self.SMTP_SERVER, self.SMTP_PORT) as server:
+                server.login(self.sender_email, self.app_password)
+                server.sendmail(self.sender_email, [self.recipient_email], msg.as_string())
+            logger.info(f"🎉 成功寄出郵件「{subject}」！收件者: {self.recipient_email}")
+            return True
+        except Exception as e:
+            logger.error(f"❌ 寄送郵件失敗: {e}")
+            raise
+
+    def send_screener_email(
+        self,
+        target_date_str: str,
+        dry_run: bool = False,
+        reports_dir: Path = Path("reports"),
+    ) -> bool:
+        """Send the dedicated weekly potential-stock screener email."""
+        if not dry_run and not self.app_password:
+            logger.error("❌ 未設定 Gmail 應用程式密碼 (GMAIL_APP_PASSWORD)，無法發信")
+            return False
+
+        screener_dir = reports_dir / "screener"
+        if not screener_dir.exists():
+            logger.warning("⚠️ reports/screener 資料夾不存在，略過潛力股掃描週報寄送")
+            return False
+
+        exact_sc = screener_dir / f"weekly_screener_{target_date_str}.html"
+        if exact_sc.exists():
+            screener_file = exact_sc
+        else:
+            all_sc = sorted(screener_dir.glob("weekly_screener_*.html"))
+            if not all_sc:
+                logger.warning("⚠️ 查無 weekly_screener_*.html 檔案，略過潛力股掃描週報寄送")
+                return False
+            screener_file = all_sc[-1]
+
+        logger.info(f"📬 準備寄送潛力股籌碼掃描週報 ({screener_file.name}) 至: {self.recipient_email}...")
+        subject, html_body = self.build_screener_email_content(target_date_str, screener_file)
+        return self._deliver_email(subject, html_body, [screener_file], dry_run=dry_run)
+
     def send_reports_email(
         self,
         target_date_str: str,
@@ -228,7 +334,10 @@ class ChipReportMailer:
         dry_run: bool = False,
         reports_dir: Path = Path("reports"),
     ) -> bool:
-        """Collects reports, composes email with attachments, and sends via Gmail SMTP."""
+        """Collects reports, composes email(s) with attachments, and sends via Gmail SMTP."""
+        if mode == "screener":
+            return self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
+
         if not dry_run and not self.app_password:
             logger.error("❌ 未設定 Gmail 應用程式密碼 (GMAIL_APP_PASSWORD)，無法發信")
             return False
@@ -237,13 +346,13 @@ class ChipReportMailer:
             logger.warning("⚠️ reports 資料夾不存在")
             return False
 
-        # Gather target HTML files
+        # Gather target stock HTML files
         report_files: List[Path] = []
         prefix = "weekly_report" if mode == "weekly" else "daily_report"
         query_pattern = f"*{prefix}*{target_date_str}*.html"
 
         for stock_folder in reports_dir.iterdir():
-            if not stock_folder.is_dir():
+            if not stock_folder.is_dir() or stock_folder.name == "screener":
                 continue
             if stock_id and stock_folder.name != stock_id:
                 continue
@@ -265,67 +374,20 @@ class ChipReportMailer:
             logger.warning(f"⚠️ 在 reports/ 查無符合日期 {target_date_str} (模式: {mode}) 的戰情報告檔案")
             return False
 
-        screener_file: Optional[Path] = None
-        if mode == "weekly":
-            screener_dir = reports_dir / "screener"
-            if screener_dir.exists():
-                exact_sc = screener_dir / f"weekly_screener_{target_date_str}.html"
-                if exact_sc.exists():
-                    screener_file = exact_sc
-                else:
-                    all_sc = sorted(screener_dir.glob("weekly_screener_*.html"))
-                    if all_sc:
-                        screener_file = all_sc[-1]
+        logger.info(f"📬 準備寄送 {len(report_files)} 份個股戰情報告至: {self.recipient_email}...")
+        subject, html_body = self.build_email_content(target_date_str, report_files, mode=mode)
+        sent_stock = self._deliver_email(subject, html_body, report_files, dry_run=dry_run)
 
-        logger.info(f"📬 準備寄送 {len(report_files)} 份戰情報告至: {self.recipient_email}...")
+        if mode == "weekly" and not stock_id:
+            self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
 
-        subject, html_body = self.build_email_content(target_date_str, report_files, mode=mode, screener_file=screener_file)
-
-        # Create MIME Message
-        msg = MIMEMultipart("mixed")
-        msg["From"] = f"台股籌碼戰情報告 <{self.sender_email}>"
-        msg["To"] = self.recipient_email
-        msg["Subject"] = subject
-
-        # HTML Part
-        msg_alternative = MIMEMultipart("alternative")
-        msg_alternative.attach(MIMEText(html_body, "html", "utf-8"))
-        msg.attach(msg_alternative)
-
-        # Attach HTML Report Files
-        attach_list = ([screener_file] if screener_file else []) + report_files
-        for f in attach_list:
-            try:
-                part = MIMEApplication(f.read_bytes(), Name=f.name)
-                part['Content-Disposition'] = f'attachment; filename="{f.name}"'
-                msg.attach(part)
-                logger.info(f"📎 已夾帶附件: {f.name} ({f.stat().st_size:,} bytes)")
-            except Exception as e:
-                logger.error(f"夾帶附件 {f.name} 失敗: {e}")
-
-        # Send via SMTP_SSL (or stop after composing in dry_run mode)
-        if dry_run:
-            logger.info(f"🧪 [DRY-RUN] 主旨: {subject}")
-            logger.info(f"🧪 [DRY-RUN] 掃描週報連結: {screener_file.name if screener_file else '無'}")
-            logger.info(f"🧪 [DRY-RUN] 共計 {len(attach_list)} 份附件: {[f.name for f in attach_list]}")
-            return True
-
-        try:
-            logger.info(f"正在連線 Gmail SMTP 伺服器 ({self.SMTP_SERVER}:{self.SMTP_PORT})...")
-            with smtplib.SMTP_SSL(self.SMTP_SERVER, self.SMTP_PORT) as server:
-                server.login(self.sender_email, self.app_password)
-                server.sendmail(self.sender_email, [self.recipient_email], msg.as_string())
-            logger.info(f"🎉 成功寄出戰情報告郵件！收件者: {self.recipient_email}")
-            return True
-        except Exception as e:
-            logger.error(f"❌ 寄送郵件失敗: {e}")
-            raise
+        return sent_stock
 
 
 def main():
     parser = argparse.ArgumentParser(description="Send TWSE Chip Reports via Gmail")
     parser.add_argument("--date", type=str, required=True, help="Target date (YYYYMMDD)")
-    parser.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly"], help="Report mode")
+    parser.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "screener"], help="Report mode")
     parser.add_argument("--stock", type=str, help="Specific stock ID")
     parser.add_argument("--to", type=str, help="Recipient email override")
     parser.add_argument("--dry-run", action="store_true", help="Compose email and verify attachments without sending")

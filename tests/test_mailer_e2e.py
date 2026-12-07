@@ -86,20 +86,30 @@ class TestMailerE2E(unittest.TestCase):
         self.assertNotIn("weekly_screener_20261204.html", html_body)
         self.assertNotIn("weekly_screener_20261204.html", attachments)
 
-    def test_weekly_email_includes_screener_card_link_and_all_attachments(self) -> None:
+    def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
         with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
             ok = mailer.send_reports_email("20261204", mode="weekly", reports_dir=self.reports_dir)
             self.assertTrue(ok)
-            mock_smtp.assert_called_once()
-            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+            sendmail_mock = mock_smtp.return_value.__enter__.return_value.sendmail
+            self.assertEqual(sendmail_mock.call_count, 2)
+            raw_stock_msg = sendmail_mock.call_args_list[0][0][2]
+            raw_screener_msg = sendmail_mock.call_args_list[1][0][2]
 
-        html_body, attachments = _parse_mime(raw_msg)
-        self.assertIn("https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/screener/weekly_screener_20261204.html", html_body)
-        self.assertIn("weekly_screener_20261204.html", attachments)
+        # Email 1: Stock weekly reports ONLY
+        stock_html, stock_attachments = _parse_mime(raw_stock_msg)
+        self.assertNotIn("weekly_screener_20261204.html", stock_html)
+        self.assertNotIn("weekly_screener_20261204.html", stock_attachments)
         for code in self.stocks:
-            self.assertIn(f"https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/{code}/2026-12/weekly_report_{code}_20261204.html", html_body)
-            self.assertIn(f"weekly_report_{code}_20261204.html", attachments)
+            self.assertIn(f"https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/{code}/2026-12/weekly_report_{code}_20261204.html", stock_html)
+            self.assertIn(f"weekly_report_{code}_20261204.html", stock_attachments)
+
+        # Email 2: Potential-stock screener weekly report ONLY
+        screener_html, screener_attachments = _parse_mime(raw_screener_msg)
+        self.assertIn("https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/screener/weekly_screener_20261204.html", screener_html)
+        self.assertEqual(screener_attachments, ["weekly_screener_20261204.html"])
+        for code in self.stocks:
+            self.assertNotIn(f"weekly_report_{code}_20261204.html", screener_attachments)
 
     def test_dry_run_skips_smtp_and_password(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="", recipient_email="to@example.com")

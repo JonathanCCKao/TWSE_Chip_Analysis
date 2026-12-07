@@ -18,6 +18,9 @@ from email.mime.application import MIMEApplication
 from typing import List, Dict, Any, Optional
 from bs4 import BeautifulSoup
 
+from src.screener import DEFAULT_SCREENER_PICKS_PATH, load_latest_screener_picks
+from src.stock_resolver import StockResolver, load_watchlist
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s [%(levelname)s] %(message)s'
@@ -104,26 +107,10 @@ class ChipReportMailer:
 
         return summary
 
-    def build_email_content(
-        self,
-        target_date_str: str,
-        report_files: List[Path],
-        mode: str = "daily",
-    ) -> tuple:
-        """Constructs subject and HTML body for stock daily/weekly email."""
-        is_weekly = (mode == "weekly")
-        mode_label = "【集保大戶籌碼戰略週報】" if is_weekly else "【主力分點當日戰術快報】"
-        date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
-
-        stock_codes = sorted(list(set([p.parent.parent.name for p in report_files])))
-        stock_list_str = "、".join(stock_codes)
-        subject = f"{mode_label} {date_formatted} ｜ 自選股追蹤：{stock_list_str}"
-
-        # Build Stock Cards HTML
-        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
-
-        stock_cards_html = ""
-        for p in report_files:
+    def _render_stock_cards(self, files: List[Path], pages_base: str) -> str:
+        """Render responsive summary cards for a list of stock report HTML files."""
+        cards_html = ""
+        for p in files:
             item = self._extract_report_summary(p)
             stock_code = item["stock_code"]
             ym_dir = p.parent.name
@@ -131,7 +118,7 @@ class ChipReportMailer:
             card_title = item["title"] or f"{stock_code} 籌碼戰情報告"
             teaser = item["headline"] or "已完成各週期主力鎖碼、大戶散戶人數、八大官股與代操席位數據整合分析。"
 
-            stock_cards_html += f"""
+            cards_html += f"""
             <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:18px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.04);">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:10px; margin-bottom:12px;">
                     <span style="font-size:16px; font-weight:bold; color:#0f172a;">{card_title}</span>
@@ -150,6 +137,52 @@ class ChipReportMailer:
                 </div>
             </div>
             """
+        return cards_html
+
+    def build_email_content(
+        self,
+        target_date_str: str,
+        report_files: List[Path],
+        mode: str = "daily",
+        screener_report_files: Optional[List[Path]] = None,
+        screener_week_date: str = "",
+    ) -> tuple:
+        """Constructs subject and HTML body for stock daily/weekly email."""
+        is_weekly = (mode == "weekly")
+        mode_label = "【集保大戶籌碼戰略週報】" if is_weekly else "【主力分點當日戰術快報】"
+        date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
+
+        stock_codes = sorted(list(set([p.parent.parent.name for p in report_files])))
+        stock_list_str = "、".join(stock_codes)
+
+        extra_files = screener_report_files or []
+        extra_codes = sorted(list(set([p.parent.parent.name for p in extra_files])))
+        if extra_codes and not is_weekly:
+            subject = f"{mode_label} {date_formatted} ｜ 自選股：{stock_list_str} ＋ 潛力股：{'、'.join(extra_codes)}"
+        else:
+            subject = f"{mode_label} {date_formatted} ｜ 自選股追蹤：{stock_list_str}"
+
+        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+        stock_cards_html = self._render_stock_cards(report_files, pages_base)
+
+        part2_html = ""
+        if extra_files and not is_weekly:
+            week_note = f"（掃描基準：{screener_week_date}）" if screener_week_date else ""
+            part2_cards = self._render_stock_cards(extra_files, pages_base)
+            part2_html = f"""
+            <div style="margin-top:26px; margin-bottom:14px; padding-top:18px; border-top:2px dashed #cbd5e1;">
+                <div style="font-size:16px; font-weight:800; color:#1e3a8a;">
+                    🔍 第二部分：本週潛力股掃描精選追蹤{week_note}
+                </div>
+                <div style="font-size:12.5px; color:#64748b; margin-top:4px;">
+                    自動連動本週潛力股掃描週報推薦標的（已排除與自選股重複者）。
+                </div>
+            </div>
+            {part2_cards}
+            """
+
+        total_count = len(stock_codes) + len(extra_codes)
+        section_heading = "📊 第一部分：自選股追蹤戰況瀏覽：" if (extra_files and not is_weekly) else "📊 今日重點戰況快速瀏覽："
 
         html_body = f"""
         <!DOCTYPE html>
@@ -169,17 +202,18 @@ class ChipReportMailer:
                         {mode_label}
                     </div>
                     <div style="font-size:14px; color:#cbd5e1; margin-top:8px;">
-                        📅 資料基準日：{date_formatted} ｜ 追蹤個股數：{len(stock_codes)} 檔
+                        📅 資料基準日：{date_formatted} ｜ 追蹤個股數：{total_count} 檔
                     </div>
                 </div>
 
                 <!-- Main Content -->
                 <div style="padding:24px 20px; background:#f8fafc;">
                     <div style="font-size:15px; font-weight:600; color:#334155; margin-bottom:16px;">
-                        📊 今日重點戰況快速瀏覽：
+                        {section_heading}
                     </div>
 
                     {stock_cards_html}
+                    {part2_html}
 
                     <!-- Footer Tip -->
                     <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:14px 16px; font-size:13px; color:#166534; line-height:1.5; margin-top:20px;">
@@ -333,6 +367,8 @@ class ChipReportMailer:
         stock_id: Optional[str] = None,
         dry_run: bool = False,
         reports_dir: Path = Path("reports"),
+        watchlist_path: str = "watchlist.txt",
+        screener_picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
     ) -> bool:
         """Collects reports, composes email(s) with attachments, and sends via Gmail SMTP."""
         if mode == "screener":
@@ -347,11 +383,11 @@ class ChipReportMailer:
             return False
 
         # Gather target stock HTML files
-        report_files: List[Path] = []
+        all_files: List[Path] = []
         prefix = "weekly_report" if mode == "weekly" else "daily_report"
         query_pattern = f"*{prefix}*{target_date_str}*.html"
 
-        for stock_folder in reports_dir.iterdir():
+        for stock_folder in sorted(reports_dir.iterdir()):
             if not stock_folder.is_dir() or stock_folder.name == "screener":
                 continue
             if stock_id and stock_folder.name != stock_id:
@@ -362,21 +398,52 @@ class ChipReportMailer:
                     continue
 
                 for f in month_folder.glob(query_pattern):
-                    report_files.append(f)
+                    all_files.append(f)
 
-        if not report_files:
+        if not all_files:
             # Fallback search any report matching date
             fallback_pattern = f"*{target_date_str}*.html"
-            for f in reports_dir.glob(f"*/*/{fallback_pattern}"):
-                report_files.append(f)
+            for f in sorted(reports_dir.glob(f"*/*/{fallback_pattern}")):
+                if f.parent.parent.name != "screener":
+                    all_files.append(f)
 
-        if not report_files:
+        if not all_files:
             logger.warning(f"⚠️ 在 reports/ 查無符合日期 {target_date_str} (模式: {mode}) 的戰情報告檔案")
             return False
 
-        logger.info(f"📬 準備寄送 {len(report_files)} 份個股戰情報告至: {self.recipient_email}...")
-        subject, html_body = self.build_email_content(target_date_str, report_files, mode=mode)
-        sent_stock = self._deliver_email(subject, html_body, report_files, dry_run=dry_run)
+        # For daily mode (when sending full report), split Part 1 (watchlist) & Part 2 (non-overlapping weekly screener picks)
+        part1_files = list(all_files)
+        part2_files: List[Path] = []
+        screener_week_date = ""
+
+        if mode == "daily" and not stock_id:
+            screener_picks, screener_week_date = load_latest_screener_picks(screener_picks_path)
+            pick_ids = {str(p.get("stock_id", "")).strip() for p in screener_picks if str(p.get("stock_id", "")).strip()}
+
+            watchlist_ids: List[str] = []
+            if Path(watchlist_path).exists():
+                watchlist_ids = load_watchlist(watchlist_path, mode="daily", resolver=StockResolver())
+
+            if watchlist_ids:
+                wl_set = set(watchlist_ids)
+                # Deduplicate: picks already in watchlist stay in Part 1 only
+                extra_pick_ids = pick_ids - wl_set
+                part1_files = [f for f in all_files if f.parent.parent.name in wl_set]
+                part2_files = [f for f in all_files if f.parent.parent.name in extra_pick_ids]
+            elif pick_ids:
+                part1_files = [f for f in all_files if f.parent.parent.name not in pick_ids]
+                part2_files = [f for f in all_files if f.parent.parent.name in pick_ids]
+
+        all_attach_files = part1_files + part2_files
+        logger.info(f"📬 準備寄送 {len(all_attach_files)} 份個股戰情報告至: {self.recipient_email}...")
+        subject, html_body = self.build_email_content(
+            target_date_str,
+            part1_files,
+            mode=mode,
+            screener_report_files=part2_files,
+            screener_week_date=screener_week_date,
+        )
+        sent_stock = self._deliver_email(subject, html_body, all_attach_files, dry_run=dry_run)
 
         if mode == "weekly" and not stock_id:
             self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)

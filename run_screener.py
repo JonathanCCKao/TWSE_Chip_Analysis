@@ -19,6 +19,7 @@ from src.screener import (
     fetch_batch_ohlcv,
     screen_potential_stocks,
     run_strategy_backtest,
+    save_latest_screener_picks,
 )
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
@@ -371,6 +372,8 @@ def main():
     logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
 
     generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path)
+    picks_json = save_latest_screener_picks(tdcc_week or "最新", strict_list)
+    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(strict_list)} 檔)")
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
     logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")

@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.mailer import ChipReportMailer  # noqa: E402
+from src.screener import save_latest_screener_picks  # noqa: E402
 
 
 def _parse_mime(raw_msg: str) -> Tuple[str, List[str]]:
@@ -67,14 +68,24 @@ class TestMailerE2E(unittest.TestCase):
         screener_dir = self.reports_dir / "screener"
         screener_dir.mkdir(parents=True, exist_ok=True)
         (screener_dir / "weekly_screener_20261204.html").write_text("<html><body>Screener</body></html>", encoding="utf-8")
+        self.watchlist_path = Path(self.tmp.name) / "watchlist.txt"
+        self.watchlist_path.write_text("\n".join(self.stocks), encoding="utf-8")
+        self.picks_path = screener_dir / "latest_screener_picks.json"
+        save_latest_screener_picks("2026-12-04", [], out_path=self.picks_path)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_daily_email_includes_all_stocks_and_no_screener(self) -> None:
+    def test_daily_email_omits_part2_when_no_screener_picks(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
         with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
-            ok = mailer.send_reports_email("20261204", mode="daily", reports_dir=self.reports_dir)
+            ok = mailer.send_reports_email(
+                "20261204",
+                mode="daily",
+                reports_dir=self.reports_dir,
+                watchlist_path=str(self.watchlist_path),
+                screener_picks_path=self.picks_path,
+            )
             self.assertTrue(ok)
             mock_smtp.assert_called_once()
             raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
@@ -83,13 +94,53 @@ class TestMailerE2E(unittest.TestCase):
         for code in self.stocks:
             self.assertIn(f"daily_report_{code}_20261204.html", html_body)
             self.assertIn(f"daily_report_{code}_20261204.html", attachments)
-        self.assertNotIn("weekly_screener_20261204.html", html_body)
+        self.assertNotIn("第二部分：本週潛力股掃描精選追蹤", html_body)
         self.assertNotIn("weekly_screener_20261204.html", attachments)
+
+    def test_daily_email_includes_part2_and_deduplicates_watchlist(self) -> None:
+        extra_dir = self.reports_dir / "2454" / "2026-12"
+        extra_dir.mkdir(parents=True, exist_ok=True)
+        (extra_dir / "daily_report_2454_20261204.html").write_text(SAMPLE_HTML, encoding="utf-8")
+        save_latest_screener_picks(
+            "2026-12-04",
+            [
+                {"stock_id": "2301", "stock_name": "光寶科", "score": 88},
+                {"stock_id": "2454", "stock_name": "聯發科", "score": 91},
+            ],
+            out_path=self.picks_path,
+        )
+
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_reports_email(
+                "20261204",
+                mode="daily",
+                reports_dir=self.reports_dir,
+                watchlist_path=str(self.watchlist_path),
+                screener_picks_path=self.picks_path,
+            )
+            self.assertTrue(ok)
+            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+
+        html_body, attachments = _parse_mime(raw_msg)
+        self.assertIn("第一部分：自選股追蹤戰況瀏覽", html_body)
+        self.assertIn("第二部分：本週潛力股掃描精選追蹤（掃描基準：2026-12-04）", html_body)
+        self.assertIn("daily_report_2454_20261204.html", html_body)
+        self.assertIn("daily_report_2454_20261204.html", attachments)
+        # Ensure overlapping 2301 appears only once (not duplicated into Part 2)
+        self.assertEqual(attachments.count("daily_report_2301_20261204.html"), 1)
+        self.assertEqual(len(attachments), 6)
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
         with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
-            ok = mailer.send_reports_email("20261204", mode="weekly", reports_dir=self.reports_dir)
+            ok = mailer.send_reports_email(
+                "20261204",
+                mode="weekly",
+                reports_dir=self.reports_dir,
+                watchlist_path=str(self.watchlist_path),
+                screener_picks_path=self.picks_path,
+            )
             self.assertTrue(ok)
             sendmail_mock = mock_smtp.return_value.__enter__.return_value.sendmail
             self.assertEqual(sendmail_mock.call_count, 2)
@@ -114,7 +165,14 @@ class TestMailerE2E(unittest.TestCase):
     def test_dry_run_skips_smtp_and_password(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="", recipient_email="to@example.com")
         with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
-            ok = mailer.send_reports_email("20261204", mode="weekly", dry_run=True, reports_dir=self.reports_dir)
+            ok = mailer.send_reports_email(
+                "20261204",
+                mode="weekly",
+                dry_run=True,
+                reports_dir=self.reports_dir,
+                watchlist_path=str(self.watchlist_path),
+                screener_picks_path=self.picks_path,
+            )
             self.assertTrue(ok)
             mock_smtp.assert_not_called()
 

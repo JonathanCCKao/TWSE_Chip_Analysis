@@ -4,6 +4,7 @@ import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 import requests
 import yfinance as yf
@@ -497,3 +498,46 @@ def run_strategy_backtest(
         "worst_mdd_4w": worst_mdd,
         "recent_trades": trades[:15],
     }
+
+
+DEFAULT_SCREENER_PICKS_PATH = Path("reports/screener/latest_screener_picks.json")
+
+
+def save_latest_screener_picks(
+    tdcc_week: str,
+    strict_list: List[Dict[str, Any]],
+    out_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+) -> Path:
+    """Persist weekly strict-screen picks for downstream daily report Part 2."""
+    payload = {
+        "tdcc_week": tdcc_week,
+        "strict_picks": [
+            {
+                "stock_id": str(it["stock_id"]).strip(),
+                "stock_name": str(it.get("stock_name", "")).strip(),
+                "score": float(it.get("score", 0.0)),
+                "stage_label": str(it.get("stage_label", "")).strip(),
+                "price": it.get("price"),
+            }
+            for it in (strict_list or [])
+        ],
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return out_path
+
+
+def load_latest_screener_picks(
+    picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+) -> tuple:
+    """Load latest weekly strict-screen picks; returns (picks_list, tdcc_week)."""
+    if not picks_path.exists():
+        return [], ""
+    try:
+        data = json.loads(picks_path.read_text(encoding="utf-8"))
+        picks = data.get("strict_picks", []) if isinstance(data, dict) else []
+        tdcc_week = str(data.get("tdcc_week", "")) if isinstance(data, dict) else ""
+        return picks, tdcc_week
+    except Exception as e:
+        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
+        return [], ""

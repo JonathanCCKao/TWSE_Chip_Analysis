@@ -220,13 +220,19 @@ class ChipReportMailer:
 
         return subject, html_body
 
-    def send_reports_email(self, target_date_str: str, mode: str = "daily", stock_id: Optional[str] = None) -> bool:
+    def send_reports_email(
+        self,
+        target_date_str: str,
+        mode: str = "daily",
+        stock_id: Optional[str] = None,
+        dry_run: bool = False,
+        reports_dir: Path = Path("reports"),
+    ) -> bool:
         """Collects reports, composes email with attachments, and sends via Gmail SMTP."""
-        if not self.app_password:
+        if not dry_run and not self.app_password:
             logger.error("❌ 未設定 Gmail 應用程式密碼 (GMAIL_APP_PASSWORD)，無法發信")
             return False
 
-        reports_dir = Path("reports")
         if not reports_dir.exists():
             logger.warning("⚠️ reports 資料夾不存在")
             return False
@@ -297,7 +303,13 @@ class ChipReportMailer:
             except Exception as e:
                 logger.error(f"夾帶附件 {f.name} 失敗: {e}")
 
-        # Send via SMTP_SSL
+        # Send via SMTP_SSL (or stop after composing in dry_run mode)
+        if dry_run:
+            logger.info(f"🧪 [DRY-RUN] 主旨: {subject}")
+            logger.info(f"🧪 [DRY-RUN] 掃描週報連結: {screener_file.name if screener_file else '無'}")
+            logger.info(f"🧪 [DRY-RUN] 共計 {len(attach_list)} 份附件: {[f.name for f in attach_list]}")
+            return True
+
         try:
             logger.info(f"正在連線 Gmail SMTP 伺服器 ({self.SMTP_SERVER}:{self.SMTP_PORT})...")
             with smtplib.SMTP_SSL(self.SMTP_SERVER, self.SMTP_PORT) as server:
@@ -316,10 +328,16 @@ def main():
     parser.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly"], help="Report mode")
     parser.add_argument("--stock", type=str, help="Specific stock ID")
     parser.add_argument("--to", type=str, help="Recipient email override")
+    parser.add_argument("--dry-run", action="store_true", help="Compose email and verify attachments without sending")
     args = parser.parse_args()
 
     mailer = ChipReportMailer(recipient_email=args.to)
-    mailer.send_reports_email(target_date_str=args.date, mode=args.mode, stock_id=args.stock)
+    mailer.send_reports_email(
+        target_date_str=args.date,
+        mode=args.mode,
+        stock_id=args.stock,
+        dry_run=args.dry_run,
+    )
 
 
 if __name__ == "__main__":

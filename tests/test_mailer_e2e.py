@@ -1,0 +1,113 @@
+"""End-to-end tests for ChipReportMailer daily/weekly email content & attachments."""
+
+import email
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import List, Tuple
+from unittest.mock import patch
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.mailer import ChipReportMailer  # noqa: E402
+
+
+def _parse_mime(raw_msg: str) -> Tuple[str, List[str]]:
+    """Decode HTML body and extract attachment filenames from raw MIME string."""
+    msg = email.message_from_string(raw_msg)
+    html_parts: List[str] = []
+    attachments: List[str] = []
+    for part in msg.walk():
+        disp = part.get_content_disposition()
+        if disp == "attachment":
+            attachments.append(part.get_filename() or "")
+        elif part.get_content_type() == "text/html":
+            payload = part.get_payload(decode=True)
+            if payload is not None:
+                html_parts.append(payload.decode("utf-8"))
+    return "\n".join(html_parts), attachments
+
+SAMPLE_HTML = """<!DOCTYPE html>
+<html>
+<head><title>2301 光寶科 籌碼戰情報告</title></head>
+<body>
+  <div class="kpi-card">
+    <div class="kpi-label">收盤價</div>
+    <div class="kpi-value">105.5</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">200張以上大戶</div>
+    <div class="kpi-value">62.3%</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">10張以下散戶</div>
+    <div class="kpi-value">18.4%</div>
+  </div>
+</body>
+</html>
+"""
+
+
+class TestMailerE2E(unittest.TestCase):
+    """Verify daily and weekly emails include all expected links and attachments."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.reports_dir = Path(self.tmp.name) / "reports"
+        self.stocks = ["1303", "2301", "3005", "6782", "9933"]
+        for code in self.stocks:
+            month_dir = self.reports_dir / code / "2026-12"
+            month_dir.mkdir(parents=True, exist_ok=True)
+            (month_dir / f"daily_report_{code}_20261204.html").write_text(SAMPLE_HTML, encoding="utf-8")
+            (month_dir / f"weekly_report_{code}_20261204.html").write_text(SAMPLE_HTML, encoding="utf-8")
+
+        screener_dir = self.reports_dir / "screener"
+        screener_dir.mkdir(parents=True, exist_ok=True)
+        (screener_dir / "weekly_screener_20261204.html").write_text("<html><body>Screener</body></html>", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_daily_email_includes_all_stocks_and_no_screener(self) -> None:
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_reports_email("20261204", mode="daily", reports_dir=self.reports_dir)
+            self.assertTrue(ok)
+            mock_smtp.assert_called_once()
+            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+
+        html_body, attachments = _parse_mime(raw_msg)
+        for code in self.stocks:
+            self.assertIn(f"daily_report_{code}_20261204.html", html_body)
+            self.assertIn(f"daily_report_{code}_20261204.html", attachments)
+        self.assertNotIn("weekly_screener_20261204.html", html_body)
+        self.assertNotIn("weekly_screener_20261204.html", attachments)
+
+    def test_weekly_email_includes_screener_card_link_and_all_attachments(self) -> None:
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_reports_email("20261204", mode="weekly", reports_dir=self.reports_dir)
+            self.assertTrue(ok)
+            mock_smtp.assert_called_once()
+            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+
+        html_body, attachments = _parse_mime(raw_msg)
+        self.assertIn("https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/screener/weekly_screener_20261204.html", html_body)
+        self.assertIn("weekly_screener_20261204.html", attachments)
+        for code in self.stocks:
+            self.assertIn(f"https://jonathancckao.github.io/TWSE_Chip_Analysis/reports/{code}/2026-12/weekly_report_{code}_20261204.html", html_body)
+            self.assertIn(f"weekly_report_{code}_20261204.html", attachments)
+
+    def test_dry_run_skips_smtp_and_password(self) -> None:
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_reports_email("20261204", mode="weekly", dry_run=True, reports_dir=self.reports_dir)
+            self.assertTrue(ok)
+            mock_smtp.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

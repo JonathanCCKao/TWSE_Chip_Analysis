@@ -104,7 +104,13 @@ class ChipReportMailer:
 
         return summary
 
-    def build_email_content(self, target_date_str: str, report_files: List[Path], mode: str = "daily") -> tuple:
+    def build_email_content(
+        self,
+        target_date_str: str,
+        report_files: List[Path],
+        mode: str = "daily",
+        screener_file: Optional[Path] = None,
+    ) -> tuple:
         """Constructs subject and HTML body for email."""
         is_weekly = (mode == "weekly")
         mode_label = "【集保大戶籌碼戰略週報】" if is_weekly else "【主力分點當日戰術快報】"
@@ -116,6 +122,27 @@ class ChipReportMailer:
 
         # Build Stock Cards HTML
         pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+
+        screener_card_html = ""
+        if is_weekly and screener_file and screener_file.exists():
+            screener_url = f"{pages_base}/reports/screener/{screener_file.name}"
+            screener_card_html = f"""
+            <div style="background:linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%); border:2px solid #93c5fd; border-radius:10px; padding:18px; margin-bottom:18px; box-shadow:0 2px 6px rgba(37,99,235,0.08);">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dbeafe; padding-bottom:10px; margin-bottom:10px;">
+                    <span style="font-size:16px; font-weight:800; color:#1e3a8a;">🔍 本週潛力股籌碼掃描週報（4 檔互補 ETF 精選 ＋ 歷史回測）</span>
+                    <span style="font-size:12px; background:#1e3a8a; color:#ffffff; padding:3px 10px; border-radius:12px; font-weight:600;">潛力股掃描</span>
+                </div>
+                <div style="font-size:13.5px; color:#334155; line-height:1.6; margin-bottom:14px;">
+                    自動掃描 00984A、00944、00733、00981A 共百餘檔成分股，篩選「&gt;200張大戶連升 ＋ &lt;10張散戶連降 ＋ 低位階／初升段 ＋ 當沖過濾」潛力標的，內含富邦 App 同款 15 級距互動詳情頁。
+                </div>
+                <div>
+                    <a href="{screener_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; padding:10px 18px; border-radius:8px;">
+                        🚀 一鍵線上看潛力股掃描週報
+                    </a>
+                </div>
+            </div>
+            """
+
         stock_cards_html = ""
         for p in report_files:
             item = self._extract_report_summary(p)
@@ -173,6 +200,7 @@ class ChipReportMailer:
                         📊 今日重點戰況快速瀏覽：
                     </div>
 
+                    {screener_card_html}
                     {stock_cards_html}
 
                     <!-- Footer Tip -->
@@ -231,9 +259,21 @@ class ChipReportMailer:
             logger.warning(f"⚠️ 在 reports/ 查無符合日期 {target_date_str} (模式: {mode}) 的戰情報告檔案")
             return False
 
+        screener_file: Optional[Path] = None
+        if mode == "weekly":
+            screener_dir = reports_dir / "screener"
+            if screener_dir.exists():
+                exact_sc = screener_dir / f"weekly_screener_{target_date_str}.html"
+                if exact_sc.exists():
+                    screener_file = exact_sc
+                else:
+                    all_sc = sorted(screener_dir.glob("weekly_screener_*.html"))
+                    if all_sc:
+                        screener_file = all_sc[-1]
+
         logger.info(f"📬 準備寄送 {len(report_files)} 份戰情報告至: {self.recipient_email}...")
 
-        subject, html_body = self.build_email_content(target_date_str, report_files, mode=mode)
+        subject, html_body = self.build_email_content(target_date_str, report_files, mode=mode, screener_file=screener_file)
 
         # Create MIME Message
         msg = MIMEMultipart("mixed")
@@ -247,7 +287,8 @@ class ChipReportMailer:
         msg.attach(msg_alternative)
 
         # Attach HTML Report Files
-        for f in report_files:
+        attach_list = ([screener_file] if screener_file else []) + report_files
+        for f in attach_list:
             try:
                 part = MIMEApplication(f.read_bytes(), Name=f.name)
                 part['Content-Disposition'] = f'attachment; filename="{f.name}"'

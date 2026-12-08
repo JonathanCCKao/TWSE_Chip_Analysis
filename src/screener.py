@@ -507,10 +507,15 @@ def save_latest_screener_picks(
     tdcc_week: str,
     strict_list: List[Dict[str, Any]],
     out_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+    max_daily_picks: int = 5,
 ) -> Path:
-    """Persist weekly strict-screen picks for downstream daily report Part 2."""
+    """Persist weekly strict-screen Top-N picks for downstream daily report Part 2."""
+    ranked = sorted(strict_list or [], key=lambda it: float(it.get("score", 0.0)), reverse=True)
+    if max_daily_picks > 0:
+        ranked = ranked[:max_daily_picks]
     payload = {
         "tdcc_week": tdcc_week,
+        "max_daily_picks": max_daily_picks,
         "strict_picks": [
             {
                 "stock_id": str(it["stock_id"]).strip(),
@@ -519,7 +524,7 @@ def save_latest_screener_picks(
                 "stage_label": str(it.get("stage_label", "")).strip(),
                 "price": it.get("price"),
             }
-            for it in (strict_list or [])
+            for it in ranked
         ],
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -562,7 +567,7 @@ def _parse_picks_from_screener_html(screener_dir: Path) -> tuple:
                                 "price": None,
                             })
                 break
-        return picks, tdcc_week
+        return picks[:5], tdcc_week
     except Exception as e:
         logger.warning(f"⚠️ 從 {latest_html.name} 解析潛力股失敗: {e}")
         return [], ""

@@ -14,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.etf_pool import load_etf_universe  # noqa: E402
 from src.mailer import ChipReportMailer  # noqa: E402
 from src.screener import load_latest_screener_picks, save_latest_screener_picks  # noqa: E402
 
@@ -146,6 +147,30 @@ class TestMailerE2E(unittest.TestCase):
         picks, week = load_latest_screener_picks(self.picks_path)
         self.assertEqual(week, "2026-12-04")
         self.assertEqual([p["stock_id"] for p in picks], ["3105", "3293"])
+
+    def test_save_picks_caps_daily_part2_to_top5(self) -> None:
+        raw_picks = [
+            {"stock_id": f"100{i}", "stock_name": f"股{i}", "score": 60 + i}
+            for i in range(8)
+        ]
+        save_latest_screener_picks("2026-12-04", raw_picks, out_path=self.picks_path, max_daily_picks=5)
+        picks, _ = load_latest_screener_picks(self.picks_path)
+        self.assertEqual([p["stock_id"] for p in picks], ["1007", "1006", "1005", "1004", "1003"])
+
+    def test_etf_universe_excludes_mega_caps(self) -> None:
+        class _DummyDB:
+            def get_etf_constituents_cache(self, code, month):
+                if code == "0050":
+                    return [{"stock_id": "2330", "stock_name": "台積電", "weight": 55.0}]
+                return [
+                    {"stock_id": "2330", "stock_name": "台積電", "weight": 15.0},
+                    {"stock_id": "6782", "stock_name": "視陽", "weight": 2.0},
+                ]
+
+        res = load_etf_universe(_DummyDB(), etfs=[{"code": "00981A", "name": "測試ETF"}], exclude_mega_cap_top_n=20)
+        self.assertNotIn("2330", res["stocks"])
+        self.assertIn("6782", res["stocks"])
+        self.assertEqual(res["excluded_mega_caps"], ["2330"])
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

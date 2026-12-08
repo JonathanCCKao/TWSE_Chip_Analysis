@@ -16,7 +16,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.etf_pool import load_etf_universe  # noqa: E402
 from src.mailer import ChipReportMailer  # noqa: E402
-from src.screener import load_latest_screener_picks, save_latest_screener_picks  # noqa: E402
+from src.screener import (  # noqa: E402
+    _passes_dual_track_strict,
+    evaluate_market_regime,
+    load_latest_screener_picks,
+    save_latest_screener_picks,
+)
 
 
 def _parse_mime(raw_msg: str) -> Tuple[str, List[str]]:
@@ -171,6 +176,19 @@ class TestMailerE2E(unittest.TestCase):
         self.assertNotIn("2330", res["stocks"])
         self.assertIn("6782", res["stocks"])
         self.assertEqual(res["excluded_mega_caps"], ["2330"])
+
+    def test_right_side_strict_rejects_left_side_and_market_regime(self) -> None:
+        import pandas as pd
+        # Left-side negative bias20 should be rejected
+        self.assertFalse(_passes_dual_track_strict(0.5, 1.2, -0.2, -0.5, bias20=-1.5, bias60=-3.0, vol_ratio=1.3, ma20_up=True))
+        # Right-side + ma20_up + vol >= 1.1 should pass
+        self.assertTrue(_passes_dual_track_strict(0.5, 1.2, -0.2, -0.5, bias20=2.5, bias60=4.0, vol_ratio=1.2, ma20_up=True))
+        # Below MA20 market regime
+        idx = pd.date_range("2026-11-01", periods=25, freq="B")
+        df_bear = pd.DataFrame({"Close": [100.0] * 24 + [90.0]}, index=idx)
+        self.assertFalse(evaluate_market_regime(df_bear)["is_bull"])
+        df_bull = pd.DataFrame({"Close": [100.0] * 24 + [105.0]}, index=idx)
+        self.assertTrue(evaluate_market_regime(df_bull)["is_bull"])
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

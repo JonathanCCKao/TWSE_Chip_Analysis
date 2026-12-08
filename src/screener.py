@@ -223,17 +223,41 @@ def _passes_dual_track_strict(
     o200_2w: float, o200_4w: float,
     u10_2w: float, u10_4w: float,
     bias20: float, bias60: float, vol_ratio: float,
+    ma20_up: bool = True,
 ) -> bool:
     """
-    雙軌升級版嚴選核心條件 (Single Source of Truth，篩選與回測共用)：
-    - 軌道 A（低位階築底重倉）：大戶4W>=0.8% & 散戶4W<=-0.3% & 20MA乖離[-3%, +8%] & 60MA乖離[-8%, +5%]
-    - 軌道 B（強勢低乖離放量）：大戶4W>=0.8% & 散戶4W<=-0.4% & 站上月線(0~+10%) & 60MA<=12% & 量比>=1.1x
+    右側強勢籌碼嚴選核心條件 (Single Source of Truth，篩選與回測共用)：
+    大戶2W>0 & 4W>=0.8% ＋ 散戶2W<0 & 4W<=-0.4% ＋ 站上月線(0~+10%) ＋ 20MA翻揚 ＋ 60MA<=12% ＋ 量比>=1.1x
+    （純左側低位階標的自動歸入觀察名單，不納入嚴選進場）
     """
-    if not (o200_2w > 0 and o200_4w >= 0.8 and u10_2w < 0):
-        return False
-    track_a = (u10_4w <= -0.3 and -3.0 <= bias20 <= 8.0 and -8.0 <= bias60 <= 5.0)
-    track_b = (u10_4w <= -0.4 and 0.0 <= bias20 <= 10.0 and bias60 <= 12.0 and vol_ratio >= 1.1)
-    return track_a or track_b
+    return bool(
+        o200_2w > 0
+        and o200_4w >= 0.8
+        and u10_2w < 0
+        and u10_4w <= -0.4
+        and 0.0 <= bias20 <= 10.0
+        and bias60 <= 12.0
+        and vol_ratio >= 1.1
+        and ma20_up
+    )
+
+
+def evaluate_market_regime(df_0050: Optional[pd.DataFrame]) -> Dict[str, Any]:
+    """判定台股大盤（以 0050 為基準）是否站上 20MA 多頭濾網。"""
+    if df_0050 is None or len(df_0050) < 20:
+        return {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
+    closes = df_0050["Close"].astype(float)
+    close_now = float(closes.iloc[-1])
+    ma20_now = float(closes.rolling(20).mean().iloc[-1])
+    bias20 = round((close_now - ma20_now) / ma20_now * 100.0, 2) if ma20_now > 0 else 0.0
+    dt_str = df_0050.index[-1].strftime("%Y-%m-%d") if hasattr(df_0050.index[-1], "strftime") else str(df_0050.index[-1])[:10]
+    return {
+        "is_bull": bool(close_now >= ma20_now),
+        "close": round(close_now, 2),
+        "ma20": round(ma20_now, 2),
+        "bias20": bias20,
+        "date": dt_str,
+    }
 
 
 def screen_potential_stocks(
@@ -388,7 +412,7 @@ def screen_potential_stocks(
             "history": hist_with_price,  # 近 12 週含股價供繪製趨勢圖
         }
 
-        if _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio) and (dt_ratio is None or dt_ratio < 50.0):
+        if _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev)) and (dt_ratio is None or dt_ratio < 50.0):
             strict_candidates.append(item)
         else:
             watch_candidates.append(item)
@@ -402,12 +426,15 @@ def run_strategy_backtest(
     db: ChipDatabase,
     universe: Dict[str, Dict[str, Any]],
     ohlcv_map: Dict[str, pd.DataFrame],
+    market_filter: bool = True,
 ) -> Dict[str, Any]:
     """
-    針對同一策略條件進行近半年歷史回測：
-    統計每次觸發「大戶連升 + 散戶連降 + 低位階/初升段」後，持有 T+2週 / T+4週 / T+8週 之勝率、平均報酬與最大回檔。
+    針對右側籌碼條件 + 大盤站上月線濾網進行近半年歷史回測：
+    統計每次觸發「右側站月線翻揚 + 放量 + 大戶連升 + 散戶連降」後，持有 T+2週 / T+4週 / T+8週 之勝率、平均報酬與最大回檔。
     """
     trades: List[Dict[str, Any]] = []
+    df_0050 = ohlcv_map.get("0050")
+    ma20_0050 = df_0050["Close"].astype(float).rolling(20).mean() if (df_0050 is not None and len(df_0050) >= 20) else None
 
     for sid, meta in universe.items():
         hist = db.get_tdcc_weekly_history(sid, limit=30)
@@ -437,8 +464,14 @@ def run_strategy_backtest(
             if pos_list < 60 or pos_list >= len(df) - 10:
                 continue
 
+            if market_filter and df_0050 is not None and ma20_0050 is not None:
+                p0 = df_0050.index.searchsorted(w_dt, side="right") - 1
+                if p0 >= 20 and float(df_0050["Close"].iloc[p0]) < float(ma20_0050.iloc[p0]):
+                    continue
+
             entry_p = float(closes.iloc[pos_list])
             m20_p = float(ma20_series.iloc[pos_list])
+            m20_prev = float(ma20_series.iloc[pos_list - 5])
             m60_p = float(ma60_series.iloc[pos_list])
             v20_p = float(v20_series.iloc[pos_list])
             v5_p = float(v5_series.iloc[pos_list])
@@ -447,7 +480,7 @@ def run_strategy_backtest(
             b20 = (entry_p - m20_p) / m20_p * 100.0
             b60 = (entry_p - m60_p) / m60_p * 100.0
             vr = (v5_p / v20_p) if v20_p > 0 else 1.0
-            if not _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr):
+            if not _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr, ma20_up=(m20_p > m20_prev)):
                 continue
 
             last_trigger_idx = idx

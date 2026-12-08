@@ -20,6 +20,7 @@ from src.screener import (
     screen_potential_stocks,
     run_strategy_backtest,
     save_latest_screener_picks,
+    evaluate_market_regime,
 )
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
@@ -136,7 +137,23 @@ def generate_screener_html(
     watch_list: List[Dict[str, Any]],
     backtest: Dict[str, Any],
     out_path: Path,
+    market_regime: Dict[str, Any] = None,
 ) -> Path:
+    mr = market_regime or {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
+    if mr["is_bull"]:
+        regime_banner = (
+            f'<div style="background:#f0fdf4;border:1px solid #86efac;color:#166534;padding:12px 16px;'
+            f'border-radius:10px;margin-bottom:18px;font-weight:700;">'
+            f'🟢 大盤多空濾網：0050 收盤 {mr["close"]} 元（20MA {mr["ma20"]} 元，乖離 {mr["bias20"]:+.2f}%）— '
+            f'站上月線，允許依右側嚴選標的進場。</div>'
+        )
+    else:
+        regime_banner = (
+            f'<div style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;padding:12px 16px;'
+            f'border-radius:10px;margin-bottom:18px;font-weight:700;">'
+            f'🔴 大盤多空濾網警示：0050 收盤 {mr["close"]} 元低於 20MA（{mr["ma20"]} 元，乖離 {mr["bias20"]:+.2f}%）— '
+            f'處於月線下修正期，建議暫停新開倉（本週清單僅供觀察，不主動連動至平日日報）。</div>'
+        )
     etf_badges = " ".join(
         f'<span class="etf-header-pill"><strong>{e["code"]}</strong> {e["name"]} ({e["count"]}檔)</span>'
         for e in universe_info["etf_stats"]
@@ -240,15 +257,17 @@ def generate_screener_html(
 <body>
 <div class="container">
     <div class="hero">
-        <h1>🔍 台股潛力股籌碼掃描週報（大戶吸籌 ✕ 散戶退場 ✕ 低位階起漲）</h1>
+        <h1>🔍 台股潛力股籌碼掃描週報（右側轉強 ✕ 大盤月線濾網 ✕ 大戶吸籌）</h1>
         <div class="hero-meta">
-            集保基準週：<strong>{tdcc_week}</strong> ｜ 選股池總計：<strong>{len(universe_info['stocks'])} 檔</strong>（月度檢視：{universe_info['month']}） ｜ 本週嚴選入圍：<strong>{len(strict_list)} 檔</strong>
+            集保基準週：<strong>{tdcc_week}</strong> ｜ 選股池總計：<strong>{len(universe_info['stocks'])} 檔</strong>（已排除前20大權值，月度檢視：{universe_info['month']}） ｜ 本週右側嚴選：<strong>{len(strict_list)} 檔</strong>
         </div>
         <div>{etf_badges}</div>
     </div>
 
+    {regime_banner}
+
     <div class="card">
-        <div class="card-title">📊 策略量化回測績效驗證（近半年選股池歷史訊號）</div>
+        <div class="card-title">📊 策略量化回測績效驗證（右側轉強 ＋ 大盤站上月線濾網，近半年）</div>
         <div class="kpi-grid">
             <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">{backtest['total_signals']} 次</div></div>
             <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率</div><div class="kpi-val val-red">{backtest['win_rate_4w']}%</div></div>
@@ -337,13 +356,16 @@ def main():
     stock_ids = sorted(universe_info["stocks"].keys())
 
     tdcc_week = sync_tdcc_history(db, stock_ids)
-    ohlcv_map = fetch_batch_ohlcv(stock_ids)
+    ohlcv_map = fetch_batch_ohlcv(list(dict.fromkeys(stock_ids + ["0050"])))
     ref_trade_date = fetch_latest_trade_date()
+
+    market_regime = evaluate_market_regime(ohlcv_map.get("0050"))
+    logger.info(f"📈 [Market Regime] 0050={market_regime['close']} / 20MA={market_regime['ma20']} ({'站上月線' if market_regime['is_bull'] else '跌破月線警示'})")
 
     strict_list, watch_list = screen_potential_stocks(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
     )
-    backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map)
+    backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map, market_filter=True)
 
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
     out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
@@ -371,9 +393,10 @@ def main():
         )
     logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
 
-    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path)
-    picks_json = save_latest_screener_picks(tdcc_week or "最新", strict_list)
-    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(strict_list)} 檔)")
+    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path, market_regime=market_regime)
+    daily_picks_input = strict_list if market_regime["is_bull"] else []
+    picks_json = save_latest_screener_picks(tdcc_week or "最新", daily_picks_input)
+    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔)")
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
     logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")

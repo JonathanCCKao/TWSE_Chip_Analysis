@@ -18,6 +18,7 @@ from src.screener import (
     sync_tdcc_history,
     fetch_batch_ohlcv,
     screen_potential_stocks,
+    screen_floor_rebound_alerts,
     run_strategy_backtest,
     save_latest_screener_picks,
     evaluate_market_regime,
@@ -130,6 +131,27 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
     return f'<div class="charts-grid">{cards}</div><script>{scripts}</script>'
 
 
+def _render_floor_alert_rows(items: List[Dict[str, Any]]) -> str:
+    if not items:
+        return '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">本週無符合極端超跌且大戶低檔承接之地板股</td></tr>'
+    rows = ""
+    for i, it in enumerate(items, 1):
+        etf_html = _build_etf_pills(it["etfs"])
+        bm_str = "、".join(it["bottom_masters"]) if it.get("bottom_masters") else "大戶連升承接"
+        rows += f"""
+        <tr>
+            <td><strong>#{i}</strong></td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
+            <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#16a34a;">60MA {it['bias60']:+.1f}% ｜ 距半年低 +{it['from_low_pct']:.1f}%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">{bm_str}</td>
+            <td style="text-align:center;"><span class="score-pill">{it['score']:.0f}</span></td>
+        </tr>
+        """
+    return rows
+
+
 def generate_screener_html(
     universe_info: Dict[str, Any],
     tdcc_week: str,
@@ -138,6 +160,7 @@ def generate_screener_html(
     backtest: Dict[str, Any],
     out_path: Path,
     market_regime: Dict[str, Any] = None,
+    floor_alerts: List[Dict[str, Any]] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr["is_bull"]:
@@ -306,6 +329,25 @@ def generate_screener_html(
         {top_charts_html}
     </div>
 
+    <div class="card" style="border-color:#fdba74;">
+        <div class="card-title" style="color:#c2410c;">🚨 地板抄底警報（極端超跌 ＋ 大戶／買底神手低檔承接，僅供搶反彈參考）</div>
+        <div style="font-size:0.82rem;color:#64748b;margin:-6px 0 12px 0;">
+            獨立監控「60MA 負乖離 &le; -10% 或距半年低點 &le; +8%」且大戶低檔吸籌之超跌標的；不混入上方右側主策略與回測統計。
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF</th><th style="text-align:right;">現價 / 超跌位階</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th>買底神手 / 承接共振</th><th style="text-align:center;">反彈評分</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_floor_alert_rows((floor_alerts or [])[:10])}</tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩或當沖偏高）</div>
         <div class="table-wrap">
@@ -365,6 +407,9 @@ def main():
     strict_list, watch_list = screen_potential_stocks(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
     )
+    floor_alerts = screen_floor_rebound_alerts(
+        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
+    )
     backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map, market_filter=True)
 
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
@@ -393,10 +438,10 @@ def main():
         )
     logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
 
-    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path, market_regime=market_regime)
+    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path, market_regime=market_regime, floor_alerts=floor_alerts)
     daily_picks_input = strict_list if market_regime["is_bull"] else []
     picks_json = save_latest_screener_picks(tdcc_week or "最新", daily_picks_input)
-    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔)")
+    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🚨 地板抄底警報: {len(floor_alerts)} 檔")
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
     logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")

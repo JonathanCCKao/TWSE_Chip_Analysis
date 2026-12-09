@@ -428,6 +428,12 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             border: 1px solid #fdba74;
             font-weight: 700;
         }}
+        .badge-harvest {{
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fca5a5;
+            font-weight: 700;
+        }}
         .badge-swing-buy {{
             background: #faf5ff;
             color: #7e22ce;
@@ -1211,6 +1217,10 @@ class ChipReporter:
                 if "new_hoarder" not in rendered_types:
                     html += '<span class="badge badge-new-hoarder">🆕新進純囤貨</span>'
                     rendered_types.add("new_hoarder")
+            elif "高檔收割警戒" in t:
+                if "harvest" not in rendered_types:
+                    html += '<span class="badge badge-harvest">🚨高檔收割警戒</span>'
+                    rendered_types.add("harvest")
             elif "地緣" in t or "🏠" in t:
                 if "geo" not in rendered_types:
                     html += '<span class="badge badge-geo">🏠地緣</span>'
@@ -2113,6 +2123,7 @@ class ChipReporter:
                 is_sd = s.get("is_discretionary", False)
                 disc_badge_s = '<span class="badge badge-disc" style="margin-left:4px;">💼代操席位</span>' if is_sd else ''
                 geo_badge_s = f'<span class="badge badge-geo" style="margin-left:4px;">🏠地緣({s.get("geo_city", "")})</span>' if s.get("is_geo") else ''
+                harvest_badge_s = '<span class="badge badge-harvest" style="margin-left:4px;">🚨高檔收割警戒</span>' if s.get("harvest_alert") else ''
                 role_str = s.get("role", "")
                 if role_str == "🎯波段賣頂神手":
                     role_badge = '<span class="badge badge-swing-sell">🎯波段賣頂神手 (🚨本波出貨)</span>'
@@ -2156,6 +2167,7 @@ class ChipReporter:
                             {role_badge}
                             {disc_badge_s}
                             {geo_badge_s}
+                            {harvest_badge_s}
                         </div>
                         <div style="font-size:0.85rem;font-weight:700;color:{action_color};">
                             {val_display}

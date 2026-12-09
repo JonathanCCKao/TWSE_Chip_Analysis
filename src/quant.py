@@ -345,13 +345,41 @@ class QuantEngine:
         buy_win_rate = (len(win_buy_ev) / len(completed_buy_ev) * 100.0) if completed_buy_ev else 0.0
 
         recent_5d = merged.tail(5)
+        recent_3d = merged.tail(3)
         net_5d = int(recent_5d["net"].sum())
+        net_3d = int(recent_3d["net"].sum())
         net_1d = int(merged.iloc[-1]["net"])
         net_20d = int(merged.tail(20)["net"].sum())
         r5_min_p = round(float(recent_5d["Close"].min()), 2)
         r5_max_p = round(float(recent_5d["Close"].max()), 2)
         r5_start = str(recent_5d["date"].iloc[0])[5:]
         r5_end = str(recent_5d["date"].iloc[-1])[5:]
+
+        # 2.5 追蹤最近一波低檔買進區間之「當波剩餘庫存與未實現獲利 %」
+        wave_inventory: Dict[str, Any] = {}
+        if buy_events:
+            latest_bev = buy_events[-1]
+            w_slice = merged.iloc[latest_bev["start_idx"]:]
+            w_buy_rows = w_slice[w_slice["net"] > 0]
+            w_sell_rows = w_slice[w_slice["net"] < 0]
+            wave_buy_lots = int(w_buy_rows["net"].sum()) if not w_buy_rows.empty else int(latest_bev["total_net_buy"])
+            wave_sell_lots = int(-w_sell_rows["net"].sum()) if not w_sell_rows.empty else 0
+            wave_rem_lots = max(0, wave_buy_lots - wave_sell_lots)
+            wave_rem_ratio = round(wave_rem_lots / wave_buy_lots * 100.0, 1) if wave_buy_lots > 0 else 0.0
+            wave_cost = float((w_buy_rows["net"] * w_buy_rows["Close"]).sum() / wave_buy_lots) if (not w_buy_rows.empty and wave_buy_lots > 0) else float(latest_bev.get("vwap", 0.0))
+            unrealized_pnl = ((ref_price - wave_cost) / wave_cost * 100.0) if (wave_cost > 0 and ref_price > 0) else 0.0
+            consec_sell_1_3d = len(recent_3d) >= 2 and (all(int(x) < 0 for x in recent_3d["net"].tail(2)) or (net_1d < 0 and net_3d <= -10))
+            harvest_alert = bool(wave_rem_lots > 0 and unrealized_pnl >= 8.0 and consec_sell_1_3d)
+            wave_inventory = {
+                "wave_start_date": latest_bev["start_date"],
+                "wave_buy_lots": wave_buy_lots,
+                "wave_rem_lots": wave_rem_lots,
+                "wave_rem_ratio": wave_rem_ratio,
+                "wave_cost": round(wave_cost, 2),
+                "unrealized_pnl_pct": round(unrealized_pnl, 2),
+                "net_3d": net_3d,
+                "harvest_alert": harvest_alert,
+            }
 
         # 排除純高頻隔日沖或買高賣低之噪音券商
         is_day_trader = any(dt in broker_name for dt in self.broker_tags.get("day_traders", []))
@@ -455,6 +483,7 @@ class QuantEngine:
             "buy_win_rate": round(buy_win_rate, 1),
             "prev_peak_ev": prev_peak_ev,
             "prev_trough_ev": prev_trough_ev,
+            "wave_inventory": wave_inventory,
             "sell_events": sell_events[-12:],
             "buy_events": buy_events[-12:],
             "net_20d": net_20d,
@@ -702,7 +731,24 @@ class QuantEngine:
             )
         prev_wave_str = " ➔ ".join(history_parts) if history_parts else "具多次波段高低點轉折操作紀錄"
 
-        # 近 5 日最新動態描述
+        # 近 5 日最新動態與當波庫存/未實現損益描述
+        wave_inv = rec.get("wave_inventory") or {}
+        harvest_alert = bool(wave_inv.get("harvest_alert", False))
+        wave_inv_str = ""
+        if wave_inv and wave_inv.get("wave_buy_lots", 0) > 0:
+            w_rem = wave_inv.get("wave_rem_lots", 0)
+            w_buy = wave_inv.get("wave_buy_lots", 0)
+            w_rat = wave_inv.get("wave_rem_ratio", 0.0)
+            w_cost = wave_inv.get("wave_cost", 0.0)
+            w_pnl = wave_inv.get("unrealized_pnl_pct", 0.0)
+            pnl_color = "#dc2626" if w_pnl >= 0 else "#16a34a"
+            alert_note = " <span style='background:#fef2f2;color:#dc2626;border:1px solid #fecaca;padding:1px 6px;border-radius:4px;font-weight:700;'>🚨高檔收割警戒（獲利已高且連賣）</span>" if harvest_alert else ""
+            wave_inv_str = (
+                f"<div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：{wave_inv.get('wave_start_date', '')[5:]}起買 {w_buy:,}張、"
+                f"剩餘 <strong>{w_rem:,}張 ({w_rat:.0f}%)</strong> ｜ 均價 <strong>{fmt_price(w_cost)}元</strong> ｜ "
+                f"帳面未實現 <strong style='color:{pnl_color};'>{w_pnl:+.1f}%</strong>{alert_note}</div>"
+            )
+
         if net_5d <= -10 or net_1d <= -10:
             current_action_str = (
                 f"<span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日({r5_range})於 {p_range_str} "
@@ -734,6 +780,7 @@ class QuantEngine:
                 f"<div><strong>① 1年回測基因</strong>：過去1年 <strong>{hz_cnt} 度</strong>精準於波段高點大賣 "
                 f"(高檔狙擊率 <strong>{hz_rate:.0f}%</strong>、賣後回檔勝率 <strong>{win_rate:.0f}%</strong>)，{spread_str}</div>"
                 f"<div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：{prev_wave_str}</div>"
+                f"{wave_inv_str}"
                 f"<div style='margin-top:3px;'>{current_action_str}</div>"
             )
             plain_summary = (
@@ -755,6 +802,7 @@ class QuantEngine:
                 f"<div><strong>① 1年回測基因</strong>：過去1年 <strong>{lz_cnt} 度</strong>於波段低檔精準抄底 "
                 f"(低檔出手率 <strong>{lz_rate:.0f}%</strong>、買後上漲勝率 <strong>{win_rate:.0f}%</strong>)，{spread_str}</div>"
                 f"<div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：{prev_wave_str}</div>"
+                f"{wave_inv_str}"
                 f"<div style='margin-top:3px;'>{current_action_str}</div>"
             )
             plain_summary = (
@@ -786,6 +834,8 @@ class QuantEngine:
             "sell_vwap": sell_vwap,
             "spread_val": spread_val,
             "spread_pct": spread_pct,
+            "wave_inventory": wave_inv,
+            "harvest_alert": harvest_alert,
             "is_1y_certified": True,
             "raw_backtest": rec,
         }
@@ -997,6 +1047,8 @@ class QuantEngine:
             if _is_disc(bname):
                 card["is_discretionary"] = True
                 broker_badges.setdefault(bname, []).append("💼代操席位")
+            if card.get("harvest_alert"):
+                broker_badges.setdefault(bname, []).append("🚨高檔收割警戒")
             swing_masters.append(card)
             seen_swing.add(bname)
             broker_badges.setdefault(bname, []).append(card["badge"])

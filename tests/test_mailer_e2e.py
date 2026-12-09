@@ -22,6 +22,7 @@ from src.screener import (  # noqa: E402
     evaluate_market_regime,
     load_latest_screener_picks,
     save_latest_screener_picks,
+    screen_floor_rebound_alerts,
 )
 
 
@@ -199,6 +200,80 @@ class TestMailerE2E(unittest.TestCase):
         self.assertEqual(extract_broker_city("台灣摩根士丹利"), "")
         self.assertTrue(is_geo_broker("台中", "元大-豐原"))
         self.assertFalse(is_geo_broker("台中", "凱基-台北"))
+
+    def test_wave_inventory_and_harvest_alert(self) -> None:
+        import pandas as pd
+        from src.quant import QuantEngine
+        # Build 70 trading days: low price 100 on days 0..40, rally to 120 on days 41..69
+        dates = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2026-08-01", periods=70)]
+        closes = [100.0] * 45 + [100.0 + (i - 44) * 0.8 for i in range(45, 70)]
+        df_p = pd.DataFrame({
+            "date": dates,
+            "Open": closes,
+            "High": [c * 1.01 for c in closes],
+            "Low": [c * 0.99 for c in closes],
+            "Close": closes,
+        })
+        for col, w in [("pct_20d", 20.0), ("pct_60d", 20.0), ("fwd_20d_gain_pct", 15.0), ("fwd_60d_gain_pct", 18.0), ("fwd_10d_drop_pct", -5.0)]:
+            df_p[col] = w
+        # Make low price percentile on early days, high price on last 5 days
+        df_p.loc[:40, "pct_20d"] = 10.0
+        df_p.loc[:40, "pct_60d"] = 10.0
+        df_p.loc[65:, "pct_20d"] = 90.0
+        df_p.loc[65:, "pct_60d"] = 90.0
+
+        ledger = []
+        # Wave 1 low buy (days 10-12: +150 lots each at 100) + high sell (days 30-31: -100 lots)
+        for i in (10, 11, 12):
+            ledger.append({"date": dates[i], "buy": 150, "sell": 0, "net": 150})
+        # Wave 2 low buy (days 40-42: +150 lots each at 100), then rally to 119.2, then last 2 days sell -20 lots each
+        for i in (40, 41, 42):
+            ledger.append({"date": dates[i], "buy": 150, "sell": 0, "net": 150})
+        ledger.append({"date": dates[68], "buy": 0, "sell": 20, "net": -20})
+        ledger.append({"date": dates[69], "buy": 0, "sell": 20, "net": -20})
+
+        class _FakeDB:
+            def get_broker_daily_ledger_rows(self, sid, bname, s, e):
+                return ledger
+            def get_broker_ledger_last_date(self, sid, bname):
+                return dates[-1]
+            def save_broker_daily_ledger_rows(self, *a, **kw):
+                pass
+
+        qe = QuantEngine(_FakeDB())
+        with patch("src.quant.fetch_broker_daily_ledger", return_value=ledger):
+            rec = qe._score_broker_1y_ledger("測試高手", "1234", "1234", "6782", df_p, ref_price=closes[-1])
+        self.assertIsNotNone(rec)
+        inv = rec.get("wave_inventory", {})
+        self.assertEqual(inv.get("wave_buy_lots"), 450)
+        self.assertEqual(inv.get("wave_rem_lots"), 410)
+        self.assertGreater(inv.get("unrealized_pnl_pct", 0), 15.0)
+        self.assertTrue(inv.get("harvest_alert"))
+
+    def test_floor_rebound_alerts_independent_of_strict(self) -> None:
+        import pandas as pd
+        idx = pd.bdate_range("2026-08-01", periods=70)
+        # 60 days around 100, last 10 days drop to 82 (60MA bias <= -10% and near 6M low)
+        closes = [100.0] * 60 + [85.0 - i * 0.3 for i in range(10)]
+        df_floor = pd.DataFrame({"Close": closes, "Volume": [800_000.0] * 70}, index=idx)
+
+        class _FloorDB:
+            def get_tdcc_weekly_history(self, sid, limit=12):
+                return [
+                    {"week_date": "2026-11-06", "over_200_ratio": 40.0, "under_10_ratio": 30.0},
+                    {"week_date": "2026-11-13", "over_200_ratio": 40.4, "under_10_ratio": 29.8},
+                    {"week_date": "2026-11-20", "over_200_ratio": 40.8, "under_10_ratio": 29.5},
+                    {"week_date": "2026-11-27", "over_200_ratio": 41.3, "under_10_ratio": 29.1},
+                    {"week_date": "2026-12-04", "over_200_ratio": 41.9, "under_10_ratio": 28.6},
+                ]
+            def get_smart_broker_backtest(self, sid):
+                return {"records": [{"broker_name": "凱基-台中", "role_type": "BOTTOM_BUYER", "buy_win_rate": 75.0}]}
+
+        universe = {"9999": {"stock_name": "地板股測試", "etfs": [{"code": "00733", "weight": 1.0}]}}
+        alerts = screen_floor_rebound_alerts(_FloorDB(), universe, {"9999": df_floor})
+        self.assertEqual(len(alerts), 1)
+        self.assertLessEqual(alerts[0]["bias60"], -10.0)
+        self.assertIn("凱基-台中(75%)", alerts[0]["bottom_masters"])
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

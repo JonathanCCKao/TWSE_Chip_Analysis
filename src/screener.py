@@ -422,6 +422,80 @@ def screen_potential_stocks(
     return strict_candidates, watch_candidates
 
 
+def screen_floor_rebound_alerts(
+    db: ChipDatabase,
+    universe: Dict[str, Dict[str, Any]],
+    ohlcv_map: Dict[str, pd.DataFrame],
+    ref_trade_date: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """
+    獨立「地板股 ＋ 買底神手共振」抄底警報（不更動主策略與回測條件）：
+    - 股價極端超跌（60MA 負乖離 <= -10% 或 距半年低點 <= +8%）
+    - 集保大戶低檔連續承接（2W > 0 且 (4W >= 0.5% 或連升>=2週) 且散戶下降）
+    - 若 chips.db 內已有認證 BOTTOM_BUYER / WAVE_WHALE 買底神手，同步標註共振加分
+    """
+    alerts: List[Dict[str, Any]] = []
+    for sid, meta in universe.items():
+        hist = db.get_tdcc_weekly_history(sid, limit=12)
+        df = ohlcv_map.get(sid)
+        if len(hist) < 5 or df is None or len(df) < 60:
+            continue
+
+        closes = df["Close"].astype(float)
+        vols_lots = df["Volume"].astype(float) / 1000.0
+        vol_20d_avg = float(vols_lots.tail(20).mean())
+        if vol_20d_avg < 300:
+            continue
+
+        price = float(closes.iloc[-1])
+        ma60 = float(closes.rolling(60).mean().iloc[-1])
+        low_120 = float(closes.tail(120).min())
+        bias60 = round((price - ma60) / ma60 * 100.0, 2) if ma60 > 0 else 0.0
+        from_low_pct = round((price - low_120) / low_120 * 100.0, 2) if low_120 > 0 else 99.0
+        if not (bias60 <= -10.0 or from_low_pct <= 8.0):
+            continue
+
+        o200 = [h["over_200_ratio"] for h in hist]
+        u10 = [h["under_10_ratio"] for h in hist]
+        o200_2w = round(o200[-1] - o200[-3], 2)
+        o200_4w = round(o200[-1] - o200[-5], 2)
+        u10_2w = round(u10[-1] - u10[-3], 2)
+        u10_4w = round(u10[-1] - u10[-5], 2)
+        rise_streak = _calc_consecutive_rising(o200)
+        if not (o200_2w > 0 and (o200_4w >= 0.5 or rise_streak >= 2) and (u10_2w < 0 or u10_4w < 0)):
+            continue
+
+        # 檢查 chips.db 是否已有認證「買底神手 / 巨鱷」
+        bottom_masters: List[str] = []
+        try:
+            cached_bt = db.get_smart_broker_backtest(sid) or {}
+            for rec in cached_bt.get("records", []):
+                if rec.get("role_type") == "BOTTOM_BUYER" or rec.get("is_wave_whale"):
+                    bottom_masters.append(f"{rec['broker_name']}({rec.get('buy_win_rate', 0):.0f}%)")
+        except Exception:
+            pass
+
+        score = 50.0 + min(20.0, abs(min(bias60, 0.0))) + min(15.0, o200_4w * 4.0) + (15.0 if bottom_masters else 0.0)
+        alerts.append({
+            "stock_id": sid,
+            "stock_name": meta.get("stock_name", sid),
+            "etfs": meta.get("etfs", []),
+            "price": round(price, 2),
+            "bias60": bias60,
+            "from_low_pct": from_low_pct,
+            "o200_now": round(o200[-1], 2),
+            "o200_4w": o200_4w,
+            "u10_now": round(u10[-1], 2),
+            "u10_4w": u10_4w,
+            "rise_streak": rise_streak,
+            "bottom_masters": bottom_masters[:3],
+            "score": round(min(100.0, score), 1),
+        })
+
+    alerts.sort(key=lambda x: x["score"], reverse=True)
+    return alerts
+
+
 def run_strategy_backtest(
     db: ChipDatabase,
     universe: Dict[str, Dict[str, Any]],

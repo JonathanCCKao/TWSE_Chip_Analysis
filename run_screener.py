@@ -17,8 +17,12 @@ from src.etf_pool import load_etf_universe
 from src.screener import (
     sync_tdcc_history,
     fetch_batch_ohlcv,
+    fetch_batch_monthly_revenue,
     screen_potential_stocks,
     screen_floor_rebound_alerts,
+    enrich_top_candidates_with_brokers,
+    summarize_hot_industries,
+    update_and_check_screener_history,
     run_strategy_backtest,
     save_latest_screener_picks,
     evaluate_market_regime,
@@ -58,11 +62,21 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
         dt_str = f"{it['dt_ratio']:.1f}%" if it.get("dt_ratio") is not None else "—"
         dt_cls = "val-warn" if (it.get("dt_ratio") or 0) >= 40 else ""
         etf_html = _build_etf_pills(it["etfs"])
+        ind_str = f'<span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">{it["industry"]}</span>' if it.get("industry") else ""
+        consensus_str = f'<span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥{it["etf_count"]}ETF共識</span>' if it.get("etf_count", 0) >= 3 else ""
+        rev_str = ""
+        if it.get("rev_yoy") is not None:
+            r_col = "#dc2626" if it["rev_yoy"] >= 0 else "#16a34a"
+            rev_str = f'<div style="font-size:0.74rem;color:{r_col};margin-top:2px;">{it.get("rev_flag", "")} YoY {it["rev_yoy"]:+.1f}% / MoM {it.get("rev_mom", 0):+.1f}%</div>'
+        s2_str = ""
+        if it.get("stage2_tags"):
+            s2_pills = " ".join(f'<span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">{t}</span>' for t in it["stage2_tags"])
+            s2_str = f'<div style="margin-top:3px;">{s2_pills}</div>'
         stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
         rows_html += f"""
         <tr>
             <td><strong>#{i}</strong></td>
-            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}</td>
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
             <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
@@ -152,6 +166,27 @@ def _render_floor_alert_rows(items: List[Dict[str, Any]]) -> str:
     return rows
 
 
+def _render_history_health_rows(items: List[Dict[str, Any]]) -> str:
+    if not items:
+        return '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">近 4 週無前期嚴選入圍紀錄可追蹤</td></tr>'
+    rows = ""
+    for it in items:
+        r_cls = "val-red" if it["ret_pct"] >= 0 else "val-green"
+        ma_str = "✅ 站上月線" if it["above_ma20"] else "⚠️ 跌破月線"
+        rows += f"""
+        <tr>
+            <td>{it['week_date']}</td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong></td>
+            <td style="text-align:right;">{it['entry_price']}</td>
+            <td style="text-align:right;">{it['current_price']}</td>
+            <td style="text-align:right;" class="{r_cls}"><strong>{it['ret_pct']:+.2f}%</strong></td>
+            <td style="text-align:right;">{it['o200_2w']:+.2f}% ｜ {ma_str}</td>
+            <td><strong>{it['verdict']}</strong></td>
+        </tr>
+        """
+    return rows
+
+
 def generate_screener_html(
     universe_info: Dict[str, Any],
     tdcc_week: str,
@@ -161,6 +196,8 @@ def generate_screener_html(
     out_path: Path,
     market_regime: Dict[str, Any] = None,
     floor_alerts: List[Dict[str, Any]] = None,
+    history_health: List[Dict[str, Any]] = None,
+    hot_industries: List[Any] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr["is_bull"]:
@@ -309,7 +346,10 @@ def generate_screener_html(
     </div>
 
     <div class="card">
-        <div class="card-title">🏆 本週嚴選潛力股排行榜（大戶連升 ＋ 散戶連降 ＋ 低位階/初升段 ＋ 當沖過濾）</div>
+        <div class="card-title">🏆 本週嚴選潛力股排行榜（右側轉強 ＋ 營收動能 ＋ 關鍵分點驗證）</div>
+        <div style="font-size:0.83rem;color:#475569;margin:-4px 0 12px 0;">
+            🔥 <strong>本週熱門族群集中度</strong>：{' ｜ '.join(f'{ind} ({cnt}檔)' for ind, cnt in (hot_industries or [])) or '分散輪動'}
+        </div>
         <div class="table-wrap">
             <table>
                 <thead>
@@ -327,6 +367,21 @@ def generate_screener_html(
     <div class="card">
         <div class="card-title">📈 Top 潛力股近 12 週「大戶 vs 散戶」籌碼剪刀差趨勢圖</div>
         {top_charts_html}
+    </div>
+
+    <div class="card">
+        <div class="card-title">🔄 前期推薦股籌碼健檢（過去 4 週嚴選追蹤與退場紀律）</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>推薦週</th><th>標的</th><th style="text-align:right;">進場價</th><th style="text-align:right;">最新價</th>
+                        <th style="text-align:right;">累計報酬</th><th style="text-align:right;">大戶2W / 月線</th><th>健檢結論</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_history_health_rows(history_health or [])}</tbody>
+            </table>
+        </div>
     </div>
 
     <div class="card" style="border-color:#fdba74;">
@@ -399,16 +454,23 @@ def main():
 
     tdcc_week = sync_tdcc_history(db, stock_ids)
     ohlcv_map = fetch_batch_ohlcv(list(dict.fromkeys(stock_ids + ["0050"])))
+    rev_map = fetch_batch_monthly_revenue()
     ref_trade_date = fetch_latest_trade_date()
 
     market_regime = evaluate_market_regime(ohlcv_map.get("0050"))
     logger.info(f"📈 [Market Regime] 0050={market_regime['close']} / 20MA={market_regime['ma20']} ({'站上月線' if market_regime['is_bull'] else '跌破月線警示'})")
 
     strict_list, watch_list = screen_potential_stocks(
-        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
+        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date, rev_map=rev_map
     )
+    enrich_top_candidates_with_brokers(db, strict_list, top_n=10)
+    enrich_top_candidates_with_brokers(db, watch_list, top_n=10)
     floor_alerts = screen_floor_rebound_alerts(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
+    )
+    hot_industries = summarize_hot_industries(strict_list + watch_list[:20], top_k=4)
+    history_health = update_and_check_screener_history(
+        db, ohlcv_map, tdcc_week or "最新", strict_list if market_regime["is_bull"] else []
     )
     backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map, market_filter=True)
 
@@ -438,7 +500,18 @@ def main():
         )
     logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
 
-    generate_screener_html(universe_info, tdcc_week or "最新", strict_list, watch_list, backtest, out_path, market_regime=market_regime, floor_alerts=floor_alerts)
+    generate_screener_html(
+        universe_info,
+        tdcc_week or "最新",
+        strict_list,
+        watch_list,
+        backtest,
+        out_path,
+        market_regime=market_regime,
+        floor_alerts=floor_alerts,
+        history_health=history_health,
+        hot_industries=hot_industries,
+    )
     daily_picks_input = strict_list if market_regime["is_bull"] else []
     picks_json = save_latest_screener_picks(tdcc_week or "最新", daily_picks_input)
     logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🚨 地板抄底警報: {len(floor_alerts)} 檔")

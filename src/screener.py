@@ -11,7 +11,8 @@ import yfinance as yf
 import pandas as pd
 
 from src.db import ChipDatabase
-from src.collector import fetch_day_trading_ratio, _fetch_dispersion_norway
+from src.collector import fetch_day_trading_ratio, fetch_historical_range_brokers, _fetch_dispersion_norway
+from src.geo_broker import get_company_city, is_geo_broker
 
 logger = logging.getLogger(__name__)
 
@@ -260,11 +261,44 @@ def evaluate_market_regime(df_0050: Optional[pd.DataFrame]) -> Dict[str, Any]:
     }
 
 
+def fetch_batch_monthly_revenue() -> Dict[str, Dict[str, Any]]:
+    """批次取得上市 (TWSE) 與上櫃 (TPEx) 最新月營收 MoM/YoY 與中文產業別。"""
+    rev_map: Dict[str, Dict[str, Any]] = {}
+    urls = [
+        "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+        "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O",
+    ]
+    for url in urls:
+        try:
+            r = requests.get(url, headers=_UA, timeout=15)
+            if r.status_code != 200:
+                continue
+            for row in r.json():
+                sid = str(row.get("公司代號", "")).strip()
+                if not sid:
+                    continue
+                def _pf(v):
+                    try:
+                        return round(float(v), 2)
+                    except (TypeError, ValueError):
+                        return None
+                rev_map[sid] = {
+                    "rev_ym": str(row.get("資料年月", "")).strip(),
+                    "industry": str(row.get("產業別", "")).strip(),
+                    "mom_pct": _pf(row.get("營業收入-上月比較增減(%)")),
+                    "yoy_pct": _pf(row.get("營業收入-去年同月增減(%)")),
+                }
+        except Exception as e:
+            logger.debug(f"批次月營收抓取失敗 ({url}): {e}")
+    return rev_map
+
+
 def screen_potential_stocks(
     db: ChipDatabase,
     universe: Dict[str, Dict[str, Any]],
     ohlcv_map: Dict[str, pd.DataFrame],
     ref_trade_date: Optional[str] = None,
+    rev_map: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     核心篩選：
@@ -372,6 +406,29 @@ def screen_potential_stocks(
         if dt_ratio is not None and dt_ratio >= 45.0:
             score -= 10.0  # 當沖過熱扣分
 
+        # 基本面月營收動能 & 多 ETF 共振加成
+        rev_info = (rev_map or {}).get(sid, {})
+        rev_ym = rev_info.get("rev_ym", "")
+        rev_mom = rev_info.get("mom_pct")
+        rev_yoy = rev_info.get("yoy_pct")
+        industry = rev_info.get("industry", "")
+        etf_count = len(meta.get("etfs", []))
+        rev_flag = ""
+        rev_weak = False
+        if rev_yoy is not None and rev_mom is not None:
+            if rev_yoy <= -10.0 and rev_mom < 0:
+                rev_flag = "⚠️營收雙減"
+                rev_weak = True
+                score -= 10.0
+            elif rev_yoy > 0 and rev_mom > 0:
+                rev_flag = "📈營收雙增"
+                score += 6.0
+            elif rev_yoy >= 20.0:
+                rev_flag = "🚀營收年高增"
+                score += 4.0
+        if etf_count >= 3:
+            score += 5.0
+
         hist_with_price = []
         for h in hist[-12:]:
             w_dt = pd.to_datetime(h["week_date"])
@@ -383,6 +440,14 @@ def screen_potential_stocks(
             "stock_id": sid,
             "stock_name": meta["stock_name"],
             "etfs": meta["etfs"],
+            "etf_count": etf_count,
+            "industry": industry,
+            "rev_ym": rev_ym,
+            "rev_mom": rev_mom,
+            "rev_yoy": rev_yoy,
+            "rev_flag": rev_flag,
+            "stage2_tags": [],
+            "stage2_detail": "",
             "price": round(price, 2),
             "ma20": round(ma20, 2),
             "ma60": round(ma60, 2),
@@ -412,7 +477,11 @@ def screen_potential_stocks(
             "history": hist_with_price,  # 近 12 週含股價供繪製趨勢圖
         }
 
-        if _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev)) and (dt_ratio is None or dt_ratio < 50.0):
+        if (
+            _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev))
+            and (dt_ratio is None or dt_ratio < 50.0)
+            and not rev_weak
+        ):
             strict_candidates.append(item)
         else:
             watch_candidates.append(item)
@@ -494,6 +563,178 @@ def screen_floor_rebound_alerts(
 
     alerts.sort(key=lambda x: x["score"], reverse=True)
     return alerts
+
+
+def enrich_top_candidates_with_brokers(
+    db: ChipDatabase,
+    candidates: List[Dict[str, Any]],
+    top_n: int = 10,
+    tags_path: str = "data/broker_tags.json",
+) -> List[Dict[str, Any]]:
+    """
+    兩段式分點精選驗證：僅針對初篩前 top_n 檔抓取近 20 日券商分點，
+    檢查地緣分點、新進純囤貨主力與認證神算高手共振，調整評分並重排順序。
+    """
+    if not candidates:
+        return candidates
+    day_traders: List[str] = []
+    tpath = Path(tags_path)
+    if tpath.exists():
+        try:
+            day_traders = json.loads(tpath.read_text(encoding="utf-8")).get("day_traders", [])
+        except Exception:
+            pass
+
+    for it in candidates[:top_n]:
+        sid = it["stock_id"]
+        tags: List[str] = []
+        details: List[str] = []
+        delta_score = 0.0
+        company_city = get_company_city(sid)
+
+        try:
+            res = fetch_historical_range_brokers(sid, 20)
+            buy_top = (res or {}).get("BUY", [])[:5]
+            geo_names = []
+            pure_names = []
+            for b in buy_top:
+                bname = b.get("broker_name", "")
+                if any(dt in bname for dt in day_traders):
+                    continue
+                if company_city and is_geo_broker(company_city, bname):
+                    geo_names.append(bname)
+                tot = b.get("buy_shares", 0) + b.get("sell_shares", 0)
+                purity = (b.get("buy_shares", 0) / tot) if tot > 0 else 0.0
+                if purity >= 0.80 and b.get("net_shares", 0) >= 50:
+                    pure_names.append(f"{bname}({purity*100:.0f}%)")
+            if geo_names:
+                tags.append(f"🏠地緣({company_city})")
+                details.append(f"地緣:{','.join(geo_names[:2])}")
+                delta_score += 6.0
+            if pure_names:
+                tags.append("🆕純囤貨")
+                details.append(f"純囤貨:{','.join(pure_names[:2])}")
+                delta_score += 6.0
+        except Exception:
+            pass
+
+        try:
+            cached_bt = db.get_smart_broker_backtest(sid) or {}
+            recs = cached_bt.get("records", [])
+            b_masters = [r["broker_name"] for r in recs if r.get("role_type") == "BOTTOM_BUYER" or r.get("is_wave_whale")]
+            harvest_warn = any((r.get("wave_inventory") or {}).get("harvest_alert") for r in recs)
+            if b_masters:
+                tags.append("🎯買底神手")
+                details.append(f"買底:{','.join(b_masters[:2])}")
+                delta_score += 5.0
+            if harvest_warn:
+                tags.append("🚨高檔收割警戒")
+                delta_score -= 10.0
+        except Exception:
+            pass
+
+        it["stage2_tags"] = tags
+        it["stage2_detail"] = " ｜ ".join(details)
+        it["score"] = round(min(100.0, max(0.0, float(it.get("score", 0.0)) + delta_score)), 1)
+
+    candidates.sort(key=lambda x: x["score"], reverse=True)
+    return candidates
+
+
+def summarize_hot_industries(items: List[Dict[str, Any]], top_k: int = 4) -> List[Tuple[str, int]]:
+    """統計入圍與觀察名單之產業族群熱度排行。"""
+    counts: Dict[str, int] = {}
+    for it in items:
+        ind = str(it.get("industry", "")).strip()
+        if ind:
+            counts[ind] = counts.get(ind, 0) + 1
+    return sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
+
+
+DEFAULT_SCREENER_HISTORY_PATH = Path("reports/screener/screener_history.json")
+
+
+def update_and_check_screener_history(
+    db: ChipDatabase,
+    ohlcv_map: Dict[str, pd.DataFrame],
+    tdcc_week: str,
+    strict_list: List[Dict[str, Any]],
+    history_path: Path = DEFAULT_SCREENER_HISTORY_PATH,
+) -> List[Dict[str, Any]]:
+    """
+    追蹤過去 4 週嚴選推薦標的之最新籌碼與均線健檢狀態，補齊波段出場與汰弱紀律。
+    """
+    history_records: List[Dict[str, Any]] = []
+    if history_path.exists():
+        try:
+            raw = json.loads(history_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                history_records = raw
+        except Exception:
+            history_records = []
+
+    # Evaluate previous weeks' picks (exclude current tdcc_week)
+    seen_sid: set = set()
+    health_rows: List[Dict[str, Any]] = []
+    prior_entries = [r for r in history_records if r.get("week_date") and r.get("week_date") != tdcc_week]
+    # Sort oldest first within last 4 weeks so earliest entry price is tracked
+    prior_entries.sort(key=lambda x: x.get("week_date", ""))
+    for rec in prior_entries:
+        sid = str(rec.get("stock_id", "")).strip()
+        if not sid or sid in seen_sid:
+            continue
+        seen_sid.add(sid)
+        entry_p = float(rec.get("entry_price") or 0.0)
+        df = ohlcv_map.get(sid)
+        if df is None or len(df) < 20 or entry_p <= 0:
+            continue
+        closes = df["Close"].astype(float)
+        cur_p = float(closes.iloc[-1])
+        ma20 = float(closes.rolling(20).mean().iloc[-1])
+        ret_pct = round((cur_p - entry_p) / entry_p * 100.0, 2)
+        above_ma20 = cur_p >= ma20
+
+        hist = db.get_tdcc_weekly_history(sid, limit=6)
+        o200_2w = round(hist[-1]["over_200_ratio"] - hist[-3]["over_200_ratio"], 2) if len(hist) >= 3 else 0.0
+
+        if ret_pct <= -8.0 or (o200_2w < 0 and not above_ma20):
+            verdict = "🔴 建議汰弱／停利"
+        elif o200_2w >= 0 and above_ma20:
+            verdict = "🟢 籌碼續抱"
+        else:
+            verdict = "🟡 震盪觀察"
+
+        health_rows.append({
+            "week_date": rec.get("week_date", ""),
+            "stock_id": sid,
+            "stock_name": rec.get("stock_name", sid),
+            "entry_price": round(entry_p, 2),
+            "current_price": round(cur_p, 2),
+            "ret_pct": ret_pct,
+            "above_ma20": above_ma20,
+            "o200_2w": o200_2w,
+            "verdict": verdict,
+        })
+
+    # Merge current week's strict_list and retain rolling last 6 weeks
+    kept = [r for r in history_records if r.get("week_date") != tdcc_week]
+    for it in (strict_list or []):
+        kept.append({
+            "week_date": tdcc_week,
+            "stock_id": str(it["stock_id"]).strip(),
+            "stock_name": str(it.get("stock_name", "")).strip(),
+            "entry_price": float(it.get("price") or 0.0),
+        })
+    weeks_sorted = sorted({r.get("week_date", "") for r in kept if r.get("week_date")}, reverse=True)[:6]
+    kept = [r for r in kept if r.get("week_date") in set(weeks_sorted)]
+    try:
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+        history_path.write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+    health_rows.sort(key=lambda x: x["week_date"], reverse=True)
+    return health_rows
 
 
 def run_strategy_backtest(

@@ -23,6 +23,8 @@ from src.screener import (  # noqa: E402
     load_latest_screener_picks,
     save_latest_screener_picks,
     screen_floor_rebound_alerts,
+    summarize_hot_industries,
+    update_and_check_screener_history,
 )
 
 
@@ -274,6 +276,39 @@ class TestMailerE2E(unittest.TestCase):
         self.assertEqual(len(alerts), 1)
         self.assertLessEqual(alerts[0]["bias60"], -10.0)
         self.assertIn("凱基-台中(75%)", alerts[0]["bottom_masters"])
+
+    def test_hot_industries_and_history_health_check(self) -> None:
+        import json
+        import pandas as pd
+        inds = summarize_hot_industries([
+            {"industry": "半導體業"}, {"industry": "半導體業"}, {"industry": "電子零組件業"}
+        ])
+        self.assertEqual(inds[0], ("半導體業", 2))
+
+        hist_path = Path(self.tmp.name) / "screener_history.json"
+        hist_path.write_text(json.dumps([
+            {"week_date": "2026-11-27", "stock_id": "3105", "stock_name": "穩懋", "entry_price": 100.0},
+            {"week_date": "2026-11-27", "stock_id": "2034", "stock_name": "允強", "entry_price": 100.0},
+        ]), encoding="utf-8")
+        idx = pd.bdate_range("2026-10-01", periods=30)
+        ohlcv = {
+            "3105": pd.DataFrame({"Close": [100.0] * 25 + [112.0] * 5}, index=idx),
+            "2034": pd.DataFrame({"Close": [100.0] * 25 + [88.0] * 5}, index=idx),
+        }
+
+        class _HistDB:
+            def get_tdcc_weekly_history(self, sid, limit=6):
+                delta = 1.0 if sid == "3105" else -1.0
+                return [
+                    {"week_date": "2026-11-20", "over_200_ratio": 50.0},
+                    {"week_date": "2026-11-27", "over_200_ratio": 50.0 + delta},
+                    {"week_date": "2026-12-04", "over_200_ratio": 50.0 + delta * 2},
+                ]
+
+        rows = update_and_check_screener_history(_HistDB(), ohlcv, "2026-12-04", [], history_path=hist_path)
+        verdicts = {r["stock_id"]: r["verdict"] for r in rows}
+        self.assertEqual(verdicts["3105"], "🟢 籌碼續抱")
+        self.assertEqual(verdicts["2034"], "🔴 建議汰弱／停利")
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

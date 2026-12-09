@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 from src.db import ChipDatabase
 from src.collector import fetch_historical_range_brokers, fetch_broker_daily_ledger
+from src.geo_broker import get_company_city, is_geo_broker
 from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
 
 from datetime import datetime
@@ -825,6 +826,7 @@ class QuantEngine:
         hoarders = []
         seen_hoarders = set()
         broker_badges = {}
+        company_city = get_company_city(stock_id)
 
         b60_names = {b["broker_name"]: b for b in w_ranks[60]["BUY"]}
         b120_names = {b["broker_name"]: b for b in w_ranks[120]["BUY"]}
@@ -929,6 +931,59 @@ class QuantEngine:
                         seen_hoarders.add(name)
                         broker_badges.setdefault(name, []).append("💼代操鎖碼")
 
+        # 1.6 偵測近 20 日 / 5 日「🆕 新進純囤貨主力（含累積成本）」— 補足換分點或剛建倉尚未實現價差之主力
+        day_traders_list = self.broker_tags.get("day_traders", [])
+        df_price_ctx = (profile_data or {}).get("df_price") if profile_data else None
+        for w in [20, 5]:
+            if w not in w_ranks or not w_ranks[w].get("BUY"):
+                continue
+            w_summ = w_ranks[w].get("summary") or {}
+            fallback_cost = float(w_summ.get("avg_buy_cost", 0.0) or 0.0)
+            for b in w_ranks[w]["BUY"]:
+                name = b["broker_name"]
+                if name in seen_hoarders:
+                    continue
+                if any(dt in name for dt in day_traders_list):
+                    continue
+                tot = b.get("buy_shares", 0) + b.get("sell_shares", 0)
+                purity = (b.get("buy_shares", 0) / tot) if tot > 0 else 0.0
+                net_sh = b.get("net_shares", 0)
+                ratio_val = float(b.get("ratio", 0.0) or 0.0)
+                if purity >= 0.80 and (net_sh >= 50 or ratio_val >= 1.5):
+                    est_cost = fallback_cost
+                    if df_price_ctx is not None and not df_price_ctx.empty:
+                        try:
+                            start_w = str(df_price_ctx["date"].iloc[-min(w, len(df_price_ctx))])
+                            end_w = str(df_price_ctx["date"].iloc[-1])
+                            lrows = self.db.get_broker_daily_ledger_rows(stock_id, name, start_w, end_w)
+                            if lrows:
+                                df_lr = pd.merge(df_price_ctx[["date", "Close"]], pd.DataFrame(lrows), on="date", how="inner")
+                                bsum = df_lr["buy"].sum()
+                                if bsum > 0:
+                                    est_cost = float((df_lr["buy"] * df_lr["Close"]).sum() / bsum)
+                        except Exception:
+                            pass
+                    cost_diff = ((ref_price - est_cost) / est_cost * 100.0) if (est_cost > 0 and ref_price > 0) else 0.0
+                    hoarders.append({
+                        "broker_name": name,
+                        "bhid": b.get("bhid", ""),
+                        "b_code": b.get("b_code", ""),
+                        "period": w,
+                        "net_shares": net_sh,
+                        "buy_shares": b.get("buy_shares", 0),
+                        "sell_shares": b.get("sell_shares", 0),
+                        "ratio": ratio_val,
+                        "purity": round(purity * 100, 1),
+                        "continuous": (w == 20 and any(x["broker_name"] == name for x in w_ranks[5]["BUY"])),
+                        "badge": "🆕新進純囤貨",
+                        "is_discretionary": _is_disc(name),
+                        "is_new_hoarder": True,
+                        "est_cost": round(est_cost, 2) if est_cost > 0 else 0.0,
+                        "cost_diff_pct": round(cost_diff, 2) if est_cost > 0 else 0.0,
+                    })
+                    seen_hoarders.add(name)
+                    broker_badges.setdefault(name, []).append("🆕新進純囤貨")
+
         # 2. 偵測波段神算高手：第一優先執行「1 年期歷史波段基因回測」
         swing_masters = []
         seen_swing = set()
@@ -1007,10 +1062,26 @@ class QuantEngine:
                     seen_swing.add(name)
                     broker_badges.setdefault(name, []).append("🎯買底神手")
 
+        # 5. 自動標記「🏠地緣分點」（與公司總部同縣市之營業據點）
+        if company_city:
+            for item in hoarders + swing_masters:
+                bname = item.get("broker_name", "")
+                if is_geo_broker(company_city, bname):
+                    item["is_geo"] = True
+                    item["geo_city"] = company_city
+                    if "🏠地緣分點" not in broker_badges.get(bname, []):
+                        broker_badges.setdefault(bname, []).append("🏠地緣分點")
+            for w in [1, 5, 20]:
+                for row in w_ranks.get(w, {}).get("BUY", []) + w_ranks.get(w, {}).get("SELL", []):
+                    bname = row.get("broker_name", "")
+                    if is_geo_broker(company_city, bname) and "🏠地緣分點" not in broker_badges.get(bname, []):
+                        broker_badges.setdefault(bname, []).append("🏠地緣分點")
+
         return {
             "hoarders": hoarders,
             "swing_masters": swing_masters,
-            "broker_badges": broker_badges
+            "broker_badges": broker_badges,
+            "company_city": company_city,
         }
 
     def _evaluate_material_signal(self, analysis_result: Dict[str, Any]) -> Dict[str, Any]:

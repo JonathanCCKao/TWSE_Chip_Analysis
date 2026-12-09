@@ -416,6 +416,18 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             border: 1px solid #93c5fd;
             font-weight: 700;
         }}
+        .badge-new-hoarder {{
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #6ee7b7;
+            font-weight: 700;
+        }}
+        .badge-geo {{
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fdba74;
+            font-weight: 700;
+        }}
         .badge-swing-buy {{
             background: #faf5ff;
             color: #7e22ce;
@@ -1195,6 +1207,14 @@ class ChipReporter:
                     badge_title = "💼代操調節" if "調節" in t else ("💼認證代操" if "認證" in t else "💼代操鎖碼")
                     html += f'<span class="badge badge-disc">{badge_title}</span>'
                     rendered_types.add("disc")
+            elif "新進純囤貨" in t or "🆕" in t:
+                if "new_hoarder" not in rendered_types:
+                    html += '<span class="badge badge-new-hoarder">🆕新進純囤貨</span>'
+                    rendered_types.add("new_hoarder")
+            elif "地緣" in t or "🏠" in t:
+                if "geo" not in rendered_types:
+                    html += '<span class="badge badge-geo">🏠地緣</span>'
+                    rendered_types.add("geo")
             elif "囤貨" in t or "🔒" in t:
                 if "hoarder" not in rendered_types:
                     html += '<span class="badge badge-hoarder">🔒長線囤貨</span>'
@@ -2050,7 +2070,17 @@ class ChipReporter:
                 purity_color = "#dc2626" if purity_val >= 80 else "#2563eb"
                 is_d = h.get("is_discretionary", False) or "代操" in str(h.get("badge", ""))
                 disc_badge = '<span class="badge badge-disc" style="margin-left:4px;">💼代操鎖碼</span>' if is_d else ''
-                role_badge_h = '<span class="badge badge-disc">💼代操鎖碼</span>' if h.get("badge") == "💼代操鎖碼" else '<span class="badge badge-hoarder">🔒長線囤貨</span>'
+                geo_badge_h = f'<span class="badge badge-geo" style="margin-left:4px;">🏠地緣({h.get("geo_city", "")})</span>' if h.get("is_geo") else ''
+                if h.get("badge") == "💼代操鎖碼":
+                    role_badge_h = '<span class="badge badge-disc">💼代操鎖碼</span>'
+                elif h.get("badge") == "🆕新進純囤貨":
+                    role_badge_h = '<span class="badge badge-new-hoarder">🆕新進純囤貨</span>'
+                else:
+                    role_badge_h = '<span class="badge badge-hoarder">🔒長線囤貨</span>'
+                cost_str = ""
+                if h.get("est_cost", 0) > 0:
+                    cdiff = h.get("cost_diff_pct", 0.0)
+                    cost_str = f" ｜ 估算均價 <strong>{h['est_cost']:.2f} 元</strong> (現價 {cdiff:+.1f}%)"
                 h_items += f"""
                 <div class="sb-item">
                     <div class="sb-item-header">
@@ -2058,13 +2088,14 @@ class ChipReporter:
                             <span>🏢 {h.get('broker_name')}</span>
                             {role_badge_h}
                             {disc_badge if h.get("badge") != "💼代操鎖碼" else ""}
+                            {geo_badge_h}
                         </div>
                         <div style="font-size:0.85rem;font-weight:700;color:{purity_color};">
                             純度 {purity_val:.1f}%
                         </div>
                     </div>
                     <div class="sb-item-desc">
-                        {h.get('period')}日淨買入 <strong>+{h.get('net_shares', 0):,} 張</strong> (佔比 <strong>{h.get('ratio', 0):.2f}%</strong>) ｜ {cont_tag}
+                        {h.get('period')}日淨買入 <strong>+{h.get('net_shares', 0):,} 張</strong> (佔比 <strong>{h.get('ratio', 0):.2f}%</strong>){cost_str} ｜ {cont_tag}
                     </div>
                 </div>
                 """
@@ -2081,6 +2112,7 @@ class ChipReporter:
             for s in swing_masters:
                 is_sd = s.get("is_discretionary", False)
                 disc_badge_s = '<span class="badge badge-disc" style="margin-left:4px;">💼代操席位</span>' if is_sd else ''
+                geo_badge_s = f'<span class="badge badge-geo" style="margin-left:4px;">🏠地緣({s.get("geo_city", "")})</span>' if s.get("is_geo") else ''
                 role_str = s.get("role", "")
                 if role_str == "🎯波段賣頂神手":
                     role_badge = '<span class="badge badge-swing-sell">🎯波段賣頂神手 (🚨本波出貨)</span>'
@@ -2123,6 +2155,7 @@ class ChipReporter:
                             <span>🏢 {s.get('broker_name')}</span>
                             {role_badge}
                             {disc_badge_s}
+                            {geo_badge_s}
                         </div>
                         <div style="font-size:0.85rem;font-weight:700;color:{action_color};">
                             {val_display}

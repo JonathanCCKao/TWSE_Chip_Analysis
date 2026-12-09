@@ -15,6 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.etf_pool import load_etf_universe  # noqa: E402
+from src.geo_broker import extract_broker_city, is_geo_broker, normalize_city_from_address  # noqa: E402
 from src.mailer import ChipReportMailer  # noqa: E402
 from src.screener import (  # noqa: E402
     _passes_dual_track_strict,
@@ -189,6 +190,15 @@ class TestMailerE2E(unittest.TestCase):
         self.assertFalse(evaluate_market_regime(df_bear)["is_bull"])
         df_bull = pd.DataFrame({"Close": [100.0] * 24 + [105.0]}, index=idx)
         self.assertTrue(evaluate_market_regime(df_bull)["is_bull"])
+
+    def test_geo_broker_city_matching(self) -> None:
+        self.assertEqual(normalize_city_from_address("臺中市大雅區科雅路12號"), "台中")
+        self.assertEqual(normalize_city_from_address("No. 5, New Taipei City"), "新北")
+        self.assertEqual(extract_broker_city("凱基-台中"), "台中")
+        self.assertEqual(extract_broker_city("凱基-永華"), "台南")
+        self.assertEqual(extract_broker_city("台灣摩根士丹利"), "")
+        self.assertTrue(is_geo_broker("台中", "元大-豐原"))
+        self.assertFalse(is_geo_broker("台中", "凱基-台北"))
 
     def test_weekly_email_sends_two_separate_emails(self) -> None:
         mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")

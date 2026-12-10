@@ -13,3 +13,6 @@
 ## 2. 完成定義（Definition of Done）
 - 若任務涉及 GitHub Actions 補跑或自動寄信，必須查詢該次 `workflow_runs` 至 `status == "completed"` 且 `conclusion == "success"`，**並實際讀取寄信步驟的 Log 確認寄出的信件主旨與附件清單無誤**，才可向使用者回報已完成。
 - 若任務涉及本機與遠端同步，必須明確確認程式碼已推上 `origin/main` 且 Actions 執行的是最新 commit。
+
+## 3. 自選股追蹤預設規範
+- **日報與週報標的預設一致**：除非使用者明確指定「只看日報」或「只看週報」，否則新增、刪除或調整 `watchlist.txt` 追蹤標的時，一律預設放入 `[全部]` 區塊，確保每日日報與每週集保週報追蹤完全相同的個股清單。

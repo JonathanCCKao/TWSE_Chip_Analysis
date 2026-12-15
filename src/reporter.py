@@ -1973,6 +1973,12 @@ class ChipReporter:
                             dt_names.append(b["broker_name"])
             dt_target_str = f"隔日沖或短線量化席位（如 {'、'.join(dt_names[:2])}）" if dt_names else "前日短線買盤"
 
+            etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
+            etf_fb_line = (
+                f"\n* **📅 ETF 換股／權重調整窗口**：{etf_reb.get('summary_text', '')}（留意投信規則性換股買賣壓對短線價格的干擾）。"
+                if etf_reb.get("is_in_rebalance_window") else ""
+            )
+
             return f"""# 【{stock_label}】籌碼主力當日戰術快報
 
 **分析日期**：{trade_date} ｜ **{derived['price_label']}**：{ref_p_str} 元
@@ -1980,7 +1986,7 @@ class ChipReporter:
 ---
 
 ### 一、當日多空動態與三大法人態度
-* **法人進出總覽**：外資 {f_net:+,} 張、投信 {t_net:+,} 張、自營商 {d_net:+,} 張，合計淨買賣超 {total_net:+,} 張。整體判定為：**{inst_attitude}**。
+* **法人進出總覽**：外資 {f_net:+,} 張、投信 {t_net:+,} 張、自營商 {d_net:+,} 張，合計淨買賣超 {total_net:+,} 張。整體判定為：**{inst_attitude}**。{etf_fb_line}
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
@@ -2024,6 +2030,11 @@ class ChipReporter:
 
             vwap_20 = m20.get("vwap_buy_cost", ref_price)
             vwap_60 = m60.get("vwap_buy_cost", ref_price)
+            etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
+            etf_fb_line = (
+                f"\n* **📅 ETF 換股／權重調整窗口**：{etf_reb.get('summary_text', '')}（留意被動調權重與主動換股過渡期影響）。"
+                if etf_reb.get("is_in_rebalance_window") else ""
+            )
 
             return f"""# 【{stock_label}】多維度籌碼主力意圖戰略週報
 
@@ -2037,7 +2048,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計高達 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。
+* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}
 
 ---
 
@@ -2713,7 +2724,7 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -3073,6 +3084,8 @@ class ChipReporter:
             f"5D={disc_info.get('net_5d', 0):+,}張, 20D={disc_info.get('net_20d', 0):+,}張 ({disc_info.get('action_label', '中性')})"
             if disc_info else "中性常態進出"
         )
+        etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
+        etf_prompt = etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
 
         if mode == "daily":
             m1 = metrics.get("windows_metrics", {}).get(1, {})
@@ -3091,6 +3104,7 @@ class ChipReporter:
             return f"""# 台股當日籌碼戰術快報 ({stock_label} | {trade_date} | {derived['price_label']}:{ref_p_str}元)
 [量化事實(嚴禁矛盾)]
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']}) | 連買賣趨勢: {inst_trend_prompt}
+- 📅ETF成分股與換股窗口: {etf_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3105,7 +3119,7 @@ class ChipReporter:
 - 💡消息✕籌碼共振檢驗: {res_summary}
 
 請以台股實戰操盤手視角輸出精煉 Markdown (320~450字):
-1. **當日多空動態與技術/籌碼共振**(須與上方系統判定一致)
+1. **當日多空動態與技術/籌碼共振**(須與上方系統判定一致；若正值 ETF 換股／權重調整窗口，須明確區分投信買賣超是『規則性調權重』還是『基本面看多／看空』，並給出調整期前後的操作因應)
 2. **關鍵分點、1年認證波段高手、官股代操與新聞催化劑交叉驗證**(點名1年回測高手歷史勝率與近5日動作，剖析八大官股逆勢/調節態度與委外代操席位囤貨或結算動向，並檢驗當日Top5新聞屬利多真吸籌、利多出盡逢高調節或利空測試洗盤)
 3. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點)
 """
@@ -3125,6 +3139,7 @@ class ChipReporter:
             return f"""# 台股機構籌碼戰略週報 ({stock_label} | {trade_date} | {derived['price_label']}:{ref_p_str}元 | {prof.get('sector', '台股')})
 [宏觀與1年回測主力結構(嚴禁矛盾)]
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}% | 連買賣趨勢: {inst_trend_prompt}
+- 📅ETF成分股與換股窗口: {etf_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3143,7 +3158,7 @@ class ChipReporter:
 1. **集保大戶週趨勢與融資對沖結構驗證**
 2. **多週期主力成本階梯(20/60/120/240D VWAP) ✕ 60日籌碼峰(POC)支撐壓力位階**
 3. **關鍵分點深度解析 ✕ 官股代操動態 ✕ 本週Top5權威財經新聞交叉驗證(長線囤貨大戶鎖碼底氣、八大官股護盤/提款訊號、委外代操長線鎖碼、1年歷史認證波段高手最新動向與消息面共振/背離檢驗)**
-4. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點)**
+4. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
 """
 
     def generate_report(

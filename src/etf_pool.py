@@ -1,6 +1,7 @@
+import calendar
 import re
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional
 import requests
 
@@ -154,4 +155,227 @@ def load_etf_universe(
         "etf_stats": etf_stats,
         "stocks": universe,
         "excluded_mega_caps": sorted(excluded_hits),
+    }
+
+
+# 台股主要被動／高股息 ETF 定期換股與權重再平衡日曆（影響投信連續大買／大賣之核心來源）
+MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
+    {
+        "code": "0050",
+        "name": "元大台灣50",
+        "review_months": [3, 6, 9, 12],
+        "rule": "third_friday",
+        "transition_days": 0,
+    },
+    {
+        "code": "0056",
+        "name": "元大高股息",
+        "review_months": [6, 12],
+        "rule": "third_friday",
+        "transition_days": 7,
+    },
+    {
+        "code": "00878",
+        "name": "國泰永續高股息",
+        "review_months": [5, 11],
+        "rule": "month_end",
+        "transition_days": 3,
+    },
+    {
+        "code": "00919",
+        "name": "群益台灣精選高息",
+        "review_months": [5, 12],
+        "rule": "mid_month",
+        "effective_day": 17,
+        "transition_days": 7,
+    },
+    {
+        "code": "00918",
+        "name": "大華優利高填息30",
+        "review_months": [6, 12],
+        "rule": "mid_month",
+        "effective_day": 18,
+        "transition_days": 7,
+    },
+    {
+        "code": "00713",
+        "name": "元大台灣高息低波",
+        "review_months": [6, 12],
+        "rule": "mid_month",
+        "effective_day": 18,
+        "transition_days": 7,
+    },
+    {
+        "code": "00940",
+        "name": "元大台灣價值高息",
+        "review_months": [5, 11],
+        "rule": "mid_month",
+        "effective_day": 18,
+        "transition_days": 7,
+    },
+    {
+        "code": "00929",
+        "name": "復華台灣科技優息",
+        "review_months": [6],
+        "rule": "mid_month",
+        "effective_day": 20,
+        "transition_days": 7,
+    },
+    {
+        "code": "00939",
+        "name": "統一台灣高息動能",
+        "review_months": [5],
+        "rule": "month_end",
+        "transition_days": 5,
+    },
+]
+
+
+def _nth_weekday_of_month(year: int, month: int, weekday: int, n: int) -> date:
+    """回傳指定年月第 n 個 weekday (0=週一..4=週五) 之日期"""
+    first_wd, days_in_month = calendar.monthrange(year, month)
+    day = 1 + (weekday - first_wd) % 7 + (n - 1) * 7
+    day = min(day, days_in_month)
+    return date(year, month, day)
+
+
+def _last_business_day_of_month(year: int, month: int) -> date:
+    """回傳指定年月最後一個工作日（排除週六日）"""
+    _, days_in_month = calendar.monthrange(year, month)
+    d = date(year, month, days_in_month)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def _shift_year_month(year: int, month: int, delta: int) -> tuple:
+    idx = year * 12 + (month - 1) + delta
+    return idx // 12, idx % 12 + 1
+
+
+def _compute_etf_effective_date(etf_def: Dict[str, Any], year: int, month: int) -> date:
+    rule = etf_def.get("rule", "mid_month")
+    if rule == "third_friday":
+        return _nth_weekday_of_month(year, month, 4, 3)
+    if rule == "month_end":
+        return _last_business_day_of_month(year, month)
+    days_in_month = calendar.monthrange(year, month)[1]
+    d = date(year, month, min(int(etf_def.get("effective_day", 17)), days_in_month))
+    if d.weekday() == 5:
+        d += timedelta(days=2)
+    elif d.weekday() == 6:
+        d += timedelta(days=1)
+    return d
+
+
+def _evaluate_etf_window(etf_def: Dict[str, Any], ref_date: date) -> Optional[Dict[str, Any]]:
+    """判斷參考日期是否落在該 ETF 之換股審核／生效／過渡期窗口內"""
+    review_months = set(etf_def.get("review_months", []))
+    transition_days = int(etf_def.get("transition_days", 0))
+    for delta in (0, -1, 1):
+        y, m = _shift_year_month(ref_date.year, ref_date.month, delta)
+        if m not in review_months:
+            continue
+        eff_date = _compute_etf_effective_date(etf_def, y, m)
+        active_start = eff_date - timedelta(days=5)
+        active_end = eff_date + timedelta(days=max(3, transition_days))
+        upcoming_start = eff_date - timedelta(days=12)
+        if active_start <= ref_date <= active_end:
+            return {
+                "status": "active_transition",
+                "phase_label": "換股/權重調整執行期",
+                "effective_date": eff_date.isoformat(),
+                "window_desc": f"{eff_date.strftime('%m/%d')}生效前後({active_start.strftime('%m/%d')}~{active_end.strftime('%m/%d')})",
+            }
+        if upcoming_start <= ref_date < active_start:
+            return {
+                "status": "upcoming_review",
+                "phase_label": "即將進入審核/換股期",
+                "effective_date": eff_date.isoformat(),
+                "window_desc": f"鄰近{eff_date.strftime('%m/%d')}定審生效({active_start.strftime('%m/%d')}~{active_end.strftime('%m/%d')})",
+            }
+    return None
+
+
+def get_stock_etf_rebalance_context(
+    db: ChipDatabase,
+    stock_id: str,
+    trade_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    查詢個股是否為台股主要被動／高股息 ETF 成分股，並評估基準日是否正值換股／權重調整窗口。
+    """
+    try:
+        ref_date = datetime.strptime(trade_date[:10], "%Y-%m-%d").date() if trade_date else date.today()
+    except Exception:
+        ref_date = date.today()
+
+    ref_date_str = ref_date.isoformat()
+    target_month = ref_date.strftime("%Y-%m")
+    current_month = date.today().strftime("%Y-%m")
+
+    held_by_etfs: List[Dict[str, Any]] = []
+    active_rebalance_etfs: List[Dict[str, Any]] = []
+
+    for etf_def in MAJOR_PASSIVE_ETF_SCHEDULES:
+        code = etf_def["code"]
+        items = db.get_etf_constituents_cache(code, target_month)
+        if items is None and target_month != current_month:
+            items = db.get_etf_constituents_cache(code, current_month)
+        if items is None:
+            try:
+                items = _fetch_etf_from_etfinfo(code)
+                if items:
+                    db.save_etf_constituents_cache(code, current_month, items)
+            except Exception as e:
+                logger.warning(f"⚠️ 取得主要 ETF {code} 成分股失敗: {e}")
+                items = []
+
+        matched = next((it for it in (items or []) if str(it.get("stock_id", "")).strip() == stock_id), None)
+        if not matched:
+            continue
+
+        weight = round(float(matched.get("weight", 0.0)), 2)
+        held_by_etfs.append({
+            "code": code,
+            "name": etf_def["name"],
+            "weight": weight,
+        })
+
+        win_info = _evaluate_etf_window(etf_def, ref_date)
+        if win_info:
+            active_rebalance_etfs.append({
+                "code": code,
+                "name": etf_def["name"],
+                "weight": weight,
+                **win_info,
+            })
+
+    held_by_etfs.sort(key=lambda x: x["weight"], reverse=True)
+    active_rebalance_etfs.sort(key=lambda x: (0 if x["status"] == "active_transition" else 1, -x["weight"]))
+
+    is_in_rebalance = len(active_rebalance_etfs) > 0
+    is_quad_witching = (
+        ref_date.month in (3, 6, 9, 12)
+        and abs((ref_date - _nth_weekday_of_month(ref_date.year, ref_date.month, 4, 3)).days) <= 3
+    )
+
+    if held_by_etfs:
+        held_str = "、".join(f"{e['code']}({e['weight']:.2f}%)" for e in held_by_etfs)
+        if active_rebalance_etfs:
+            act_str = "；".join(f"{e['code']} {e['window_desc']}" for e in active_rebalance_etfs[:3])
+            summary_text = f"主要ETF成分股: {held_str} ｜ 換股窗口: {act_str}"
+        else:
+            summary_text = f"主要ETF成分股: {held_str} ｜ 目前非定期換股調整窗口"
+    else:
+        summary_text = "非主要被動/高股息ETF成分股"
+
+    return {
+        "trade_date": ref_date_str,
+        "held_by_etfs": held_by_etfs,
+        "total_etf_count": len(held_by_etfs),
+        "active_rebalance_etfs": active_rebalance_etfs,
+        "is_in_rebalance_window": is_in_rebalance,
+        "is_quad_witching_week": is_quad_witching,
+        "summary_text": summary_text,
     }

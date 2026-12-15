@@ -9,6 +9,7 @@ from src.db import ChipDatabase
 from src.collector import fetch_historical_range_brokers, fetch_broker_daily_ledger
 from src.geo_broker import get_company_city, is_geo_broker
 from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
+from src.etf_pool import get_stock_etf_rebalance_context
 
 from datetime import datetime
 
@@ -1473,6 +1474,7 @@ class QuantEngine:
             "revenue_summary": revenue_data or {},
             "dispersion_summary": dispersion_data or {},
             "profile_summary": profile_data or {},
+            "etf_rebalance_summary": {},
             "macro_signals": [],
             "data_warnings": data_warnings
         }
@@ -1853,6 +1855,34 @@ class QuantEngine:
                     analysis_result["macro_signals"].append(
                         "📊 【三線多頭排列】均線呈多頭排列架構 (現價>5MA>20MA>60MA)，多方控盤整理中。"
                     )
+
+        # 7.5 檢查主要被動／高股息 ETF 成分股歸屬與換股／權重調整窗口，交叉比對投信動向
+        try:
+            etf_ctx = get_stock_etf_rebalance_context(self.db, stock_id, anchor_date)
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} ETF 換股窗口異常: {e}")
+            etf_ctx = {}
+        analysis_result["etf_rebalance_summary"] = etf_ctx
+        if etf_ctx.get("is_in_rebalance_window"):
+            active_etfs = etf_ctx.get("active_rebalance_etfs", [])
+            etf_str = "、".join(f"{e['code']}({e['weight']:.1f}%)" for e in active_etfs[:3])
+            window_desc = "；".join(f"{e['code']} {e['window_desc']}" for e in active_etfs[:2])
+            inst_s = institutional_data or {}
+            trust_1d = int(inst_s.get("investment_trust_net", 0) or 0)
+            trust_5d = int(inst_s.get("trust_5d", 0) or 0)
+            trust_streak = int(inst_s.get("trust_streak", 0) or 0)
+            if trust_1d <= -500 or trust_5d <= -1500 or trust_streak <= -2:
+                analysis_result["macro_signals"].append(
+                    f"📅 【ETF換股/權重調整賣壓共振】本股為 {etf_str} 成分股，正值 {window_desc}；投信近期連續調節（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），屬指數規則性降權重或換股賣壓，須待調整過渡期結束後再確認真實籌碼方向。"
+                )
+            elif trust_1d >= 500 or trust_5d >= 1500 or trust_streak >= 2:
+                analysis_result["macro_signals"].append(
+                    f"📅 【ETF換股/權重調整買盤共振】本股為 {etf_str} 成分股，正值 {window_desc}；投信近期明顯買超（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），留意被動調權重買盤推升及調整結束後量縮震盪。"
+                )
+            else:
+                analysis_result["macro_signals"].append(
+                    f"📅 【ETF定期審核/換股窗口提醒】本股為 {etf_str} 成分股，正值／鄰近 {window_desc}，須留意投信因成分股審核或權重再平衡引發的短線機械式換手波動。"
+                )
 
         # 8. 統一計算所有衍生判讀訊號 (供 reporter 各區塊共用，確保文字與看板 100% 一致)
         analysis_result["derived_signals"] = derive_signals(analysis_result, self.thresholds)

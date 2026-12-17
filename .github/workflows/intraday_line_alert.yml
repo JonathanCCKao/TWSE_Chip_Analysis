@@ -1,11 +1,22 @@
 name: Intraday Hourly LINE Stock Alert
 
 on:
-  # 週一至週五台灣時間 09:00 ~ 13:00 整點自動執行 (UTC 01:00 ~ 05:00)
+  # 週一至週五台灣時間 08:30(盤前)、09:30~12:30(盤中)、13:32(收盤) 自動執行 (UTC = 台灣時間 - 8)
   schedule:
-    - cron: '0 1-5 * * 1-5'
+    - cron: '30 0-4 * * 1-5'
+    - cron: '32 5 * * 1-5'
   workflow_dispatch:
     inputs:
+      slot:
+        description: '時段模式 (auto: 依時間自動判斷 / premarket: 盤前 / intraday: 盤中 / postclose: 收盤)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - premarket
+          - intraday
+          - postclose
       force:
         description: '略過開盤日檢查強制發送測試'
         required: false
@@ -37,8 +48,14 @@ jobs:
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
+          SLOT_ARG="auto"
           FORCE_FLAG=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
-            FORCE_FLAG="--force"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "${{ github.event.inputs.slot }}" ]; then
+              SLOT_ARG="${{ github.event.inputs.slot }}"
+            fi
+            if [ "${{ github.event.inputs.force }}" = "true" ]; then
+              FORCE_FLAG="--force"
+            fi
           fi
-          python run_intraday_line.py $FORCE_FLAG
+          python run_intraday_line.py --slot "$SLOT_ARG" $FORCE_FLAG

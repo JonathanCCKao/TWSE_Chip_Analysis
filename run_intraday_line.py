@@ -1,9 +1,12 @@
 """
 Cloud & Local Intraday LINE Alert Runner
 ======================================
-Fetches live TWSE/Yahoo quotes, 5/20/60MA levels, Google News TW RSS headlines,
-summarizes actionable advice via Gemini (with deterministic local fallback),
-and pushes a mobile-friendly LINE message via `src.line_notifier.send_line_push`.
+Supports premarket (08:30), intraday (09:30~12:30), and postclose (13:32) slots:
+- Checks TWSE official holiday schedule (premarket) or live trading day (intraday/postclose)
+- Fetches TWSE MIS + Yahoo Finance quotes, 5/20/60MA, US overnight indices (premarket),
+  and Google News TW RSS headlines
+- Summarizes actionable advice via Gemini 2.5 Flash (with deterministic fallback)
+- Pushes mobile-friendly plain text via `src.line_notifier.send_line_push`
 """
 
 import argparse
@@ -28,6 +31,24 @@ DEFAULT_PORTFOLIO_PATH = Path(
     r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\portfolio_config.json"
 )
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+US_OVERNIGHT_SYMBOLS = [
+    ("^SOX", "費半"),
+    ("^IXIC", "那斯達克"),
+    ("^GSPC", "標普500"),
+    ("TSM", "台積電ADR"),
+]
+
+
+def resolve_slot(now_tw: datetime.datetime, slot_arg: str) -> str:
+    """Resolve effective slot ('premarket', 'intraday', or 'postclose')."""
+    if slot_arg in ("premarket", "intraday", "postclose"):
+        return slot_arg
+    hm = now_tw.hour * 60 + now_tw.minute
+    if hm < 9 * 60:
+        return "premarket"
+    if hm >= 13 * 60 + 30:
+        return "postclose"
+    return "intraday"
 
 
 def load_portfolio_config() -> List[Dict[str, Any]]:
@@ -49,7 +70,6 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
         except Exception as exc:
             print(f"[WARN] 讀取 {DEFAULT_PORTFOLIO_PATH} 失敗: {exc}")
 
-    # 匿名預設示範清單（不含個人張數與成本）
     return [
         {"stock_id": "9933", "name": "中鼎", "role": "watch_buy", "note": "觀察支撐與季線表現"},
         {"stock_id": "2618", "name": "長榮航", "role": "watch_buy", "note": "觀察月線與ETF調整期表現"},
@@ -58,8 +78,33 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
     ]
 
 
+def is_twse_official_holiday(today_tw: datetime.date) -> bool:
+    """Check TWSE official holidaySchedule for premarket skip before 09:00 open."""
+    if today_tw.weekday() >= 5:
+        return True
+    url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date={today_tw.year}0101&response=json"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=5)
+        if r.status_code != 200:
+            return False
+        today_iso = today_tw.isoformat()
+        for row in r.json().get("data", []):
+            if not row or str(row[0]).strip() != today_iso:
+                continue
+            name = str(row[1]) if len(row) > 1 else ""
+            desc = str(row[2]) if len(row) > 2 else ""
+            if "開始交易" in name or "最後交易日" in name:
+                return False
+            combined = f"{name} {desc}"
+            if any(k in combined for k in ("放假", "無交易", "休市", "補假")):
+                return True
+    except Exception as exc:
+        print(f"[WARN] 查詢 TWSE holidaySchedule 略過: {exc}")
+    return False
+
+
 def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
-    """Fetch 3-month daily bars from Yahoo Finance to compute live price & 5/20/60MA."""
+    """Fetch 3-month daily bars from Yahoo Finance to compute live/latest price & 5/20/60MA."""
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range=3mo&interval=1d"
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
@@ -75,9 +120,7 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
 
         reg_price = meta.get("regularMarketPrice")
         price = float(reg_price) if reg_price is not None else closes[-1]
-        prev_close = float(meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else price))
 
-        # Use latest completed close + live price for MA calculation
         calc_closes = closes[:-1] + [price] if len(closes) >= 1 else [price]
         ma5 = sum(calc_closes[-5:]) / min(5, len(calc_closes))
         ma20 = sum(calc_closes[-20:]) / min(20, len(calc_closes))
@@ -94,13 +137,7 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         last_high = q.get("high", [None])[-1]
         last_low = q.get("low", [None])[-1]
         last_vol = q.get("volume", [0])[-1] or 0
-
-        # For ^TWII prev_close: chartPreviousClose is 3mo ago when range=3mo! Use closes[-2].
-        if len(closes) >= 2:
-            # Verify whether last bar already represents today
-            prev_bar_close = closes[-2]
-        else:
-            prev_bar_close = price
+        prev_bar_close = closes[-2] if len(closes) >= 2 else price
 
         return {
             "symbol": symbol,
@@ -121,6 +158,27 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def fetch_us_overnight_snapshot() -> List[Dict[str, Any]]:
+    """Fetch latest US market closing quotes (SOX, NASDAQ, S&P500, TSM ADR) for premarket."""
+    out: List[Dict[str, Any]] = []
+    for sym, label in US_OVERNIGHT_SYMBOLS:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=5d&interval=1d"
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=8)
+            if r.status_code != 200:
+                continue
+            res = r.json()["chart"]["result"][0]
+            closes = [float(c) for c in res["indicators"]["quote"][0].get("close", []) if c is not None]
+            if len(closes) < 2:
+                continue
+            curr, prev = closes[-1], closes[-2]
+            pct = (curr - prev) / prev * 100 if prev else 0.0
+            out.append({"symbol": sym, "label": label, "price": round(curr, 2), "pct": round(pct, 2)})
+        except Exception as exc:
+            print(f"[WARN] 隔夜美股 {sym} 抓取失敗: {exc}")
+    return out
+
+
 def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     """Best-effort TWSE MIS snapshot (short timeout; seamlessly degrades if unavailable)."""
     channels = "|".join(f"tse_{sid}.tw" for sid in stock_ids)
@@ -134,11 +192,13 @@ def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
             code = str(item.get("c", "")).strip()
             if not code:
                 continue
+
             def _num(val: Any) -> Optional[float]:
                 try:
                     return float(str(val).replace(",", "")) if val not in (None, "", "-") else None
                 except Exception:
                     return None
+
             out[code] = {
                 "date": str(item.get("d", "")),
                 "time": str(item.get("t", "")),
@@ -190,44 +250,70 @@ def is_twse_trading_day(
     return False
 
 
+def _slot_header(now_tw: datetime.datetime, slot: str) -> str:
+    if slot == "premarket":
+        return f"🌅 台股 {now_tw.strftime('%m/%d %H:%M')} 盤前建議"
+    if slot == "postclose":
+        return f"🔔 台股 {now_tw.strftime('%m/%d %H:%M')} 收盤總結"
+    return f"📊 台股 {now_tw.strftime('%m/%d %H:%M')} 盤中戰情"
+
+
 def build_fallback_message(
     now_tw: datetime.datetime,
+    slot: str,
     twii: Optional[Dict[str, Any]],
     stock_rows: List[Dict[str, Any]],
     market_news: List[str],
     stock_news: List[str],
+    us_overnight: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Deterministic plain-text LINE report if GEMINI_API_KEY is absent or fails."""
-    lines = [f"📊 台股 {now_tw.strftime('%m/%d %H:%M')} 盤中戰情"]
+    lines = [_slot_header(now_tw, slot)]
+    if us_overnight:
+        us_str = "｜".join(f"{u['label']}{u['pct']:+.2f}%" for u in us_overnight)
+        lines.append(f"美股隔夜：{us_str}")
     if twii:
         chg = twii["price"] - twii["prev_close"]
         pct = (chg / twii["prev_close"] * 100) if twii["prev_close"] else 0.0
-        lines.append(f"大盤：{twii['price']:,.2f} ({chg:+.0f} / {pct:+.2f}%)")
+        lbl = "大盤昨收" if slot == "premarket" else ("大盤收盤" if slot == "postclose" else "大盤現報")
+        lines.append(f"{lbl}：{twii['price']:,.2f} ({chg:+.0f} / {pct:+.2f}%)")
 
     if market_news:
-        lines.append("\n📰 大盤焦點：")
+        lines.append("\n📰 盤面焦點：")
         for h in market_news[:2]:
             lines.append(f"• {h}")
 
-    lines.append("\n🎯 追蹤個股即時動態：")
+    lines.append("\n🎯 追蹤個股策略：")
+    price_lbl = "昨收" if slot == "premarket" else ("收盤" if slot == "postclose" else "現價")
+    total_pnl_wan = 0.0
+    has_hold = False
     for s in stock_rows:
         chg = s["price"] - s["prev_close"]
         pct = (chg / s["prev_close"] * 100) if s["prev_close"] else 0.0
         ma_tag = f"5MA:{s['ma5']} / 月:{s['ma20']} / 季:{s['ma60']}"
+        ohl_tag = (
+            f" 開{s.get('open')}/高{s.get('high')}/低{s.get('low')}"
+            if slot == "postclose" and s.get("open") is not None
+            else ""
+        )
         if s["role"] == "hold" and s.get("cost"):
+            has_hold = True
             pnl_pct = (s["price"] - s["cost"]) / s["cost"] * 100
             pnl_amt = (s["price"] - s["cost"]) * s.get("lots", 0) * 1000 / 10000
+            total_pnl_wan += pnl_amt
             lines.append(
-                f"▶ {s['stock_id']} {s['name']}：{s['price']:.2f} ({pct:+.2f}%) 量{s['volume_lots']:,}張\n"
-                f"  持倉{s.get('lots', 0)}張@{s['cost']} (約{pnl_pct:+.1f}% / {pnl_amt:+.1f}萬)｜{ma_tag}\n"
+                f"▶ {s['stock_id']} {s['name']}｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張\n"
+                f"  持倉{s.get('lots', 0)}張@{s['cost']} ({pnl_pct:+.1f}% / {pnl_amt:+.1f}萬)｜{ma_tag}\n"
                 f"  策略：{s.get('note', '')}"
             )
         else:
             bias20 = (s["price"] - s["ma20"]) / s["ma20"] * 100 if s["ma20"] else 0.0
             lines.append(
-                f"▶ {s['stock_id']} {s['name']}(待買)：{s['price']:.2f} ({pct:+.2f}%) 量{s['volume_lots']:,}張\n"
+                f"▶ {s['stock_id']} {s['name']}(待買)｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張\n"
                 f"  {ma_tag} (月乖離{bias20:+.1f}%)｜{s.get('note', '')}"
             )
+    if slot == "postclose" and has_hold:
+        lines.append(f"\n💼 持股合計帳面損益：{total_pnl_wan:+.1f} 萬元")
 
     if stock_news:
         lines.append("\n📌 個股與ETF新聞：")
@@ -239,10 +325,12 @@ def build_fallback_message(
 
 def build_ai_message(
     now_tw: datetime.datetime,
+    slot: str,
     twii: Optional[Dict[str, Any]],
     stock_rows: List[Dict[str, Any]],
     market_news: List[str],
     stock_news: List[str],
+    us_overnight: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Use Gemini 2.5 Flash to compose a concise, actionable mobile LINE message."""
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
@@ -252,7 +340,9 @@ def build_ai_message(
             api_key = key_file.read_text(encoding="utf-8").strip()
 
     if not api_key:
-        return build_fallback_message(now_tw, twii, stock_rows, market_news, stock_news)
+        return build_fallback_message(
+            now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+        )
 
     try:
         from google import genai
@@ -267,28 +357,65 @@ def build_ai_message(
                 f"開{twii.get('open')} 高{twii.get('high')} 低{twii.get('low')}"
             )
 
+        us_str = (
+            "｜".join(f"{u['label']} {u['price']}({u['pct']:+.2f}%)" for u in us_overnight)
+            if us_overnight else "非盤前時段免列"
+        )
+
+        price_lbl = "昨收" if slot == "premarket" else ("收盤" if slot == "postclose" else "現價")
         stock_lines = []
+        total_pnl_wan = 0.0
+        has_hold = False
         for s in stock_rows:
             chg = s["price"] - s["prev_close"]
             pct = (chg / s["prev_close"] * 100) if s["prev_close"] else 0.0
             pos_desc = "待買進觀察"
             if s["role"] == "hold" and s.get("cost"):
+                has_hold = True
                 pnl_pct = (s["price"] - s["cost"]) / s["cost"] * 100
                 pnl_amt = (s["price"] - s["cost"]) * s.get("lots", 0) * 1000 / 10000
+                total_pnl_wan += pnl_amt
                 pos_desc = f"持有{s.get('lots', 0)}張@成本{s['cost']} (帳面{pnl_pct:+.1f}% / {pnl_amt:+.1f}萬)"
             stock_lines.append(
-                f"- {s['stock_id']} {s['name']} | 現價{s['price']:.2f}({pct:+.2f}%) "
+                f"- {s['stock_id']} {s['name']} | {price_lbl}{s['price']:.2f}({chg:+.2f}元 / {pct:+.2f}%) "
                 f"開{s.get('open')} 高{s.get('high')} 低{s.get('low')} 量{s['volume_lots']:,}張 | "
                 f"5MA={s['ma5']}, 20MA={s['ma20']}, 60MA={s['ma60']} | 部位:{pos_desc} | 設定規則:{s.get('note', '')}"
             )
+        portfolio_total_line = f"持股合計帳面損益：{total_pnl_wan:+.1f} 萬元" if has_hold else "無持倉部位"
 
-        prompt = f"""你是台股盤中操盤助理，請根據以下 {now_tw.strftime('%Y-%m-%d %H:%M')} 即時數據與最新新聞，寫一則手機 LINE 通知（純文字格式，不要使用 ** 或 # 等 Markdown 符號，字數控制在 420~680 字內，條理分明易讀）：
+        if slot == "premarket":
+            slot_guidance = (
+                "本次為 08:30 盤前建議：請結合「隔夜美股與台積電ADR表現」與「昨日收盤位階」，"
+                "為每檔個股提供 09:00 開盤操盤劇本（開高進入何區間可先減碼幾張、開低須守何價位、"
+                "以及 6782 視陽開盤後回測何處可小量試單或勿追高）。"
+            )
+        elif slot == "postclose":
+            slot_guidance = (
+                "本次為 13:32 收盤整理資訊：請以俐落好掃視的格式整理今日收盤總覽，每檔必含"
+                "「收盤價（含漲跌元與%）、開/高/低、成交張數、相對5MA/月線/季線位階、持股最新帳面損益%與金額」，"
+                "文末附上「持股合計帳面損益」與今晚盤後籌碼（外資／投信／ETF換股）關注重點與明日預備方向。"
+            )
+        else:
+            slot_guidance = (
+                "本次為盤中即時戰情：請針對當下最新價量與均線位置，給出明確即時動作"
+                "（續抱／趁反彈分批減碼幾張／防守停損價／6782 視陽當下是否適合進場）。"
+            )
 
-[大盤即時]
+        header = _slot_header(now_tw, slot)
+        prompt = f"""你是台股專業操盤助理，請根據以下 {now_tw.strftime('%Y-%m-%d %H:%M')}（時段：{slot}）數據與新聞，寫一則手機 LINE 通知（純文字格式，嚴禁出現 ** 或 # 等 Markdown 符號，字數控制在 450~750 字內，條理清晰易讀）：
+
+[標題]
+{header}
+
+[隔夜美股焦點]
+{us_str}
+
+[台股大盤 ({price_lbl})]
 {twii_str}
 
-[監控個股即時數據]
+[監控個股數據]
 {chr(10).join(stock_lines)}
+({portfolio_total_line})
 
 [大盤最新新聞標題]
 {chr(10).join('- ' + h for h in market_news) if market_news else '無'}
@@ -297,8 +424,9 @@ def build_ai_message(
 {chr(10).join('- ' + h for h in stock_news) if stock_news else '無'}
 
 輸出格式要求：
-1. 第一行標題：`📊 台股 {now_tw.strftime('%m/%d %H:%M')} 盤中戰情` 與大盤現況＋1～2句今日大盤新聞主因。
-2. 逐檔列出以上每一檔股票：現價漲跌%、帳面損益%（待買進寫與5MA/月線位置）、當下明確操作建議（續抱／趁反彈分批減碼幾張／守哪裡／可否分批買進或等回測），若新聞有提到該股/ETF調整請一併精簡帶入（嚴格依數據，不可編造數字）。"""
+1. 第一行使用 `{header}`，緊接列出大盤現況（若為盤前請一併交代隔夜費半／台積電ADR／美股連動影響）與 1～2 句新聞主因。
+2. {slot_guidance}
+3. 逐檔列出以上每一檔個股：{price_lbl}漲跌%、帳面損益%（待買進標明與5MA/月線距離）、明確操作建議，若有相關個股或ETF新聞請精簡帶入；所有數字嚴格依上方數據，不可編造。"""
 
         resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
         text = (resp.text or "").replace("**", "").strip()
@@ -307,25 +435,40 @@ def build_ai_message(
     except Exception as exc:
         print(f"[WARN] Gemini 摘要失敗，改用本地備援模板: {exc}")
 
-    return build_fallback_message(now_tw, twii, stock_rows, market_news, stock_news)
+    return build_fallback_message(
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+    )
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Intraday hourly LINE alert runner")
+    parser = argparse.ArgumentParser(description="Cloud & local LINE stock alert runner")
+    parser.add_argument(
+        "--slot",
+        choices=["auto", "premarket", "intraday", "postclose"],
+        default="auto",
+        help="Execution slot (default: auto by TW time)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print message without pushing to LINE")
     parser.add_argument("--force", action="store_true", help="Send even if market appears closed today")
     args = parser.parse_args()
 
     now_tw = datetime.datetime.now(TW_TZ)
+    slot = resolve_slot(now_tw, args.slot)
     portfolio = load_portfolio_config()
     stock_ids = [str(p["stock_id"]).strip() for p in portfolio]
+
+    if slot == "premarket" and not args.force and is_twse_official_holiday(now_tw.date()):
+        print(f"⏸️ 今日 ({now_tw.strftime('%Y-%m-%d')}) 為台股休市日（證交所行事曆），自動略過 08:30 盤前推播。")
+        return
 
     twii = fetch_yahoo_quote_and_mas("^TWII")
     mis_map = fetch_twse_mis_snapshot(stock_ids + ["0050"])
 
-    if not args.force and not is_twse_trading_day(now_tw.date(), twii, mis_map):
+    if slot != "premarket" and not args.force and not is_twse_trading_day(now_tw.date(), twii, mis_map):
         print(f"⏸️ 今日 ({now_tw.strftime('%Y-%m-%d')}) 非台股交易日或尚未開盤，自動略過 LINE 推播。")
         return
+
+    us_overnight = fetch_us_overnight_snapshot() if slot == "premarket" else None
 
     stock_rows: List[Dict[str, Any]] = []
     for item in portfolio:
@@ -334,7 +477,7 @@ def main():
         if not yf_data:
             continue
         mis = mis_map.get(sid)
-        if mis and mis.get("date") == now_tw.strftime("%Y%m%d"):
+        if slot != "premarket" and mis and mis.get("date") == now_tw.strftime("%Y%m%d"):
             if mis.get("z") is not None:
                 yf_data["price"] = round(mis["z"], 2)
             if mis.get("y") is not None:
@@ -348,15 +491,22 @@ def main():
         stock_rows.append({**item, **yf_data})
 
     if not stock_rows:
-        print("[ERROR] 無法取得任何個股即時報價，中止推播。")
+        print("[ERROR] 無法取得任何個股報價，中止推播。")
         raise SystemExit(1)
 
-    market_news = fetch_google_news_rss("台股 大盤 OR 加權指數 OR 台積電 when:1d", limit=4)
+    if slot == "premarket":
+        mkt_q = "台股 盤前 OR 美股 OR 費半 OR 台積電 ADR when:1d"
+    elif slot == "postclose":
+        mkt_q = "台股 收盤 OR 三大法人 OR 外資 OR 台積電 when:1d"
+    else:
+        mkt_q = "台股 大盤 OR 加權指數 OR 台積電 when:1d"
+
+    market_news = fetch_google_news_rss(mkt_q, limit=4)
     names_query = " OR ".join(str(p["name"]) for p in portfolio[:6])
     stock_news = fetch_google_news_rss(f"({names_query}) when:2d", limit=6)
 
-    msg = build_ai_message(now_tw, twii, stock_rows, market_news, stock_news)
-    print("=== GENERATED LINE MESSAGE ===")
+    msg = build_ai_message(now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight)
+    print(f"=== GENERATED LINE MESSAGE (slot={slot}) ===")
     print(msg)
 
     if args.dry_run:

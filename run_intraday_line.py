@@ -11,8 +11,10 @@ Supports premarket (08:30), intraday (09:30~12:30), and postclose (13:32) slots:
 
 import argparse
 import datetime
+import html
 import json
 import os
+import re
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -101,6 +103,70 @@ def is_twse_official_holiday(today_tw: datetime.date) -> bool:
     except Exception as exc:
         print(f"[WARN] 查詢 TWSE holidaySchedule 略過: {exc}")
     return False
+
+
+def _parse_taipei_suspension_from_html(
+    html_text: str, today_tw: datetime.date
+) -> Optional[str]:
+    """Parse DGPA nds.html and return Taipei's today work-suspension clause if closed."""
+    if not html_text or "無停班停課訊息" in html_text:
+        return None
+
+    m_tbody = re.search(
+        r"<tbody[^>]*class=[\"']?Table_Body[\"']?[^>]*>(.*?)</tbody>",
+        html_text,
+        flags=re.I | re.S,
+    )
+    body = m_tbody.group(1) if m_tbody else html_text
+
+    today_slash = f"{today_tw.month}/{today_tw.day}"
+    today_zh = f"{today_tw.month}月{today_tw.day}日"
+
+    for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>", body, flags=re.I | re.S):
+        tds = re.findall(r"<td\b[^>]*>(.*?)</td>", tr, flags=re.I | re.S)
+        if len(tds) < 2:
+            continue
+        city = html.unescape(re.sub(r"<[^>]+>", " ", tds[0])).strip()
+        if "臺北市" not in city and "台北市" not in city:
+            continue
+
+        raw_status = re.sub(r"<br\s*/?>|</p>", "\n", tds[1], flags=re.I)
+        status_text = html.unescape(re.sub(r"<[^>]+>", " ", raw_status))
+        for clause in re.split(r"[。\n]+", status_text):
+            c = re.sub(r"\s+", " ", clause).strip()
+            if not c or "停止上班" not in c:
+                continue
+            if "照常上班" in c or "尚未列入" in c:
+                continue
+            if any(
+                ev in c
+                for ev in (
+                    "晚上停止上班",
+                    "晚間停止上班",
+                    "今晚停止上班",
+                    "18:00起停止上班",
+                    "18時起停止上班",
+                )
+            ):
+                continue
+            if ("明天" in c or "明日" in c) and (today_slash not in c and today_zh not in c):
+                continue
+            return c
+    return None
+
+
+def check_taipei_typhoon_closure(today_tw: datetime.date) -> Optional[str]:
+    """Query DGPA natural disaster work-suspension page for Taipei City."""
+    url = "https://www.dgpa.gov.tw/typh/daily/nds.html"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=6)
+        if r.status_code != 200:
+            return None
+        r.encoding = "utf-8"
+        return _parse_taipei_suspension_from_html(r.text, today_tw)
+    except Exception as exc:
+        print(f"[WARN] 查詢行政院人事行政總處停班課略過: {exc}")
+        return None
 
 
 def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
@@ -460,6 +526,25 @@ def main():
     if slot == "premarket" and not args.force and is_twse_official_holiday(now_tw.date()):
         print(f"⏸️ 今日 ({now_tw.strftime('%Y-%m-%d')}) 為台股休市日（證交所行事曆），自動略過 08:30 盤前推播。")
         return
+
+    if slot == "premarket" and not args.force:
+        typhoon_notice = check_taipei_typhoon_closure(now_tw.date())
+        if typhoon_notice:
+            msg = (
+                f"🌀 台股 {now_tw.strftime('%m/%d')} 休市通知（颱風／天然災害停班）\n\n"
+                f"臺北市今日宣布停止上班（{typhoon_notice}），依證交所規定台股今日全日休市不開盤。\n\n"
+                "今日 09:30～13:32 整點通報將自動暫停發送，待下一個交易日 08:30 恢復盤前通知，請多留意安全！"
+            )
+            print("=== GENERATED TYPHOON CLOSURE NOTICE ===")
+            print(msg)
+            if args.dry_run:
+                print("[DRY RUN] 已略過實際發送 LINE。")
+                return
+            res = send_line_push(msg)
+            print("LINE push result:", json.dumps(res, ensure_ascii=False))
+            if not res.get("ok"):
+                raise SystemExit(1)
+            return
 
     twii = fetch_yahoo_quote_and_mas("^TWII")
     mis_map = fetch_twse_mis_snapshot(stock_ids + ["0050"])

@@ -1,0 +1,44 @@
+name: Intraday Hourly LINE Stock Alert
+
+on:
+  # 週一至週五台灣時間 09:00 ~ 13:00 整點自動執行 (UTC 01:00 ~ 05:00)
+  schedule:
+    - cron: '0 1-5 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '略過開盤日檢查強制發送測試'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  intraday-line-alert:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: 📦 Install Lightweight Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests google-genai
+
+      - name: 📱 Run Intraday Check & Push LINE Alert
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+        run: |
+          FORCE_FLAG=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
+            FORCE_FLAG="--force"
+          fi
+          python run_intraday_line.py $FORCE_FLAG

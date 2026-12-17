@@ -1,0 +1,134 @@
+"""
+LINE Messaging API Push Notifier
+================================
+Lightweight LINE Official Account push notification helper for hourly market alerts.
+Credentials lookup order:
+1. Explicit arguments (`token`, `user_id`)
+2. Environment variables (`LINE_CHANNEL_ACCESS_TOKEN`, `LINE_USER_ID`)
+3. Local config file: `C:\\Users\\jonathancc_kao\\Vibe_Coding\\Key_No_Release\\line_config.json`
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+import requests
+
+LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
+DEFAULT_LINE_CONFIG_PATH = Path(
+    r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\line_config.json"
+)
+MAX_TEXT_CHUNK_LEN = 4500
+
+
+def load_line_credentials(
+    token: Optional[str] = None,
+    user_id: Optional[str] = None,
+    config_path: Path = DEFAULT_LINE_CONFIG_PATH,
+) -> Tuple[str, str]:
+    """Load LINE Messaging API Channel Access Token and target User ID."""
+    resolved_token = (token or os.environ.get("LINE_CHANNEL_ACCESS_TOKEN") or "").strip()
+    resolved_user = (user_id or os.environ.get("LINE_USER_ID") or "").strip()
+
+    if (not resolved_token or not resolved_user) and config_path.exists():
+        try:
+            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+            if not resolved_token:
+                resolved_token = str(cfg.get("channel_access_token", "") or "").strip()
+            if not resolved_user:
+                resolved_user = str(cfg.get("user_id", "") or "").strip()
+        except Exception:
+            pass
+
+    return resolved_token, resolved_user
+
+
+def _split_text_chunks(message: str, limit: int = MAX_TEXT_CHUNK_LEN) -> List[str]:
+    """Split a long message into LINE-safe chunks (<= 5,000 chars each, <= 5 messages/push)."""
+    text = (message or "").strip()
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text]
+
+    chunks: List[str] = []
+    remaining = text
+    while remaining:
+        if len(remaining) <= limit:
+            chunks.append(remaining)
+            break
+        split_at = remaining.rfind("\n", 0, limit)
+        if split_at <= 0:
+            split_at = limit
+        chunks.append(remaining[:split_at].rstrip())
+        remaining = remaining[split_at:].lstrip()
+    return chunks[:5]
+
+
+def send_line_push(
+    message: str,
+    token: Optional[str] = None,
+    user_id: Optional[str] = None,
+    config_path: Path = DEFAULT_LINE_CONFIG_PATH,
+    timeout: int = 12,
+) -> Dict[str, Any]:
+    """Send a text push message via LINE Messaging API."""
+    resolved_token, resolved_user = load_line_credentials(
+        token=token, user_id=user_id, config_path=config_path
+    )
+    if not resolved_token or not resolved_user:
+        return {
+            "ok": False,
+            "error": (
+                "缺少 LINE 憑證：請設定環境變數 LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID，"
+                f"或建立設定檔 {config_path}"
+            ),
+        }
+
+    chunks = _split_text_chunks(message)
+    if not chunks:
+        return {"ok": False, "error": "訊息內容為空，無法發送 LINE 通知"}
+
+    headers = {
+        "Authorization": f"Bearer {resolved_token}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "to": resolved_user,
+        "messages": [{"type": "text", "text": chunk} for chunk in chunks],
+    }
+
+    try:
+        resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
+        if 200 <= resp.status_code < 300:
+            return {"ok": True, "status_code": resp.status_code, "chunks": len(chunks)}
+        return {
+            "ok": False,
+            "status_code": resp.status_code,
+            "error": f"LINE API HTTP {resp.status_code}: {resp.text[:300]}",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"發送 LINE 推播失敗: {exc}"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Send a LINE Messaging API push notification.")
+    parser.add_argument("--test", action="store_true", help="Send a test ping message")
+    parser.add_argument("--message", "-m", type=str, default="", help="Custom message text to push")
+    args = parser.parse_args()
+
+    msg = args.message.strip()
+    if args.test and not msg:
+        msg = "✅ 分點籌碼盤中即時通知（LINE Messaging API）連線測試成功！"
+    if not msg:
+        parser.error("請指定 --test 或 --message")
+
+    res = send_line_push(msg)
+    print(json.dumps(res, ensure_ascii=False))
+    if not res.get("ok"):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

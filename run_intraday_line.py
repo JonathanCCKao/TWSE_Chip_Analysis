@@ -202,17 +202,23 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         last_open = q.get("open", [None])[-1]
         last_high = q.get("high", [None])[-1]
         last_low = q.get("low", [None])[-1]
-        last_vol = q.get("volume", [0])[-1] or 0
+        vols = [float(x) for x in (q.get("volume") or []) if x is not None]
+        last_vol = vols[-1] if vols else 0.0
+        prev_vols = vols[-6:-1] if len(vols) >= 2 else vols
+        vol_ma5_prev = int((sum(prev_vols) / len(prev_vols)) // 1000) if prev_vols else 0
         prev_bar_close = closes[-2] if len(closes) >= 2 else price
+        prev_day_pct = round((closes[-2] - closes[-3]) / closes[-3] * 100, 2) if len(closes) >= 3 and closes[-3] else 0.0
 
         return {
             "symbol": symbol,
             "price": round(price, 2),
             "prev_close": round(prev_bar_close, 2),
+            "prev_day_pct": prev_day_pct,
             "open": round(float(last_open), 2) if last_open is not None else None,
             "high": round(float(last_high), 2) if last_high is not None else None,
             "low": round(float(last_low), 2) if last_low is not None else None,
             "volume_lots": int(last_vol // 1000),
+            "vol_ma5_prev": vol_ma5_prev,
             "ma5": round(ma5, 2),
             "ma20": round(ma20, 2),
             "ma60": round(ma60, 2),
@@ -316,6 +322,71 @@ def is_twse_trading_day(
     return False
 
 
+def _intraday_volume_weight(now_tw: datetime.datetime, slot: str) -> float:
+    """Return cumulative TWSE intraday volume weight (09:00~09:29 disabled to block false spikes)."""
+    if slot == "premarket":
+        return 0.0
+    if slot == "postclose":
+        return 1.0
+    hm = now_tw.hour * 60 + now_tw.minute
+    if hm < 9 * 60 + 30:
+        return 0.0
+    anchors = [
+        (9 * 60 + 30, 0.25),
+        (10 * 60 + 30, 0.48),
+        (11 * 60 + 30, 0.68),
+        (12 * 60 + 30, 0.84),
+        (13 * 60 + 30, 1.00),
+    ]
+    if hm >= anchors[-1][0]:
+        return 1.0
+    for (t0, w0), (t1, w1) in zip(anchors[:-1], anchors[1:]):
+        if t0 <= hm <= t1:
+            return w0 + (w1 - w0) * (hm - t0) / (t1 - t0)
+    return 0.25
+
+
+def evaluate_intraday_ignition(
+    stock_row: Dict[str, Any], now_tw: datetime.datetime, slot: str
+) -> Dict[str, Any]:
+    """Compute time-weighted estimated volume ratio and ignition / stall radar tag."""
+    vol_ma5_prev = float(stock_row.get("vol_ma5_prev") or 0.0)
+    vol_lots = float(stock_row.get("volume_lots") or 0.0)
+    weight = _intraday_volume_weight(now_tw, slot)
+    if weight <= 0 or vol_ma5_prev <= 0:
+        return {"est_vol_ratio": 0.0, "label": "", "desc": ""}
+
+    est_vol_ratio = round((vol_lots / weight) / vol_ma5_prev, 2)
+    price = float(stock_row.get("price") or 0.0)
+    prev_close = float(stock_row.get("prev_close") or price or 1.0)
+    pct = (price - prev_close) / prev_close * 100.0 if prev_close > 0 else 0.0
+    open_p = stock_row.get("open")
+    is_red = True if open_p is None else (price >= float(open_p))
+    ma5 = float(stock_row.get("ma5") or 0.0)
+    ma20 = float(stock_row.get("ma20") or 0.0)
+    bias20 = ((price - ma20) / ma20 * 100.0) if ma20 > 0 else 0.0
+
+    if est_vol_ratio >= 2.2 and 0.8 <= pct <= 5.5 and is_red and (ma5 <= 0 or price >= ma5) and bias20 <= 12.0:
+        return {
+            "est_vol_ratio": est_vol_ratio,
+            "label": "🚀起漲放量點火",
+            "desc": f"預估均量比 {est_vol_ratio:.2f}x、價未噴遠({pct:+.1f}%)且站上5MA",
+        }
+    if est_vol_ratio >= 2.5 and (bias20 > 12.0 or not is_red):
+        return {
+            "est_vol_ratio": est_vol_ratio,
+            "label": "⚠️高檔爆量警戒",
+            "desc": f"預估均量比 {est_vol_ratio:.2f}x 但高檔或開高走低黑K，防倒貨",
+        }
+    if 1.5 <= est_vol_ratio < 2.2 and is_red and (ma5 <= 0 or price >= ma5) and pct > 0:
+        return {
+            "est_vol_ratio": est_vol_ratio,
+            "label": "🔥盤中溫和量增",
+            "desc": f"預估均量比 {est_vol_ratio:.2f}x 溫和推升",
+        }
+    return {"est_vol_ratio": est_vol_ratio, "label": "", "desc": ""}
+
+
 def _slot_header(now_tw: datetime.datetime, slot: str) -> str:
     if slot == "premarket":
         return f"🌅 台股 {now_tw.strftime('%m/%d %H:%M')} 盤前建議"
@@ -357,6 +428,12 @@ def build_fallback_message(
         chg = s["price"] - s["prev_close"]
         pct = (chg / s["prev_close"] * 100) if s["prev_close"] else 0.0
         ma_tag = f"5MA:{s['ma5']} / 月:{s['ma20']} / 季:{s['ma60']}"
+        ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+        ign_tag = (
+            f"｜量比{ign['est_vol_ratio']:.1f}x {ign['label']}".strip()
+            if ign.get("est_vol_ratio", 0) > 0 and ign.get("label")
+            else (f"｜預估量比{ign['est_vol_ratio']:.1f}x" if ign.get("est_vol_ratio", 0) > 0 else "")
+        )
         ohl_tag = (
             f" 開{s.get('open')}/高{s.get('high')}/低{s.get('low')}"
             if slot == "postclose" and s.get("open") is not None
@@ -368,14 +445,14 @@ def build_fallback_message(
             pnl_amt = (s["price"] - s["cost"]) * s.get("lots", 0) * 1000 / 10000
             total_pnl_wan += pnl_amt
             lines.append(
-                f"▶ {s['stock_id']} {s['name']}｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張\n"
+                f"▶ {s['stock_id']} {s['name']}｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張{ign_tag}\n"
                 f"  持倉{s.get('lots', 0)}張@{s['cost']} ({pnl_pct:+.1f}% / {pnl_amt:+.1f}萬)｜{ma_tag}\n"
                 f"  策略：{s.get('note', '')}"
             )
         else:
             bias20 = (s["price"] - s["ma20"]) / s["ma20"] * 100 if s["ma20"] else 0.0
             lines.append(
-                f"▶ {s['stock_id']} {s['name']}(待買)｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張\n"
+                f"▶ {s['stock_id']} {s['name']}(待買)｜{price_lbl}{s['price']:.2f}({chg:+.2f}/{pct:+.2f}%){ohl_tag} 量{s['volume_lots']:,}張{ign_tag}\n"
                 f"  {ma_tag} (月乖離{bias20:+.1f}%)｜{s.get('note', '')}"
             )
     if slot == "postclose" and has_hold:
@@ -435,6 +512,12 @@ def build_ai_message(
         for s in stock_rows:
             chg = s["price"] - s["prev_close"]
             pct = (chg / s["prev_close"] * 100) if s["prev_close"] else 0.0
+            ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+            ign_str = (
+                f"預估均量比={ign['est_vol_ratio']:.2f}x({ign['label'] or '常態'})"
+                if ign.get("est_vol_ratio", 0) > 0
+                else "盤前/早盤前30分不計算預估量比"
+            )
             pos_desc = "待買進觀察"
             if s["role"] == "hold" and s.get("cost"):
                 has_hold = True
@@ -444,7 +527,7 @@ def build_ai_message(
                 pos_desc = f"持有{s.get('lots', 0)}張@成本{s['cost']} (帳面{pnl_pct:+.1f}% / {pnl_amt:+.1f}萬)"
             stock_lines.append(
                 f"- {s['stock_id']} {s['name']} | {price_lbl}{s['price']:.2f}({chg:+.2f}元 / {pct:+.2f}%) "
-                f"開{s.get('open')} 高{s.get('high')} 低{s.get('low')} 量{s['volume_lots']:,}張 | "
+                f"開{s.get('open')} 高{s.get('high')} 低{s.get('low')} 量{s['volume_lots']:,}張 | {ign_str} | "
                 f"5MA={s['ma5']}, 20MA={s['ma20']}, 60MA={s['ma60']} | 部位:{pos_desc} | 設定規則:{s.get('note', '')}"
             )
         portfolio_total_line = f"持股合計帳面損益：{total_pnl_wan:+.1f} 萬元" if has_hold else "無持倉部位"
@@ -463,8 +546,9 @@ def build_ai_message(
             )
         else:
             slot_guidance = (
-                "本次為盤中即時戰情：請針對當下最新價量與均線位置，給出明確即時動作"
+                "本次為盤中即時戰情：請針對當下最新價量、預估均量比訊號與均線位置，給出明確即時動作"
                 "（續抱／趁反彈分批減碼幾張／防守停損價／6782 視陽當下是否適合進場）。"
+                "若待買進觀察股出現「🚀起漲放量點火」，請明確高亮提醒起漲訊號與以5MA或當日開盤價作為停損基準！"
             )
 
         header = _slot_header(now_tw, slot)
@@ -573,7 +657,9 @@ def main():
                 yf_data["low"] = round(mis["l"], 2)
             if mis.get("v"):
                 yf_data["volume_lots"] = int(mis["v"])
-        stock_rows.append({**item, **yf_data})
+        row = {**item, **yf_data}
+        row["intraday_ignition"] = evaluate_intraday_ignition(row, now_tw, slot)
+        stock_rows.append(row)
 
     if not stock_rows:
         print("[ERROR] 無法取得任何個股報價，中止推播。")

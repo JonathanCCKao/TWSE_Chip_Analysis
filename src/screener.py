@@ -446,7 +446,15 @@ def screen_potential_stocks(
             "rev_mom": rev_mom,
             "rev_yoy": rev_yoy,
             "rev_flag": rev_flag,
-            "stage2_tags": [],
+            "stage2_tags": (
+                ["🔥量比價先行"]
+                if (
+                    vol_ratio >= 1.5
+                    and 0.0 <= bias20 <= 8.0
+                    and (from_high_pct is None or from_high_pct <= -3.0 or bias60 <= 12.0)
+                )
+                else []
+            ),
             "stage2_detail": "",
             "price": round(price, 2),
             "ma20": round(ma20, 2),
@@ -587,7 +595,7 @@ def enrich_top_candidates_with_brokers(
 
     for it in candidates[:top_n]:
         sid = it["stock_id"]
-        tags: List[str] = []
+        tags: List[str] = list(it.get("stage2_tags") or [])
         details: List[str] = []
         delta_score = 0.0
         company_city = get_company_city(sid)

@@ -1170,8 +1170,16 @@ def fetch_volume_profile_and_fundamentals(stock_id: str, anchor_date: Optional[s
                 # 多頭排列判斷 (現價 > 5MA > 20MA > 60MA)
                 is_bullish_alignment = bool(t_close >= t_ma5 >= t_ma20 >= t_ma60)
 
-                # 放量出量判斷
+                # 放量出量判斷（含不含今日之前 5 日均量比與連兩日量增，用於量比價先行起漲偵測）
                 vol_ratio_5 = round(t_vol / t_vol5, 2) if t_vol5 > 0 else 0.0
+                prev5_vol_avg = float(v.iloc[-6:-1].mean()) if len(v) >= 6 else t_vol5
+                vol_ratio_prev5 = round(t_vol / prev5_vol_avg, 2) if prev5_vol_avg > 0 else vol_ratio_5
+                vol_consec_expand = bool(len(v) >= 3 and float(v.iloc[-1]) > float(v.iloc[-2]) > float(v.iloc[-3]))
+
+                prev_close = float(c.iloc[-2]) if len(c) >= 2 else t_close
+                change_pct = round((t_close - prev_close) / prev_close * 100, 2) if prev_close > 0 else 0.0
+                prev2_close = float(c.iloc[-3]) if len(c) >= 3 else prev_close
+                prev_change_pct = round((prev_close - prev2_close) / prev2_close * 100, 2) if prev2_close > 0 else 0.0
                 is_vol_surge = bool((vol_ratio_5 >= 1.3) and (t_vol >= t_vol20))
 
                 # 月線是否翻揚或走平
@@ -1180,6 +1188,9 @@ def fetch_volume_profile_and_fundamentals(stock_id: str, anchor_date: Optional[s
 
                 result["technical_signals"] = {
                     "close": round(t_close, 2),
+                    "prev_close": round(prev_close, 2),
+                    "change_pct": change_pct,
+                    "prev_change_pct": prev_change_pct,
                     "open": round(t_open, 2),
                     "volume": int(t_vol),
                     "ma5": round(t_ma5, 2),
@@ -1188,6 +1199,8 @@ def fetch_volume_profile_and_fundamentals(stock_id: str, anchor_date: Optional[s
                     "vol_ma5": int(t_vol5),
                     "vol_ma20": int(t_vol20),
                     "vol_ratio_5": vol_ratio_5,
+                    "vol_ratio_prev5": vol_ratio_prev5,
+                    "vol_consec_expand": vol_consec_expand,
                     "cross_5_20": cross_5_20,
                     "cross_5_60": cross_5_60,
                     "cross_20_60": cross_20_60,

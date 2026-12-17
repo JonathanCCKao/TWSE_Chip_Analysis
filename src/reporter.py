@@ -1957,11 +1957,13 @@ class ChipReporter:
             ma_info = derived["ma"]
 
             tech = metrics.get("technical_summary", {})
+            ign = derived.get("ignition") or {}
+            ign_suffix = f" **{ign['label']}**：{ign['desc']}" if ign.get("code", "none") != "none" else ""
             tech_line = (
                 f"* **技術面均線與量能**：5MA {fmt_price(tech.get('ma5', 0))} 元 ｜ "
                 f"20MA {fmt_price(tech.get('ma20', 0))} 元 ｜ "
                 f"60MA {fmt_price(tech.get('ma60', 0))} 元 ｜ "
-                f"成交放量比 {vol_info['text']}。{ma_info['desc']}。"
+                f"成交放量比 {vol_info['text']}。{ma_info['desc']}。{ign_suffix}"
             )
 
             # 動態取得隔日沖分點名稱，若無則顯示一般短線獲利了結說明
@@ -2065,7 +2067,7 @@ class ChipReporter:
 * **關鍵神準主力分點（1 年期歷史波段回測認證）**：
   * **🔒 長線囤貨大戶**：{h_str}
   * **🎯 波段神算高手**：{s_str}
-* **技術面與均線結構**：{derived['ma']['desc']}，成交量為 5 日均量之 {derived['volume']['text']}。
+* **技術面與均線結構**：{derived['ma']['desc']}，成交量為 5 日均量之 {derived['volume']['text']}。{(derived.get('ignition') or {}).get('alert_text', '')}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 * **本週五大權威財經焦點 (MoneyDJ ✕ 鉅亨網 Top 5)**：
 {news_md_lines}
@@ -2724,7 +2726,7 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -3086,6 +3088,8 @@ class ChipReporter:
         )
         etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
         etf_prompt = etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
+        ign = derived.get("ignition") or {}
+        ign_prompt = f"{ign['label']} — {ign['desc']}" if ign.get("code", "none") != "none" else "無異常放量起漲訊號"
 
         if mode == "daily":
             m1 = metrics.get("windows_metrics", {}).get(1, {})
@@ -3109,6 +3113,7 @@ class ChipReporter:
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
 - 技術與基本面: {tech_desc} | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 60D籌碼密集峰(POC)={prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元(佔比{prof.get('poc_volume_ratio', 0)}%)
+- 🔥量比價先行偵測: {ign_prompt}
 - ⚠️系統宏觀與大戶校正警示: {'; '.join(macro_signals[:6]) if macro_signals else '中性'}
 - ⏳資料新鮮度提醒: {warnings_line}
 - 🔒長線囤貨大戶: {hoarders_summary}
@@ -3144,6 +3149,7 @@ class ChipReporter:
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
 - 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
+- 🔥量比價先行偵測: {ign_prompt}
 - ⏳資料新鮮度提醒: {warnings_line}
 - 🔒長線囤貨大戶(120~240D): {hoarders_summary}
 - 🎯1年回測認證波段高手: {swing_summary}

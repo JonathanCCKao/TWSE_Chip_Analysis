@@ -1885,7 +1885,11 @@ class QuantEngine:
                 )
 
         # 8. 統一計算所有衍生判讀訊號 (供 reporter 各區塊共用，確保文字與看板 100% 一致)
-        analysis_result["derived_signals"] = derive_signals(analysis_result, self.thresholds)
+        derived_signals = derive_signals(analysis_result, self.thresholds)
+        analysis_result["derived_signals"] = derived_signals
+        ign = derived_signals.get("ignition") or {}
+        if ign.get("alert_text"):
+            analysis_result["macro_signals"].append(ign["alert_text"])
         analysis_result["material_signal"] = self._evaluate_material_signal(analysis_result)
         return analysis_result
 

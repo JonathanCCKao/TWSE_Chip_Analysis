@@ -242,6 +242,130 @@ def classify_sbl(sbl: Dict[str, Any], inst_net: float, vol_lots: float, th: Dict
     return {"code": "neutral", "label": "中性平穩", "desc": desc, "short": "中性平穩", "tone": "neutral"}
 
 
+def classify_volume_ignition(metrics: Dict[str, Any], th: Dict[str, float]) -> Dict[str, Any]:
+    """量比價先行（均量比放大＋價未噴遠）起漲／高檔爆量出貨／隔日沖風險偵測"""
+    empty = {"code": "none", "label": "無異常放量", "desc": "", "tone": "neutral", "alert_text": ""}
+    tech = metrics.get("technical_summary") or {}
+    ratio = tech.get("vol_ratio_prev5")
+    if not _valid(ratio) or ratio <= 0:
+        ratio = tech.get("vol_ratio_5")
+    if not _valid(ratio) or ratio <= 0:
+        return empty
+
+    consec = bool(tech.get("vol_consec_expand", False))
+    if not (ratio >= 2.2 or (ratio >= 1.8 and consec)):
+        return empty
+
+    change_pct = tech.get("change_pct")
+    prev_chg = tech.get("prev_change_pct")
+    ref_price = metrics.get("reference_price") or tech.get("close") or 0.0
+    ma5 = tech.get("ma5") or 0.0
+    ma20 = tech.get("ma20") or 0.0
+    is_red_k = tech.get("is_red_k")
+    bias20 = (
+        ((ref_price - ma20) / ma20 * 100.0)
+        if (_valid(ma20) and ma20 > 0 and _valid(ref_price) and ref_price > 0)
+        else 0.0
+    )
+
+    inst = metrics.get("institutional_summary") or {}
+    inst_net = int(inst.get("institutional_total_net", 0) or 0)
+    w1 = (metrics.get("windows_metrics") or {}).get(1, {})
+    day_trader_ratio = sum(
+        float(b.get("ratio", 0.0) or 0.0)
+        for b in w1.get("top_buyers", [])
+        if "隔日沖" in b.get("tags", [])
+    )
+    dt_ratio = (metrics.get("day_trade_summary") or {}).get("day_trade_ratio")
+    zone = metrics.get("price_zone") or {}
+    is_high = bool(zone.get("is_high_zone")) or (bias20 > 12.0)
+
+    swing_masters = (metrics.get("smart_brokers") or {}).get("swing_masters", [])
+    cert_selling = [
+        s["broker_name"]
+        for s in swing_masters
+        if s.get("is_1y_certified")
+        and s.get("action") == "SELL"
+        and (s.get("net_5d", 0) <= -15 or s.get("net_1d", 0) <= -10)
+    ]
+
+    # 1. 高檔爆量滯漲／出貨警訊
+    if is_high and (
+        is_red_k is False
+        or (_valid(change_pct) and change_pct < 1.5)
+        or inst_net < 0
+        or bool(cert_selling)
+    ):
+        desc = (
+            f"前5日均量比達 {ratio:.2f} 倍，惟位階偏高（月乖離 {bias20:+.1f}%）"
+            f"且出現滯漲或籌碼逢高調節（法人 {inst_net:+,} 張），嚴防主力藉放量拉高出貨！"
+        )
+        return {
+            "code": "high_vol_stall",
+            "label": "⚠️高檔爆量滯漲",
+            "desc": desc,
+            "tone": "bear",
+            "alert_text": f"⚠️ 【高檔爆量滯漲警訊】{desc}",
+        }
+
+    # 2. 低／中檔放量起漲窗口檢查（價未噴遠、前日未漲停、紅K站上5MA、無過高乖離）
+    chg_ok = (_valid(change_pct) and 0.5 <= change_pct <= 5.5) or (change_pct is None and is_red_k is True)
+    prev_ok = (not _valid(prev_chg)) or (prev_chg < 6.5)
+    above_5ma = (not _valid(ma5)) or (ma5 <= 0) or (ref_price >= ma5)
+    if chg_ok and prev_ok and above_5ma and (is_red_k is not False) and (bias20 <= 12.0):
+        chg_str = f"{change_pct:+.2f}%" if _valid(change_pct) else "紅K收漲"
+        real_vol_ratio_prev5 = (
+            round(ratio * max(0.0, 1.0 - float(dt_ratio) / 100.0), 2)
+            if dt_ratio is not None
+            else None
+        )
+        is_dt_heavy = (
+            day_trader_ratio >= th.get("day_trader_ratio", 15.0)
+            or (dt_ratio is not None and float(dt_ratio) >= 50.0)
+            or (real_vol_ratio_prev5 is not None and real_vol_ratio_prev5 < 1.3)
+        )
+        if is_dt_heavy:
+            dt_str = f"{float(dt_ratio):.1f}%" if dt_ratio is not None else "N/A"
+            real_str = (
+                f"、扣當沖實量比 {real_vol_ratio_prev5:.2f} 倍"
+                + ("未達 1.3 倍" if real_vol_ratio_prev5 < 1.3 else "")
+                if real_vol_ratio_prev5 is not None
+                else ""
+            )
+            desc = (
+                f"前5日均量比放大至 {ratio:.2f} 倍且價位未噴遠（{chg_str}），"
+                f"惟隔日沖佔比 {day_trader_ratio:.1f}%／當沖比 {dt_str}{real_str}，屬短線虛量或當沖過熱，嚴防早盤或尾盤倒貨！"
+            )
+            return {
+                "code": "ignition_daytrader",
+                "label": "⚠️放量起漲防當沖／隔日沖",
+                "desc": desc,
+                "tone": "warn",
+                "alert_text": f"⚠️ 【放量起漲防當沖／隔日沖】{desc}",
+            }
+
+        if inst_net >= 0 and not cert_selling:
+            consec_tag = "＋連兩日量增" if consec else ""
+            real_note = (
+                f"（當沖 {float(dt_ratio):.1f}%、扣當沖實量比 {real_vol_ratio_prev5:.2f} 倍）"
+                if real_vol_ratio_prev5 is not None
+                else ""
+            )
+            desc = (
+                f"前5日均量比放大至 {ratio:.2f} 倍{consec_tag}{real_note}，漲幅 {chg_str} 站穩 5MA 且尚未遠離均線"
+                f"（月乖離 {bias20:+.1f}%），法人買超 {inst_net:+,} 張護航，具標準『量比價先行』起漲發動特徵！"
+            )
+            return {
+                "code": "ignition_bull",
+                "label": "🚀量比價先行起漲",
+                "desc": desc,
+                "tone": "bull",
+                "alert_text": f"🚀 【量比價先行・籌碼起漲點火】{desc}",
+            }
+
+    return empty
+
+
 def derive_signals(metrics: Dict[str, Any], th: Dict[str, float]) -> Dict[str, Any]:
     tech = metrics.get("technical_summary") or {}
     inst = metrics.get("institutional_summary") or {}
@@ -260,4 +384,5 @@ def derive_signals(metrics: Dict[str, Any], th: Dict[str, float]) -> Dict[str, A
         "volume": classify_volume(tech, th),
         "ma": classify_ma(tech, ref_price),
         "zone": metrics.get("price_zone") or {},
+        "ignition": classify_volume_ignition(metrics, th),
     }

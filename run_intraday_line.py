@@ -19,16 +19,17 @@ import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from src.line_notifier import send_line_push
+from src.line_notifier import send_line_flex, send_line_push
 
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
+ONLINE_REPORT_URL = "https://jonathancckao.github.io/TWSE_Chip_Analysis/"
 DEFAULT_PORTFOLIO_PATH = Path(
     r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\portfolio_config.json"
 )
@@ -39,6 +40,14 @@ US_OVERNIGHT_SYMBOLS = [
     ("^GSPC", "標普500"),
     ("TSM", "台積電ADR"),
 ]
+BADGE_TONE_STYLES: Dict[str, Dict[str, str]] = {
+    "hot": {"bg": "#D93025", "fg": "#FFFFFF"},
+    "danger": {"bg": "#B91C1C", "fg": "#FFFFFF"},
+    "warn": {"bg": "#EA580C", "fg": "#FFFFFF"},
+    "buy": {"bg": "#2563EB", "fg": "#FFFFFF"},
+    "info": {"bg": "#0284C7", "fg": "#FFFFFF"},
+    "neutral": {"bg": "#E5E7EB", "fg": "#374151"},
+}
 
 
 def resolve_slot(now_tw: datetime.datetime, slot_arg: str) -> str:
@@ -590,6 +599,656 @@ def build_ai_message(
     )
 
 
+def _taiwan_price_color(val: float) -> str:
+    """Return Taiwan stock color convention (red up, green down, gray flat)."""
+    if val > 0:
+        return "#D93025"
+    if val < 0:
+        return "#188038"
+    return "#5F6368"
+
+
+def _clean_news_headline(title: str, max_len: int = 34) -> str:
+    """Strip publisher suffix from Google News RSS title and cap length."""
+    cleaned = re.sub(r"\s*[-｜|]\s*[^-｜|]+$", "", (title or "").strip()).strip()
+    if not cleaned:
+        cleaned = (title or "").strip()
+    if len(cleaned) > max_len:
+        cleaned = cleaned[: max_len - 1] + "…"
+    return cleaned
+
+
+def _format_num_opt(val: Any) -> str:
+    """Format optional float price compactly without trailing zeros if integer-like."""
+    if val is None:
+        return "-"
+    try:
+        return f"{float(val):.2f}".rstrip("0").rstrip(".")
+    except Exception:
+        return "-"
+
+
+def build_fallback_card_insights(
+    now_tw: datetime.datetime,
+    slot: str,
+    twii: Optional[Dict[str, Any]],
+    stock_rows: List[Dict[str, Any]],
+    market_news: List[str],
+    stock_news: List[str],
+    us_overnight: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Deterministic card insights used directly or as merge base for Gemini JSON."""
+    if market_news:
+        market_summary = _clean_news_headline(market_news[0], max_len=34)
+    elif slot == "premarket" and us_overnight:
+        sox = next((u for u in us_overnight if u.get("symbol") == "^SOX"), None)
+        tsm = next((u for u in us_overnight if u.get("symbol") == "TSM"), None)
+        parts = [f"{u['label']}{u['pct']:+.1f}%" for u in (sox, tsm) if u]
+        market_summary = f"隔夜美股：{'、'.join(parts)}" if parts else "關注開盤量價與權值股動向"
+    elif twii:
+        chg = twii["price"] - twii["prev_close"]
+        market_summary = "權值股撐盤偏多震盪" if chg >= 0 else "大盤承壓留意支撐防守"
+    else:
+        market_summary = "盤中即時價量追蹤中"
+
+    stocks_map: Dict[str, Dict[str, str]] = {}
+    spotlight = ""
+    for s in stock_rows:
+        sid = str(s["stock_id"])
+        ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+        label = ign.get("label") or ""
+        chg = float(s["price"]) - float(s["prev_close"])
+        pct = (chg / float(s["prev_close"]) * 100.0) if s.get("prev_close") else 0.0
+
+        if label == "🚀起漲放量點火":
+            badge, tone = "🚀起漲點火", "hot"
+        elif label == "⚠️高檔爆量警戒":
+            badge, tone = "⚠️高檔爆量", "danger"
+        elif label == "🔥盤中溫和量增":
+            badge, tone = "🔥溫和量增", "hot"
+        elif s.get("role") == "watch_buy":
+            badge, tone = "👀待買觀察", "info"
+        else:
+            badge, tone = "🛡️續抱觀察", "neutral"
+
+        raw_note = (s.get("note") or "").strip()
+        if raw_note:
+            action = raw_note if len(raw_note) <= 34 else raw_note[:33] + "…"
+        elif s.get("role") == "watch_buy":
+            action = f"觀察5MA({s.get('ma5')})與月線({s.get('ma20')})支撐"
+        else:
+            action = f"守月線{s.get('ma20')}／季線{s.get('ma60')}"
+
+        stocks_map[sid] = {"badge": badge, "tone": tone, "action": action}
+
+        if not spotlight and (label in ("🚀起漲放量點火", "⚠️高檔爆量警戒") or abs(pct) >= 3.0):
+            tag = label if label else ("強漲" if pct > 0 else "急跌")
+            spotlight = f"{s['name']} {pct:+.2f}%（{tag}），留意關鍵位階"
+            if len(spotlight) > 36:
+                spotlight = spotlight[:35] + "…"
+
+    footer_note = _clean_news_headline(stock_news[0], max_len=42) if stock_news else ""
+    return {
+        "market_summary": market_summary or "盤中即時價量追蹤中",
+        "spotlight": spotlight,
+        "stocks": stocks_map,
+        "footer_note": footer_note,
+    }
+
+
+def generate_ai_card_insights(
+    now_tw: datetime.datetime,
+    slot: str,
+    twii: Optional[Dict[str, Any]],
+    stock_rows: List[Dict[str, Any]],
+    market_news: List[str],
+    stock_news: List[str],
+    us_overnight: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Generate concise structured JSON insights for the Flex dashboard via Gemini 2.5 Flash."""
+    base = build_fallback_card_insights(
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+    )
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        key_file = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gemini_key.txt")
+        if key_file.exists():
+            api_key = key_file.read_text(encoding="utf-8").strip()
+    if not api_key:
+        return base
+
+    try:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        twii_str = "暫無"
+        if twii:
+            chg = twii["price"] - twii["prev_close"]
+            pct = (chg / twii["prev_close"] * 100) if twii["prev_close"] else 0.0
+            twii_str = f"{twii['price']:,.2f} ({chg:+.0f}點 / {pct:+.2f}%)"
+
+        us_str = (
+            "｜".join(f"{u['label']}{u['pct']:+.2f}%" for u in us_overnight)
+            if us_overnight
+            else "無"
+        )
+        price_lbl = "昨收" if slot == "premarket" else ("收盤" if slot == "postclose" else "現價")
+        stock_lines = []
+        for s in stock_rows:
+            chg = s["price"] - s["prev_close"]
+            pct = (chg / s["prev_close"] * 100) if s["prev_close"] else 0.0
+            ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+            ign_str = (
+                f"預估量比={ign['est_vol_ratio']:.2f}x({ign['label'] or '常態'})"
+                if ign.get("est_vol_ratio", 0) > 0
+                else "盤前無量比"
+            )
+            pos_desc = "待買觀察"
+            if s.get("role") == "hold" and s.get("cost"):
+                pnl_pct = (s["price"] - s["cost"]) / s["cost"] * 100
+                pos_desc = f"持有{s.get('lots', 0)}張@{s['cost']}(損益{pnl_pct:+.1f}%)"
+            stock_lines.append(
+                f"- {s['stock_id']} {s['name']} | {price_lbl}{s['price']:.2f}({pct:+.2f}%) "
+                f"量{s['volume_lots']:,}張 {ign_str} | 5MA={s['ma5']}, 月={s['ma20']}, 季={s['ma60']} | "
+                f"{pos_desc} | 規則:{s.get('note', '')}"
+            )
+
+        slot_desc = {
+            "premarket": "08:30 盤前劇本（結合隔夜美股與開高/開低應對價位）",
+            "postclose": "13:32 收盤總結（收盤位階與今晚籌碼觀察重點）",
+            "intraday": "盤中即時戰情（當下減碼/續抱/防守價或試單切入價）",
+        }.get(slot, "盤中即時戰情")
+
+        prompt = f"""你是台股手機即時儀表板的 UX 操盤助理。請依以下 {now_tw.strftime('%Y-%m-%d %H:%M')}（{slot_desc}）數據，輸出精簡 JSON 供 LINE 卡片呈現。
+
+[隔夜美股] {us_str}
+[台股大盤] {twii_str}
+[個股數據]
+{chr(10).join(stock_lines)}
+[大盤新聞] {'；'.join(market_news[:4]) if market_news else '無'}
+[個股新聞] {'；'.join(stock_news[:5]) if stock_news else '無'}
+
+輸出 JSON 規格（嚴格遵守字數上限與鍵名，純繁體中文，不可含 Markdown）：
+{{
+  "market_summary": "大盤或美股連動 1 句核心原因（<=30字，不可空）",
+  "spotlight": "最需注意的異常/訊號/大波動標的 1 句提醒（<=36字；若無特別異動回傳空字串 \"\"）",
+  "stocks": {{
+    "<代號>": {{
+      "badge": "含1個Emoji的簡短行動標籤（<=6字，如 ⚡減碼區 / 🛡️續抱 / 🎯等回測 / 🚨破防線 / 🚀起漲點）",
+      "tone": "僅限 hot | danger | warn | buy | info | neutral",
+      "action": "1句具體操作指令含關鍵價位或張數（<=32字，不可重複價格與損益%）"
+    }}
+  }},
+  "footer_note": "1句最重要的個股新聞或盤後籌碼提醒（<=42字，無則回傳 \"\"）"
+}}"""
+
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config={"response_mime_type": "application/json"},
+        )
+        raw = (resp.text or "").strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            return base
+
+        ms = str(parsed.get("market_summary") or "").strip()
+        if ms:
+            base["market_summary"] = ms[:34]
+
+        sp = parsed.get("spotlight")
+        if isinstance(sp, str):
+            base["spotlight"] = sp.strip()[:40]
+
+        fn = parsed.get("footer_note")
+        if isinstance(fn, str):
+            base["footer_note"] = fn.strip()[:48]
+
+        ai_stocks = parsed.get("stocks")
+        if isinstance(ai_stocks, dict):
+            for s in stock_rows:
+                sid = str(s["stock_id"])
+                item = ai_stocks.get(sid)
+                if not isinstance(item, dict):
+                    continue
+                b_txt = str(item.get("badge") or "").strip()
+                t_val = str(item.get("tone") or "").strip()
+                a_txt = str(item.get("action") or "").strip()
+                if b_txt:
+                    base["stocks"][sid]["badge"] = b_txt[:10]
+                if t_val in BADGE_TONE_STYLES:
+                    base["stocks"][sid]["tone"] = t_val
+                if a_txt:
+                    base["stocks"][sid]["action"] = a_txt[:38]
+    except Exception as exc:
+        print(f"[WARN] Gemini 卡片摘要失敗，改用本地備援: {exc}")
+
+    # Deterministic override for high-priority volume ignition / stall radar signals
+    for s in stock_rows:
+        sid = str(s["stock_id"])
+        ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+        label = ign.get("label") or ""
+        if label == "🚀起漲放量點火":
+            base["stocks"][sid]["badge"] = "🚀起漲點火"
+            base["stocks"][sid]["tone"] = "hot"
+        elif label == "⚠️高檔爆量警戒":
+            base["stocks"][sid]["badge"] = "⚠️高檔爆量"
+            base["stocks"][sid]["tone"] = "danger"
+
+    return base
+
+
+def _validate_flex_no_empty_text(node: Any, path: str = "root") -> List[str]:
+    """Verify LINE Flex schema constraints (no empty text strings, no box inside baseline)."""
+    errors: List[str] = []
+    if isinstance(node, dict):
+        ntype = node.get("type")
+        if ntype == "text":
+            txt = node.get("text")
+            if not isinstance(txt, str) or not txt.strip():
+                errors.append(f"{path}: empty or non-string text")
+        if ntype == "box" and node.get("layout") == "baseline":
+            for idx, ch in enumerate(node.get("contents") or []):
+                if isinstance(ch, dict) and ch.get("type") == "box":
+                    errors.append(f"{path}.contents[{idx}]: box inside baseline layout")
+        for k, v in node.items():
+            errors.extend(_validate_flex_no_empty_text(v, f"{path}.{k}"))
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            errors.extend(_validate_flex_no_empty_text(item, f"{path}[{idx}]"))
+    return errors
+
+
+def build_flex_dashboard(
+    now_tw: datetime.datetime,
+    slot: str,
+    twii: Optional[Dict[str, Any]],
+    stock_rows: List[Dict[str, Any]],
+    insights: Dict[str, Any],
+    us_overnight: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[str, Dict[str, Any]]:
+    """Build Plan A single-bubble mobile LINE Flex Dashboard and lock-screen altText."""
+    total_pnl_wan = 0.0
+    has_hold = False
+    enriched: List[Dict[str, Any]] = []
+    for s in stock_rows:
+        price = float(s["price"])
+        prev_close = float(s["prev_close"])
+        chg = price - prev_close
+        pct = (chg / prev_close * 100.0) if prev_close else 0.0
+        pnl_pct = 0.0
+        pnl_amt = 0.0
+        if s.get("role") == "hold" and s.get("cost"):
+            has_hold = True
+            cost = float(s["cost"])
+            lots = float(s.get("lots", 0))
+            pnl_pct = (price - cost) / cost * 100.0
+            pnl_amt = (price - cost) * lots * 1000.0 / 10000.0
+            total_pnl_wan += pnl_amt
+        enriched.append(
+            {
+                **s,
+                "_chg": chg,
+                "_pct": pct,
+                "_pnl_pct": pnl_pct,
+                "_pnl_amt": pnl_amt,
+            }
+        )
+
+    # Lock-screen notification preview (altText, <= 400 chars)
+    slot_icon = "🌅" if slot == "premarket" else ("🔔" if slot == "postclose" else "📊")
+    alt_parts = [now_tw.strftime("%H:%M")]
+    if slot == "premarket" and us_overnight:
+        sox = next((u for u in us_overnight if u.get("symbol") == "^SOX"), None)
+        if sox:
+            alt_parts.append(f"費半{sox['pct']:+.1f}%")
+    if twii:
+        twii_pct = (
+            (twii["price"] - twii["prev_close"]) / twii["prev_close"] * 100.0
+            if twii.get("prev_close")
+            else 0.0
+        )
+        alt_parts.append(f"台股{twii_pct:+.1f}%")
+    if has_hold:
+        alt_parts.append(f"損益{total_pnl_wan:+.1f}萬")
+
+    movers = sorted(enriched, key=lambda x: abs(x["_pct"]), reverse=True)
+    movers_str = " ".join(f"{m['name']}{m['_pct']:+.1f}%" for m in movers)
+    alt_text = f"{slot_icon} {'｜'.join(alt_parts)}"
+    if movers_str:
+        alt_text = f"{alt_text}｜{movers_str}"
+    if len(alt_text) > 395:
+        alt_text = alt_text[:392] + "..."
+
+    # Header section
+    header_contents: List[Dict[str, Any]] = []
+    top_row_contents: List[Dict[str, Any]] = [
+        {
+            "type": "text",
+            "text": _slot_header(now_tw, slot),
+            "weight": "bold",
+            "size": "sm",
+            "color": "#FFFFFF",
+            "flex": 7,
+        }
+    ]
+    if has_hold:
+        top_row_contents.append(
+            {
+                "type": "text",
+                "text": f"總損益 {total_pnl_wan:+.1f}萬",
+                "weight": "bold",
+                "size": "xs",
+                "color": "#FF8A80" if total_pnl_wan >= 0 else "#81C995",
+                "align": "end",
+                "flex": 4,
+            }
+        )
+    header_contents.append(
+        {"type": "box", "layout": "horizontal", "alignItems": "center", "contents": top_row_contents}
+    )
+
+    if twii:
+        twii_chg = twii["price"] - twii["prev_close"]
+        twii_pct = (twii_chg / twii["prev_close"] * 100.0) if twii.get("prev_close") else 0.0
+        twii_lbl = "昨收" if slot == "premarket" else "加權"
+        header_contents.append(
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "alignItems": "center",
+                "spacing": "sm",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": f"{twii_lbl} {twii['price']:,.0f}",
+                        "weight": "bold",
+                        "size": "xl",
+                        "color": "#FFFFFF",
+                        "flex": 0,
+                    },
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "flex": 0,
+                        "backgroundColor": _taiwan_price_color(twii_chg),
+                        "cornerRadius": "4px",
+                        "paddingStart": "6px",
+                        "paddingEnd": "6px",
+                        "paddingTop": "2px",
+                        "paddingBottom": "2px",
+                        "contents": [
+                            {
+                                "type": "text",
+                                "text": f"{twii_chg:+.0f} ({twii_pct:+.2f}%)",
+                                "weight": "bold",
+                                "size": "xs",
+                                "color": "#FFFFFF",
+                            }
+                        ],
+                    },
+                ],
+            }
+        )
+
+    if slot == "premarket" and us_overnight:
+        us_boxes = []
+        for u in us_overnight[:4]:
+            short_lbl = u["label"].replace("那斯達克", "那指").replace("標普500", "標普").replace("台積電ADR", "台積ADR")
+            us_boxes.append(
+                {
+                    "type": "text",
+                    "text": f"{short_lbl} {u['pct']:+.1f}%",
+                    "size": "xxs",
+                    "weight": "bold",
+                    "color": "#FF8A80" if u["pct"] >= 0 else "#81C995",
+                    "flex": 1,
+                    "align": "center",
+                }
+            )
+        if us_boxes:
+            header_contents.append(
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "backgroundColor": "#1E2F4D",
+                    "cornerRadius": "6px",
+                    "paddingTop": "5px",
+                    "paddingBottom": "5px",
+                    "paddingStart": "4px",
+                    "paddingEnd": "4px",
+                    "contents": us_boxes,
+                }
+            )
+
+    market_summary = (insights.get("market_summary") or "").strip() or "盤中即時追蹤中"
+    header_contents.append(
+        {
+            "type": "text",
+            "text": market_summary,
+            "size": "xs",
+            "color": "#C5D4EC",
+            "wrap": True,
+        }
+    )
+
+    # Body section
+    body_contents: List[Dict[str, Any]] = []
+    spotlight = (insights.get("spotlight") or "").strip()
+    if spotlight:
+        body_contents.append(
+            {
+                "type": "box",
+                "layout": "vertical",
+                "backgroundColor": "#FFF8E1",
+                "cornerRadius": "8px",
+                "paddingAll": "8px",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": f"🔥 重點：{spotlight}",
+                        "size": "xs",
+                        "weight": "bold",
+                        "color": "#92400E",
+                        "wrap": True,
+                    }
+                ],
+            }
+        )
+
+    stock_insights = insights.get("stocks") or {}
+    for idx, s in enumerate(enriched):
+        if idx > 0 or spotlight:
+            body_contents.append({"type": "separator", "color": "#E5E7EB"})
+
+        sid = str(s["stock_id"])
+        si = stock_insights.get(sid) or {}
+        badge_txt = (si.get("badge") or "").strip() or ("👀待買觀察" if s.get("role") == "watch_buy" else "🛡️續抱觀察")
+        tone_key = si.get("tone") if si.get("tone") in BADGE_TONE_STYLES else "neutral"
+        tone_style = BADGE_TONE_STYLES[tone_key]
+        action_txt = (si.get("action") or "").strip() or (s.get("note") or "依均線紀律操作")
+
+        chg = s["_chg"]
+        pct = s["_pct"]
+        price_color = _taiwan_price_color(chg)
+
+        if s.get("role") == "hold" and s.get("cost"):
+            mid_text = f"損益 {s['_pnl_pct']:+.1f}% ({s['_pnl_amt']:+.1f}萬)"
+            mid_color = _taiwan_price_color(s["_pnl_amt"])
+        else:
+            ma5 = float(s.get("ma5") or 0.0)
+            ma20 = float(s.get("ma20") or 0.0)
+            bias5 = ((float(s["price"]) - ma5) / ma5 * 100.0) if ma5 > 0 else 0.0
+            bias20 = ((float(s["price"]) - ma20) / ma20 * 100.0) if ma20 > 0 else 0.0
+            mid_text = f"距5MA {bias5:+.1f}%｜月 {bias20:+.1f}%"
+            mid_color = "#4B5563"
+
+        ign = s.get("intraday_ignition") or evaluate_intraday_ignition(s, now_tw, slot)
+        est_ratio = float(ign.get("est_vol_ratio") or 0.0)
+        if slot == "premarket":
+            right_metric = f"月{_format_num_opt(s.get('ma20'))} 季{_format_num_opt(s.get('ma60'))}"
+        elif est_ratio > 0:
+            right_metric = f"量比 {est_ratio:.2f}x"
+        else:
+            right_metric = f"量 {int(s.get('volume_lots') or 0):,}張"
+
+        card_rows: List[Dict[str, Any]] = [
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "alignItems": "center",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": f"{sid} {s['name']}",
+                        "weight": "bold",
+                        "size": "md",
+                        "color": "#111827",
+                        "flex": 5,
+                    },
+                    {
+                        "type": "text",
+                        "text": f"{float(s['price']):.2f} ({pct:+.2f}%)",
+                        "weight": "bold",
+                        "size": "md",
+                        "color": price_color,
+                        "align": "end",
+                        "flex": 5,
+                    },
+                ],
+            },
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "alignItems": "center",
+                "spacing": "sm",
+                "contents": [
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "flex": 0,
+                        "backgroundColor": tone_style["bg"],
+                        "cornerRadius": "4px",
+                        "paddingStart": "6px",
+                        "paddingEnd": "6px",
+                        "paddingTop": "2px",
+                        "paddingBottom": "2px",
+                        "contents": [
+                            {
+                                "type": "text",
+                                "text": badge_txt,
+                                "size": "xxs",
+                                "weight": "bold",
+                                "color": tone_style["fg"],
+                            }
+                        ],
+                    },
+                    {
+                        "type": "text",
+                        "text": mid_text,
+                        "size": "xs",
+                        "weight": "bold",
+                        "color": mid_color,
+                        "flex": 1,
+                    },
+                    {
+                        "type": "text",
+                        "text": right_metric,
+                        "size": "xs",
+                        "color": "#6B7280",
+                        "flex": 0,
+                        "align": "end",
+                    },
+                ],
+            },
+            {
+                "type": "text",
+                "text": f"▸ {action_txt}",
+                "size": "xs",
+                "color": "#374151",
+                "wrap": True,
+            },
+        ]
+
+        if slot == "postclose":
+            ohl_line = (
+                f"開{_format_num_opt(s.get('open'))} 高{_format_num_opt(s.get('high'))} 低{_format_num_opt(s.get('low'))}"
+                f"｜量{int(s.get('volume_lots') or 0):,}張"
+                f"｜5M:{_format_num_opt(s.get('ma5'))} 月:{_format_num_opt(s.get('ma20'))} 季:{_format_num_opt(s.get('ma60'))}"
+            )
+            card_rows.append(
+                {
+                    "type": "text",
+                    "text": ohl_line,
+                    "size": "xxs",
+                    "color": "#6B7280",
+                    "wrap": True,
+                }
+            )
+
+        body_contents.append(
+            {
+                "type": "box",
+                "layout": "vertical",
+                "spacing": "xs",
+                "contents": card_rows,
+            }
+        )
+
+    footer_note = (insights.get("footer_note") or "").strip()
+    if footer_note:
+        body_contents.append({"type": "separator", "color": "#E5E7EB"})
+        body_contents.append(
+            {
+                "type": "text",
+                "text": f"📌 {footer_note}",
+                "size": "xxs",
+                "color": "#6B7280",
+                "wrap": True,
+            }
+        )
+
+    bubble: Dict[str, Any] = {
+        "type": "bubble",
+        "size": "giga",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#162238",
+            "paddingAll": "14px",
+            "spacing": "sm",
+            "contents": header_contents,
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "12px",
+            "spacing": "md",
+            "contents": body_contents,
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "10px",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "color": "#162238",
+                    "height": "sm",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 開啟線上完整籌碼戰報",
+                        "uri": ONLINE_REPORT_URL,
+                    },
+                }
+            ],
+        },
+    }
+    return alt_text, bubble
+
+
 def main():
     parser = argparse.ArgumentParser(description="Cloud & local LINE stock alert runner")
     parser.add_argument(
@@ -600,6 +1259,7 @@ def main():
     )
     parser.add_argument("--dry-run", action="store_true", help="Print message without pushing to LINE")
     parser.add_argument("--force", action="store_true", help="Send even if market appears closed today")
+    parser.add_argument("--text-only", action="store_true", help="Send plain-text report instead of Flex dashboard")
     args = parser.parse_args()
 
     now_tw = datetime.datetime.now(TW_TZ)
@@ -676,15 +1336,39 @@ def main():
     names_query = " OR ".join(str(p["name"]) for p in portfolio[:6])
     stock_news = fetch_google_news_rss(f"({names_query}) when:2d", limit=6)
 
-    msg = build_ai_message(now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight)
-    print(f"=== GENERATED LINE MESSAGE (slot={slot}) ===")
-    print(msg)
+    fallback_msg = build_fallback_message(
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+    )
+
+    if args.text_only:
+        msg = build_ai_message(now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight)
+        print(f"=== GENERATED LINE MESSAGE (slot={slot}, mode=text) ===")
+        print(msg)
+        if args.dry_run:
+            print("[DRY RUN] 已略過實際發送 LINE。")
+            return
+        res = send_line_push(msg)
+        print("LINE push result:", json.dumps(res, ensure_ascii=False))
+        if not res.get("ok"):
+            raise SystemExit(1)
+        return
+
+    insights = generate_ai_card_insights(
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+    )
+    alt_text, flex_bubble = build_flex_dashboard(
+        now_tw, slot, twii, stock_rows, insights, us_overnight=us_overnight
+    )
+    print(f"=== GENERATED LINE FLEX DASHBOARD (slot={slot}) ===")
+    print("altText:", alt_text)
+    print("insights:", json.dumps(insights, ensure_ascii=False))
 
     if args.dry_run:
+        print("flexBubble bytes:", len(json.dumps(flex_bubble, ensure_ascii=False).encode("utf-8")))
         print("[DRY RUN] 已略過實際發送 LINE。")
         return
 
-    res = send_line_push(msg)
+    res = send_line_flex(alt_text, flex_bubble, fallback_text=fallback_msg)
     print("LINE push result:", json.dumps(res, ensure_ascii=False))
     if not res.get("ok"):
         raise SystemExit(1)

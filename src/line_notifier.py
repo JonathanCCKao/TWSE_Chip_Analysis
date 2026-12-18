@@ -112,6 +112,79 @@ def send_line_push(
         return {"ok": False, "error": f"發送 LINE 推播失敗: {exc}"}
 
 
+def send_line_flex(
+    alt_text: str,
+    flex_contents: Dict[str, Any],
+    fallback_text: Optional[str] = None,
+    token: Optional[str] = None,
+    user_id: Optional[str] = None,
+    config_path: Path = DEFAULT_LINE_CONFIG_PATH,
+    timeout: int = 12,
+) -> Dict[str, Any]:
+    """Send a LINE Flex Message push notification, with optional plain-text fallback."""
+    resolved_token, resolved_user = load_line_credentials(
+        token=token, user_id=user_id, config_path=config_path
+    )
+    if not resolved_token or not resolved_user:
+        return {
+            "ok": False,
+            "error": (
+                "缺少 LINE 憑證：請設定環境變數 LINE_CHANNEL_ACCESS_TOKEN / LINE_USER_ID，"
+                f"或建立設定檔 {config_path}"
+            ),
+        }
+
+    safe_alt_text = (" ".join((alt_text or "").split())).strip()
+    if not safe_alt_text:
+        safe_alt_text = "台股即時整點通報"
+    if len(safe_alt_text) > 400:
+        safe_alt_text = safe_alt_text[:397] + "..."
+
+    headers = {
+        "Authorization": f"Bearer {resolved_token}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "to": resolved_user,
+        "messages": [
+            {
+                "type": "flex",
+                "altText": safe_alt_text,
+                "contents": flex_contents,
+            }
+        ],
+    }
+
+    err_msg = ""
+    status_code: Optional[int] = None
+    try:
+        resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
+        status_code = resp.status_code
+        if 200 <= resp.status_code < 300:
+            return {"ok": True, "status_code": resp.status_code, "type": "flex"}
+        err_msg = f"LINE API HTTP {resp.status_code}: {resp.text[:300]}"
+    except Exception as exc:
+        err_msg = f"發送 LINE Flex 推播失敗: {exc}"
+
+    if fallback_text:
+        print(f"[WARN] Flex 推播失敗，改用純文字備援: {err_msg}")
+        fb_res = send_line_push(
+            fallback_text,
+            token=resolved_token,
+            user_id=resolved_user,
+            config_path=config_path,
+            timeout=timeout,
+        )
+        fb_res["fallback"] = True
+        fb_res["flex_error"] = err_msg
+        return fb_res
+
+    out: Dict[str, Any] = {"ok": False, "error": err_msg}
+    if status_code is not None:
+        out["status_code"] = status_code
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description="Send a LINE Messaging API push notification.")
     parser.add_argument("--test", action="store_true", help="Send a test ping message")

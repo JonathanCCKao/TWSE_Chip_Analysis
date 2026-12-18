@@ -1980,6 +1980,11 @@ class ChipReporter:
                 f"\n* **📅 ETF 換股／權重調整窗口**：{etf_reb.get('summary_text', '')}（留意投信規則性換股買賣壓對短線價格的干擾）。"
                 if etf_reb.get("is_in_rebalance_window") else ""
             )
+            cb_sum = metrics.get("cb_summary", {}) or {}
+            cb_fb_line = (
+                f"\n* **📌 可轉債(CB)籌碼狀態**：{cb_sum.get('tag', '')} — {cb_sum.get('summary_text', '')}"
+                if cb_sum.get("has_active_cb") else ""
+            )
 
             return f"""# 【{stock_label}】籌碼主力當日戰術快報
 
@@ -1992,7 +1997,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{cb_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2037,6 +2042,11 @@ class ChipReporter:
                 f"\n* **📅 ETF 換股／權重調整窗口**：{etf_reb.get('summary_text', '')}（留意被動調權重與主動換股過渡期影響）。"
                 if etf_reb.get("is_in_rebalance_window") else ""
             )
+            cb_sum = metrics.get("cb_summary", {}) or {}
+            cb_fb_line = (
+                f"\n* **📌 可轉債(CB)籌碼狀態**：{cb_sum.get('tag', '')} — {cb_sum.get('summary_text', '')}"
+                if cb_sum.get("has_active_cb") else ""
+            )
 
             return f"""# 【{stock_label}】多維度籌碼主力意圖戰略週報
 
@@ -2050,7 +2060,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計高達 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}
+* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}
 
 ---
 
@@ -2466,6 +2476,23 @@ class ChipReporter:
             </div>
         """
 
+        cb_sum = metrics.get("cb_summary", {}) or {}
+        cb_card_note = ""
+        if cb_sum.get("has_active_cb"):
+            cb_tone = cb_sum.get("tone", "info")
+            if cb_tone == "warn":
+                cb_bg, cb_fg, cb_bd = "#fff7ed", "#c2410c", "#fed7aa"
+            elif cb_tone in ("bull", "info"):
+                cb_bg, cb_fg, cb_bd = "#eff6ff", "#1d4ed8", "#bfdbfe"
+            else:
+                cb_bg, cb_fg, cb_bd = "#f8fafc", "#475569", "#e2e8f0"
+            cb_card_note = (
+                f'<div style="margin-top:8px;padding:7px 10px;border-radius:6px;'
+                f'font-size:0.78rem;line-height:1.45;background:{cb_bg};color:{cb_fg};'
+                f'border:1px solid {cb_bd};"><strong>{cb_sum.get("tag", "")}</strong>｜'
+                f'{cb_sum.get("summary_text", "")}</div>'
+            )
+
         card_margin = f"""
             <div class="radar-card">
                 <div class="radar-card-title">📈 融資融券散戶動態</div>
@@ -2495,6 +2522,7 @@ class ChipReporter:
                         <div class="radar-val" style="font-size:0.85rem;">{sediment_status}</div>
                     </div>
                 </div>
+                {cb_card_note}
             </div>
         """
 
@@ -3088,6 +3116,8 @@ class ChipReporter:
         )
         etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
         etf_prompt = etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
+        cb_sum = metrics.get("cb_summary", {}) or {}
+        cb_prompt = f"{cb_sum.get('tag', '')} ({cb_sum.get('summary_text', '')})" if cb_sum.get("has_active_cb") else "無流通可轉債"
         ign = derived.get("ignition") or {}
         ign_prompt = f"{ign['label']} — {ign['desc']}" if ign.get("code", "none") != "none" else "無異常放量起漲訊號"
 
@@ -3109,6 +3139,7 @@ class ChipReporter:
 [量化事實(嚴禁矛盾)]
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']}) | 連買賣趨勢: {inst_trend_prompt}
 - 📅ETF成分股與換股窗口: {etf_prompt}
+- 📌可轉債(CB)籌碼狀態: {cb_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3145,6 +3176,7 @@ class ChipReporter:
 [宏觀與1年回測主力結構(嚴禁矛盾)]
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}% | 連買賣趨勢: {inst_trend_prompt}
 - 📅ETF成分股與換股窗口: {etf_prompt}
+- 📌可轉債(CB)籌碼狀態: {cb_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})

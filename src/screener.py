@@ -11,8 +11,14 @@ import yfinance as yf
 import pandas as pd
 
 from src.db import ChipDatabase
-from src.collector import fetch_day_trading_ratio, fetch_historical_range_brokers, _fetch_dispersion_norway
+from src.collector import (
+    fetch_day_trading_ratio,
+    fetch_historical_range_brokers,
+    fetch_margin_trading,
+    _fetch_dispersion_norway,
+)
 from src.geo_broker import get_company_city, is_geo_broker
+from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
 
 logger = logging.getLogger(__name__)
 
@@ -512,6 +518,7 @@ def screen_floor_rebound_alerts(
     - 若 chips.db 內已有認證 BOTTOM_BUYER / WAVE_WHALE 買底神手，同步標註共振加分
     """
     alerts: List[Dict[str, Any]] = []
+    cb_map = fetch_active_cb_map()
     for sid, meta in universe.items():
         hist = db.get_tdcc_weekly_history(sid, limit=12)
         df = ohlcv_map.get(sid)
@@ -553,6 +560,7 @@ def screen_floor_rebound_alerts(
             pass
 
         score = 50.0 + min(20.0, abs(min(bias60, 0.0))) + min(15.0, o200_4w * 4.0) + (15.0 if bottom_masters else 0.0)
+        cb_ctx = evaluate_cb_context(sid, current_price=round(price, 2), cb_map=cb_map) if sid in cb_map else {}
         alerts.append({
             "stock_id": sid,
             "stock_name": meta.get("stock_name", sid),
@@ -566,6 +574,8 @@ def screen_floor_rebound_alerts(
             "u10_4w": u10_4w,
             "rise_streak": rise_streak,
             "bottom_masters": bottom_masters[:3],
+            "cb_summary": cb_ctx,
+            "cb_tag": cb_ctx.get("short_tag", "") if cb_ctx else "",
             "score": round(min(100.0, score), 1),
         })
 
@@ -592,6 +602,7 @@ def enrich_top_candidates_with_brokers(
             day_traders = json.loads(tpath.read_text(encoding="utf-8")).get("day_traders", [])
         except Exception:
             pass
+    cb_map = fetch_active_cb_map()
 
     for it in candidates[:top_n]:
         sid = it["stock_id"]
@@ -640,6 +651,23 @@ def enrich_top_candidates_with_brokers(
                 delta_score -= 10.0
         except Exception:
             pass
+
+        if sid in cb_map:
+            try:
+                m_data = fetch_margin_trading(sid)
+                cb_ctx = evaluate_cb_context(
+                    sid,
+                    current_price=float(it.get("price") or 0.0),
+                    margin_data=m_data,
+                    cb_map=cb_map,
+                )
+                it["cb_summary"] = cb_ctx
+                if cb_ctx.get("short_tag"):
+                    tags.append(cb_ctx["short_tag"])
+                if cb_ctx.get("detail_compact"):
+                    details.append(cb_ctx["detail_compact"])
+            except Exception:
+                pass
 
         it["stage2_tags"] = tags
         it["stage2_detail"] = " ｜ ".join(details)

@@ -412,7 +412,7 @@ def fetch_institutional_investors(stock_id: str) -> Optional[Dict[str, Any]]:
 
 
 def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
-    """抓取最新融資融券動態"""
+    """抓取最新融資融券動態（含近5日現券償還 / 券買統計供 CB 套利檢測）"""
     url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcn/zcn.djhtm?a={stock_id}"
     try:
         r = _safe_get(url, timeout=15, retries=2)
@@ -422,21 +422,31 @@ def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
         soup = BeautifulSoup(r.text, "html.parser")
         rows = soup.find_all("tr")
         found_header = False
+        rows_5 = []
         for row in rows:
             tds = [td.get_text(strip=True) for td in row.find_all(["td", "th"])]
             if len(tds) >= 15 and tds[0] == "日期" and "買進" in tds[1]:
                 found_header = True
                 continue
             if found_header and len(tds) >= 15:
-                return {
-                    "date": tds[0],
-                    "iso_date": roc_to_iso(tds[0]),
-                    "margin_balance": int(_clean_number(tds[4])),
-                    "margin_diff": int(_clean_number(tds[5])),
-                    "short_balance": int(_clean_number(tds[11])),
-                    "short_diff": int(_clean_number(tds[12])),
-                    "short_margin_ratio": _clean_number(tds[13])
-                }
+                rows_5.append(tds)
+                if len(rows_5) >= 5:
+                    break
+        if rows_5:
+            latest = rows_5[0]
+            return {
+                "date": latest[0],
+                "iso_date": roc_to_iso(latest[0]),
+                "margin_balance": int(_clean_number(latest[4])),
+                "margin_diff": int(_clean_number(latest[5])),
+                "short_balance": int(_clean_number(latest[11])),
+                "short_diff": int(_clean_number(latest[12])),
+                "short_margin_ratio": _clean_number(latest[13]),
+                "short_buy_today": int(_clean_number(latest[9])),
+                "short_repay_today": int(_clean_number(latest[10])),
+                "short_buy_5d": sum(int(_clean_number(r[9])) for r in rows_5),
+                "short_repay_5d": sum(int(_clean_number(r[10])) for r in rows_5),
+            }
     except Exception as e:
         logger.error(f"抓取 {stock_id} 融資融券資料異常: {e}")
     return None

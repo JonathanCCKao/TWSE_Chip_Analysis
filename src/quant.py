@@ -10,6 +10,7 @@ from src.collector import fetch_historical_range_brokers, fetch_broker_daily_led
 from src.geo_broker import get_company_city, is_geo_broker
 from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
 from src.etf_pool import get_stock_etf_rebalance_context
+from src.cb_tracker import evaluate_cb_context
 
 from datetime import datetime
 
@@ -1475,6 +1476,7 @@ class QuantEngine:
             "dispersion_summary": dispersion_data or {},
             "profile_summary": profile_data or {},
             "etf_rebalance_summary": {},
+            "cb_summary": {},
             "macro_signals": [],
             "data_warnings": data_warnings
         }
@@ -1883,6 +1885,27 @@ class QuantEngine:
                 analysis_result["macro_signals"].append(
                     f"📅 【ETF定期審核/換股窗口提醒】本股為 {etf_str} 成分股，正值／鄰近 {window_desc}，須留意投信因成分股審核或權重再平衡引發的短線機械式換手波動。"
                 )
+
+        # 7.6 檢查流通可轉債 (CB) 餘額與近5日現券償還 (券償) 套利壓盤或賣回作價訊號
+        try:
+            cb_ctx = evaluate_cb_context(
+                stock_id=stock_id,
+                current_price=float(ref_price or 0.0),
+                margin_data=margin_data,
+                anchor_date=anchor_date,
+            )
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} 可轉債(CB)狀態異常: {e}")
+            cb_ctx = {}
+        analysis_result["cb_summary"] = cb_ctx
+        if cb_ctx.get("status_code") == "arbitrage_pressure":
+            analysis_result["macro_signals"].append(
+                f"⚠️ 【CB套利壓盤警戒】{cb_ctx['summary_text']}；代表 CB 套利／轉換盤持續釋出賣壓，須提防高檔壓盤、劇烈震盪與假高券資比誘多。"
+            )
+        elif cb_ctx.get("status_code") == "put_catalyst":
+            analysis_result["macro_signals"].append(
+                f"💎 【CB潛在作價觀察】{cb_ctx['summary_text']}；尚有大額未轉換且無明顯券償壓盤，留意拉抬作價行情。"
+            )
 
         # 8. 統一計算所有衍生判讀訊號 (供 reporter 各區塊共用，確保文字與看板 100% 一致)
         derived_signals = derive_signals(analysis_result, self.thresholds)

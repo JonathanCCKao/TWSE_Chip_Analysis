@@ -54,6 +54,16 @@ def _stock_link(stock_id: str, stock_name: str) -> str:
     )
 
 
+def _stage2_pill_style(tag: str) -> str:
+    """Return semantic inline CSS style for stage2 / CB badges."""
+    t = (tag or "").strip()
+    if t.startswith("⚠️") or t.startswith("🚨"):
+        return "background:#fff7ed;color:#c2410c;border-color:#fed7aa;"
+    if t.startswith("💎") or t.startswith("📌"):
+        return "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;"
+    return "background:#ecfdf5;color:#047857;border-color:#a7f3d0;"
+
+
 def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
     if not items:
         return '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">本週無完全符合嚴格條件之標的</td></tr>'
@@ -70,7 +80,10 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
             rev_str = f'<div style="font-size:0.74rem;color:{r_col};margin-top:2px;">{it.get("rev_flag", "")} YoY {it["rev_yoy"]:+.1f}% / MoM {it.get("rev_mom", 0):+.1f}%</div>'
         s2_str = ""
         if it.get("stage2_tags"):
-            s2_pills = " ".join(f'<span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">{t}</span>' for t in it["stage2_tags"])
+            s2_pills = " ".join(
+                f'<span class="etf-pill" style="{_stage2_pill_style(t)}">{t}</span>'
+                for t in it["stage2_tags"]
+            )
             s2_str = f'<div style="margin-top:3px;">{s2_pills}</div>'
         stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
         rows_html += f"""
@@ -151,11 +164,13 @@ def _render_floor_alert_rows(items: List[Dict[str, Any]]) -> str:
     rows = ""
     for i, it in enumerate(items, 1):
         etf_html = _build_etf_pills(it["etfs"])
+        cb_tag = (it.get("cb_tag") or "").strip()
+        cb_pill = f' <span class="etf-pill" style="{_stage2_pill_style(cb_tag)}">{cb_tag}</span>' if cb_tag else ""
         bm_str = "、".join(it["bottom_masters"]) if it.get("bottom_masters") else "大戶連升承接"
         rows += f"""
         <tr>
             <td><strong>#{i}</strong></td>
-            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong><br><div style="margin-top:4px;">{etf_html}</div></td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{cb_pill}<br><div style="margin-top:4px;">{etf_html}</div></td>
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#16a34a;">60MA {it['bias60']:+.1f}% ｜ 距半年低 +{it['from_low_pct']:.1f}%</small></td>
             <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}%</small></td>

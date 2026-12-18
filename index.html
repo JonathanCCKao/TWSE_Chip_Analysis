@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股籌碼戰報總覽｜線上互動報告入口</title>
+  <style>
+    :root {
+      --navy: #162238;
+      --navy-2: #1e2f4d;
+      --bg: #f3f5f9;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #111827;
+      --muted: #6b7280;
+      --red: #d93025;
+      --blue: #2563eb;
+      --amber-bg: #fff8e1;
+      --amber-fg: #92400e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
+      color: #ffffff;
+      padding: 20px 16px 18px;
+      box-shadow: 0 2px 10px rgba(22, 34, 56, 0.18);
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      letter-spacing: 0.02em;
+    }
+    .status-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      color: #e2e8f0;
+    }
+    .sub {
+      margin: 6px 0 12px;
+      font-size: 0.85rem;
+      color: #c5d4ec;
+    }
+    .search-box {
+      width: 100%;
+      max-width: 420px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .search-box::placeholder { color: #cbd5e1; }
+    .search-box:focus { background: rgba(255, 255, 255, 0.18); border-color: #93c5fd; }
+    main {
+      padding: 16px;
+    }
+    .screener-card {
+      background: var(--card);
+      border: 1px solid #fde68a;
+      border-left: 5px solid #ea580c;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .screener-main {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .screener-kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #c2410c;
+      margin-bottom: 2px;
+    }
+    .screener-card h2 {
+      margin: 0;
+      font-size: 1.12rem;
+    }
+    .screener-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #334155;
+      margin: 6px 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-core {
+      border-color: #bfdbfe;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .stock-title {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .sid {
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .sname {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .pills {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill-core {
+      background: #fee2e2;
+      color: var(--red);
+    }
+    .pill-date {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      text-decoration: none;
+      text-align: center;
+      transition: opacity 0.15s ease;
+    }
+    .btn:active { opacity: 0.8; }
+    .btn-primary {
+      background: var(--navy);
+      color: #ffffff;
+    }
+    .btn-secondary {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+    }
+    .btn-accent {
+      background: var(--red);
+      color: #ffffff;
+      padding: 10px 18px;
+      white-space: nowrap;
+    }
+    .btn-disabled {
+      background: #f3f4f6;
+      color: #9ca3af;
+      cursor: default;
+    }
+    details.history {
+      border-top: 1px dashed var(--border);
+      padding-top: 8px;
+      margin-top: 2px;
+    }
+    details.history summary {
+      cursor: pointer;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+      list-style: none;
+      user-select: none;
+    }
+    details.history summary::-webkit-details-marker { display: none; }
+    .history-list {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .history-list li a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: #374151;
+      font-size: 0.82rem;
+      background: #f8fafc;
+    }
+    .history-list li a:hover { background: #eef2ff; }
+    .history-list .arrow { margin-left: auto; color: #9ca3af; font-weight: 700; }
+    .tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .tag-daily { background: #e0e7ff; color: #3730a3; }
+    .tag-weekly { background: #dcfce7; color: #166534; }
+    .tag-screener { background: #ffedd5; color: #9a3412; }
+    .archive-section {
+      margin-top: 22px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .archive-section > summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #475569;
+    }
+    .archived-grid { margin-top: 12px; }
+    footer {
+      text-align: center;
+      padding: 18px 16px 28px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .empty-msg {
+      display: none;
+      text-align: center;
+      padding: 28px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="header-top">
+        <h1>📊 台股籌碼戰報總覽</h1>
+        <span class="status-pill">最新報表：2026-12-17</span>
+      </div>
+      <p class="sub">一鍵開啟日報分點明細、集保大戶週報與互動 K 線圖（手機／桌面自適應）</p>
+      <input id="stockFilter" class="search-box" type="search" placeholder="🔍 快速篩選代號或股名（如 9933、視陽）..." autocomplete="off" />
+    </div>
+  </header>
+
+  <main class="wrap">
+    
+        <section class="screener-card">
+          <div class="screener-main">
+            <div>
+              <div class="screener-kicker">🔥 本週量化嚴選潛力標的</div>
+              <h2>潛力股籌碼掃描週報</h2>
+              <div class="screener-meta">最新掃描基準日：2026-12-04（共收錄 2 期）</div>
+            </div>
+            <a class="btn btn-accent" href="reports/screener/weekly_screener_20261204.html">立即閱讀 ➔</a>
+          </div>
+          <details class="history"><summary>歷屆潛力股掃描（近 1 期）</summary><ul class="history-list"><li><a href="reports/screener/weekly_screener_20261127.html"><span class="tag tag-screener">掃描</span><span>2026-11-27</span><span class="arrow">›</span></a></li></ul></details>
+        </section>
+
+    <div class="section-title">
+      <span>🎯 目前自選追蹤標的（8 檔）</span>
+    </div>
+    <div id="emptyHint" class="empty-msg">找不到符合關鍵字的標的</div>
+    <section class="grid" id="activeGrid">
+      
+      <article class="card card-core" data-stock="9933 中鼎">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">9933</span>
+            <span class="sname">中鼎</span>
+          </div>
+          <div class="pills"><span class="pill pill-core">核心追蹤</span><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/9933/2026-12/daily_report_9933_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/9933/2026-12/weekly_report_9933_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 44 份，檢視近 10 筆）</summary>
+          <ul class="history-list"><li><a href="reports/9933/2026-12/daily_report_9933_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/weekly_report_9933_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/daily_report_9933_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li><li><a href="reports/9933/2026-12/weekly_report_9933_20261207.html"><span class="tag tag-weekly">週報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card card-core" data-stock="2618 長榮航">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">2618</span>
+            <span class="sname">長榮航</span>
+          </div>
+          <div class="pills"><span class="pill pill-core">核心追蹤</span><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/2618/2026-12/daily_report_2618_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/2618/2026-12/weekly_report_2618_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 12 份，檢視近 9 筆）</summary>
+          <ul class="history-list"><li><a href="reports/2618/2026-12/daily_report_2618_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/weekly_report_2618_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/2618/2026-12/daily_report_2618_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card card-core" data-stock="2301 光寶科">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">2301</span>
+            <span class="sname">光寶科</span>
+          </div>
+          <div class="pills"><span class="pill pill-core">核心追蹤</span><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/2301/2026-12/daily_report_2301_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/2301/2026-12/weekly_report_2301_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 55 份，檢視近 10 筆）</summary>
+          <ul class="history-list"><li><a href="reports/2301/2026-12/daily_report_2301_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/weekly_report_2301_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/daily_report_2301_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li><li><a href="reports/2301/2026-12/weekly_report_2301_20261207.html"><span class="tag tag-weekly">週報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card card-core" data-stock="6782 視陽">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">6782</span>
+            <span class="sname">視陽</span>
+          </div>
+          <div class="pills"><span class="pill pill-core">核心追蹤</span><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/6782/2026-12/daily_report_6782_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/6782/2026-12/weekly_report_6782_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 56 份，檢視近 10 筆）</summary>
+          <ul class="history-list"><li><a href="reports/6782/2026-12/daily_report_6782_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/weekly_report_6782_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/daily_report_6782_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li><li><a href="reports/6782/2026-12/weekly_report_6782_20261207.html"><span class="tag tag-weekly">週報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="1303 南亞">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">1303</span>
+            <span class="sname">南亞</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/1303/2026-12/daily_report_1303_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/1303/2026-12/weekly_report_1303_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 54 份，檢視近 10 筆）</summary>
+          <ul class="history-list"><li><a href="reports/1303/2026-12/daily_report_1303_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/weekly_report_1303_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/daily_report_1303_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li><li><a href="reports/1303/2026-12/weekly_report_1303_20261207.html"><span class="tag tag-weekly">週報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="2474 可成">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">2474</span>
+            <span class="sname">可成</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/2474/2026-12/daily_report_2474_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/2474/2026-12/weekly_report_2474_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 12 份，檢視近 9 筆）</summary>
+          <ul class="history-list"><li><a href="reports/2474/2026-12/daily_report_2474_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/weekly_report_2474_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/2474/2026-12/daily_report_2474_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="2603 長榮">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">2603</span>
+            <span class="sname">長榮</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/2603/2026-12/daily_report_2603_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/2603/2026-12/weekly_report_2603_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 12 份，檢視近 9 筆）</summary>
+          <ul class="history-list"><li><a href="reports/2603/2026-12/daily_report_2603_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/weekly_report_2603_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/2603/2026-12/daily_report_2603_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="6235 華孚">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">6235</span>
+            <span class="sname">華孚</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/17</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/6235/2026-12/daily_report_6235_20261217.html">📈 最新日報 (12/17)</a>
+          <a class="btn btn-secondary" href="reports/6235/2026-12/weekly_report_6235_20261211.html">📊 最新週報 (12/11)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 7 份，檢視近 7 筆）</summary>
+          <ul class="history-list"><li><a href="reports/6235/2026-12/daily_report_6235_20261217.html"><span class="tag tag-daily">日報</span><span>2026-12-17</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/daily_report_6235_20261216.html"><span class="tag tag-daily">日報</span><span>2026-12-16</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/daily_report_6235_20261215.html"><span class="tag tag-daily">日報</span><span>2026-12-15</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/daily_report_6235_20261214.html"><span class="tag tag-daily">日報</span><span>2026-12-14</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/weekly_report_6235_20261211.html"><span class="tag tag-weekly">週報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/daily_report_6235_20261211.html"><span class="tag tag-daily">日報</span><span>2026-12-11</span><span class="arrow">›</span></a></li><li><a href="reports/6235/2026-12/daily_report_6235_20261210.html"><span class="tag tag-daily">日報</span><span>2026-12-10</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+    </section>
+
+    
+      <details class="archive-section">
+        <summary>📁 歷史／非目前自選追蹤標的（5 檔）</summary>
+        <div class="grid archived-grid">
+          
+      <article class="card" data-stock="3005 神基">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">3005</span>
+            <span class="sname">神基</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/09</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/3005/2026-12/daily_report_3005_20261209.html">📈 最新日報 (12/09)</a>
+          <a class="btn btn-secondary" href="reports/3005/2026-12/weekly_report_3005_20261207.html">📊 最新週報 (12/07)</a>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 47 份，檢視近 10 筆）</summary>
+          <ul class="history-list"><li><a href="reports/3005/2026-12/daily_report_3005_20261209.html"><span class="tag tag-daily">日報</span><span>2026-12-09</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/daily_report_3005_20261208.html"><span class="tag tag-daily">日報</span><span>2026-12-08</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/weekly_report_3005_20261207.html"><span class="tag tag-weekly">週報</span><span>2026-12-07</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/daily_report_3005_20261207.html"><span class="tag tag-daily">日報</span><span>2026-12-07</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/weekly_report_3005_20261204.html"><span class="tag tag-weekly">週報</span><span>2026-12-04</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/daily_report_3005_20261203.html"><span class="tag tag-daily">日報</span><span>2026-12-03</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/daily_report_3005_20261202.html"><span class="tag tag-daily">日報</span><span>2026-12-02</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-12/daily_report_3005_20261201.html"><span class="tag tag-daily">日報</span><span>2026-12-01</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-11/daily_report_3005_20261130.html"><span class="tag tag-daily">日報</span><span>2026-11-30</span><span class="arrow">›</span></a></li><li><a href="reports/3005/2026-11/weekly_report_3005_20261127.html"><span class="tag tag-weekly">週報</span><span>2026-11-27</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="3105 穩懋">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">3105</span>
+            <span class="sname">穩懋</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/07</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/3105/2026-12/daily_report_3105_20261207.html">📈 最新日報 (12/07)</a>
+          <span class="btn btn-disabled">📊 尚無週報</span>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 1 份，檢視近 1 筆）</summary>
+          <ul class="history-list"><li><a href="reports/3105/2026-12/daily_report_3105_20261207.html"><span class="tag tag-daily">日報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="3293 鈊象">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">3293</span>
+            <span class="sname">鈊象</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/07</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/3293/2026-12/daily_report_3293_20261207.html">📈 最新日報 (12/07)</a>
+          <span class="btn btn-disabled">📊 尚無週報</span>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 1 份，檢視近 1 筆）</summary>
+          <ul class="history-list"><li><a href="reports/3293/2026-12/daily_report_3293_20261207.html"><span class="tag tag-daily">日報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="3717 聯嘉投控">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">3717</span>
+            <span class="sname">聯嘉投控</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/07</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/3717/2026-12/daily_report_3717_20261207.html">📈 最新日報 (12/07)</a>
+          <span class="btn btn-disabled">📊 尚無週報</span>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 3 份，檢視近 3 筆）</summary>
+          <ul class="history-list"><li><a href="reports/3717/2026-12/daily_report_3717_20261207.html"><span class="tag tag-daily">日報</span><span>2026-12-07</span><span class="arrow">›</span></a></li><li><a href="reports/3717/2026-12/daily_report_3717_20261203.html"><span class="tag tag-daily">日報</span><span>2026-12-03</span><span class="arrow">›</span></a></li><li><a href="reports/3717/2026-12/daily_report_3717_20261202.html"><span class="tag tag-daily">日報</span><span>2026-12-02</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+      <article class="card" data-stock="6271 同欣電">
+        <div class="card-head">
+          <div class="stock-title">
+            <span class="sid">6271</span>
+            <span class="sname">同欣電</span>
+          </div>
+          <div class="pills"><span class="pill pill-date">更新 12/07</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="reports/6271/2026-12/daily_report_6271_20261207.html">📈 最新日報 (12/07)</a>
+          <span class="btn btn-disabled">📊 尚無週報</span>
+        </div>
+        
+        <details class="history">
+          <summary>歷史戰報（共 1 份，檢視近 1 筆）</summary>
+          <ul class="history-list"><li><a href="reports/6271/2026-12/daily_report_6271_20261207.html"><span class="tag tag-daily">日報</span><span>2026-12-07</span><span class="arrow">›</span></a></li></ul>
+        </details>
+      </article>
+        </div>
+      </details>
+  </main>
+
+  <footer class="wrap">
+    更新時間：2026-12-18 15:34 (TW) ｜ TWSE Chip Strategy Agent
+  </footer>
+
+  <script>
+    (function () {
+      const input = document.getElementById('stockFilter');
+      const cards = Array.from(document.querySelectorAll('.card'));
+      const emptyHint = document.getElementById('emptyHint');
+      if (!input) return;
+      input.addEventListener('input', function () {
+        const q = this.value.trim().toLowerCase();
+        let visibleActive = 0;
+        cards.forEach(function (card) {
+          const hit = !q || (card.dataset.stock || '').includes(q);
+          card.style.display = hit ? '' : 'none';
+          if (hit && card.closest('#activeGrid')) visibleActive++;
+        });
+        if (emptyHint) emptyHint.style.display = (q && visibleActive === 0) ? 'block' : 'none';
+      });
+    })();
+  </script>
+</body>
+</html>

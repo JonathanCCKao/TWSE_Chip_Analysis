@@ -1,10 +1,7 @@
 name: Intraday Hourly LINE Stock Alert
 
 on:
-  # 週一至週五台灣時間 08:30(盤前)、09:30~12:30(盤中)、13:32(收盤) 自動執行 (UTC = 台灣時間 - 8)
-  schedule:
-    - cron: '30 0-4 * * 1-5'
-    - cron: '32 5 * * 1-5'
+  # 由 Google Apps Script (LineAlert.gs) 雲端定時器準時觸發 (週一至週五 08:30 盤前 / 09:30~12:30 盤中 / 13:32 收盤)，避免 GitHub 免費版原生 cron 略過或延遲重複觸發
   workflow_dispatch:
     inputs:
       slot:

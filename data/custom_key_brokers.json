@@ -470,5 +470,247 @@
         "on_sell_tone": "warn"
       }
     ]
+  },
+  "3293": {
+    "stock_name": "鈊象",
+    "dna_label": "無CB・低波動純鎖碼箱型股",
+    "summary_rule": "60日均振幅僅3.05%、當沖31.9%、籌碼極乾淨；遇認證賣頂分點（H2盲測T+10下跌率70.6%）建議果斷獲利調節70%~100%，勿留半倉回吐。",
+    "brokers": [
+      {
+        "broker_name": "台灣摩根士丹利",
+        "category": "swing_accum",
+        "role": "第一大外資鎖碼主帥",
+        "stats": "H2大買+18,183張；近1M領軍+6,613張",
+        "min_1d_lots": 200,
+        "min_5d_lots": 600,
+        "on_buy_action": "核心外資主帥續囤，多頭架構穩健；回測月線800附近有守可偏多布局。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "核心外資主帥轉賣調節，箱型上緣獲利賣壓升高，建議提高停利水位。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "美商高盛",
+        "category": "swing_accum",
+        "role": "波段趨勢外資",
+        "stats": "H2累計買超+6,990張",
+        "min_1d_lots": 150,
+        "min_5d_lots": 450,
+        "on_buy_action": "趨勢外資持續加碼，配合低當沖環境有利緩步推升。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資轉調節，短線留意區間震盪壓回。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "摩根大通",
+        "category": "swing_accum",
+        "role": "波段撐盤外資",
+        "stats": "H2累計買超+5,819張",
+        "min_1d_lots": 150,
+        "min_5d_lots": 450,
+        "on_buy_action": "外資波段買盤進駐，回測支撐區具承接力道。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資調節，避免追高並檢視5MA防守。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "玉山證券",
+        "category": "swing_accum",
+        "role": "本土純囤貨實戶",
+        "stats": "H1淨買+3,176張（純度80%）",
+        "min_1d_lots": 40,
+        "min_5d_lots": 120,
+        "on_buy_action": "高純度本土長線買盤續囤，下檔具籌碼穩定度。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "本土長線純囤分點鬆動調節，留意區間轉弱訊號。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "群益金鼎-萬華",
+        "category": "swing_accum",
+        "role": "高純度鎖碼分點",
+        "stats": "H1淨買+496張（純度83%）",
+        "min_1d_lots": 15,
+        "min_5d_lots": 45,
+        "on_buy_action": "高純度在地實戶偏多吸籌，可作為低接輔助確認。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "高純度分點轉賣，短線宜保守。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "新加坡商瑞銀",
+        "category": "cb_counter",
+        "role": "外資調節／賣頂指標",
+        "stats": "H2大賣-8,475張；H1大賣T+5下跌率70%（均-2.5%）",
+        "min_1d_lots": 150,
+        "min_5d_lots": 450,
+        "on_buy_action": "主要外資賣方轉買回補，籌碼壓力顯著減輕。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "低波動箱型股遇瑞銀重砍（歷史T+5下跌率70%），建議果斷獲利調節70%~100%！",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "國泰-敦南",
+        "category": "cb_counter",
+        "role": "認證波段賣頂指標",
+        "stats": "H1大賣T+5下跌率69%（均-1.8%，r=+0.42）",
+        "min_1d_lots": 30,
+        "min_5d_lots": 90,
+        "on_buy_action": "",
+        "on_buy_tone": "neutral",
+        "on_sell_action": "高勝率賣頂席位調節（歷史T+5下跌率69%），箱型高檔建議果斷減碼停利。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "元大證券",
+        "category": "cb_counter",
+        "role": "高檔壓盤指標",
+        "stats": "H1大賣T+5下跌率73%",
+        "min_1d_lots": 150,
+        "min_5d_lots": 400,
+        "on_buy_action": "",
+        "on_buy_tone": "neutral",
+        "on_sell_action": "元大重賣後歷史T+5下跌率73%，勿追高並留意拉回測試月線。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "統一-新竹",
+        "category": "cb_counter",
+        "role": "認證波段賣頂分點",
+        "stats": "H1大賣T+5下跌率80%（均-1.8%）",
+        "min_1d_lots": 25,
+        "min_5d_lots": 70,
+        "on_buy_action": "",
+        "on_buy_tone": "neutral",
+        "on_sell_action": "認證高檔賣頂分點出手（歷史T+5下跌率80%），短線宜優先獲利了結。",
+        "on_sell_tone": "warn"
+      }
+    ]
+  },
+  "3491": {
+    "stock_name": "昇達科",
+    "dna_label": "6.9億小股本 ✕ CB作價觀察 ✕ 高當沖震盪股",
+    "summary_rule": "昇達科三(12億/100%, 轉換價1,788元=0.92x, 券償低無套利壓盤)；60日均振幅7.36%，爆量紅K(≥1.5x)T+5勝率0%（均-10.2%）嚴禁追高；融資暴增≥223張隔日早盤逢高調節，大減≥223張T+5勝率70%。",
+    "brokers": [
+      {
+        "broker_name": "永豐金-匯立",
+        "category": "swing_accum",
+        "role": "頂級純囤貨點火手",
+        "stats": "H1淨買+2,158張（純度84%）；大買T+5勝率86%（均+7.8%）",
+        "min_1d_lots": 50,
+        "min_5d_lots": 150,
+        "on_buy_action": "頂級實戶進場點火（歷史T+5均+7.8%）；勿追爆量紅K，改等回測5MA/月線切入。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "核心純囤實戶鬆動調節，高波動股嚴防急速回檔，建議減碼保留彈性。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "美商高盛",
+        "category": "swing_accum",
+        "role": "近期領軍外資買方",
+        "stats": "近1M買超第1名+818張",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "外資領軍點火，留意昇達科三轉換價1,788元附近作價力道；忌追爆量長紅。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "領軍外資轉調節，短線動能易降溫，留意月線支撐。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "花旗環球",
+        "category": "swing_accum",
+        "role": "H2主力波段外資",
+        "stats": "H2累計買超+975張",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "波段外資持續承接，回測均線支撐具低接參考價值。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資承接轉弱，保守應對高位震盪。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "富邦證券",
+        "category": "swing_accum",
+        "role": "H2本土波段買盤",
+        "stats": "H2累計買超+956張",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "本土波段資金撐盤，配合融資大減時尤具反彈勝率。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "本土買盤轉調節，留意高位籌碼鬆動。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "國泰證券",
+        "category": "swing_accum",
+        "role": "高勝率點火分點",
+        "stats": "H1大買T+5勝率89%（均+10.2%）",
+        "min_1d_lots": 30,
+        "min_5d_lots": 90,
+        "on_buy_action": "高勝率買盤出現（歷史T+5均+10.2%），若非當日爆量長紅可逢震盪關注。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "點火分點獲利了結，避免追價並觀察回測幅度。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "摩根大通",
+        "category": "cb_counter",
+        "role": "H2最大壓盤外資",
+        "stats": "H2大賣-3,413張；近1M續賣-251張",
+        "min_1d_lots": 80,
+        "min_5d_lots": 250,
+        "on_buy_action": "最大壓盤外資轉買，籌碼反壓明顯緩解，波段空間打開。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "最大提款外資續砍，高檔追價風險高；多頭架構可先逢高減碼30%~50%保留核心。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "台灣摩根士丹利",
+        "category": "cb_counter",
+        "role": "H2主要調節外資",
+        "stats": "H2大賣-1,954張",
+        "min_1d_lots": 80,
+        "min_5d_lots": 250,
+        "on_buy_action": "大摩停止倒貨轉買，有助推升多頭續航。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "大摩續調節，高波動股易伴隨劇烈震盪，建議嚴守連2日破月線防守。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "美林",
+        "category": "cb_counter",
+        "role": "外資波段調節指標",
+        "stats": "H2大賣-1,152張；近1M-141張",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "外資賣壓轉向回補，具正向參考意義。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資調節賣壓浮現，勿追高改等支撐確認。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "國泰-松江",
+        "category": "cb_counter",
+        "role": "認證高檔賣頂分點",
+        "stats": "H1淨賣-665張；大賣T+5下跌率80%",
+        "min_1d_lots": 15,
+        "min_5d_lots": 45,
+        "on_buy_action": "",
+        "on_buy_tone": "neutral",
+        "on_sell_action": "認證賣頂分點出貨（歷史T+5下跌率80%），隔日09:05~09:45早盤急拉宜分批減碼。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "台新-城東",
+        "category": "short_margin",
+        "role": "融資短打同步指標",
+        "stats": "H1融資相關係數 r=+0.55",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "融資短打情緒升溫指標；若當日融資暴增≥223張，嚴防隔日早盤開高殺低（100%高>收）。",
+        "on_buy_tone": "warn",
+        "on_sell_action": "融資短打浮額退場，若配合融資大減≥223張反易醞釀T+5反彈（勝率70%）。",
+        "on_sell_tone": "info"
+      }
+    ]
   }
 }

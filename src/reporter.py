@@ -1985,6 +1985,17 @@ class ChipReporter:
                 f"\n* **📌 可轉債(CB)籌碼狀態**：{cb_sum.get('tag', '')} — {cb_sum.get('summary_text', '')}"
                 if cb_sum.get("has_active_cb") else ""
             )
+            cw_fb = metrics.get("custom_broker_watch", {}) or {}
+            cw_alerts = cw_fb.get("alerts") or []
+            cw_fb_line = (
+                "\n* **👁️ 專屬關鍵分點異動提醒**："
+                + cw_fb.get("overall_action_summary", "")
+                + "".join(
+                    f"\n  * **{a['broker_name']}**（{a['role']}｜1D {a['net_1d']:+,} / 5D {a['net_5d']:+,}張）：{a['action']}"
+                    for a in cw_alerts[:4]
+                )
+                if cw_alerts else ""
+            )
 
             return f"""# 【{stock_label}】籌碼主力當日戰術快報
 
@@ -1997,7 +2008,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{cb_fb_line}
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{cb_fb_line}{cw_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2047,6 +2058,17 @@ class ChipReporter:
                 f"\n* **📌 可轉債(CB)籌碼狀態**：{cb_sum.get('tag', '')} — {cb_sum.get('summary_text', '')}"
                 if cb_sum.get("has_active_cb") else ""
             )
+            cw_fb = metrics.get("custom_broker_watch", {}) or {}
+            cw_alerts = cw_fb.get("alerts") or []
+            cw_fb_line = (
+                "\n* **👁️ 專屬關鍵分點異動提醒**："
+                + cw_fb.get("overall_action_summary", "")
+                + "".join(
+                    f"\n  * **{a['broker_name']}**（{a['role']}｜1D {a['net_1d']:+,} / 5D {a['net_5d']:+,}張）：{a['action']}"
+                    for a in cw_alerts[:4]
+                )
+                if cw_alerts else ""
+            )
 
             return f"""# 【{stock_label}】多維度籌碼主力意圖戰略週報
 
@@ -2060,7 +2082,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計高達 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}
+* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{cw_fb_line}
 
 ---
 
@@ -2754,10 +2776,66 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲", "專屬關鍵分點", "CB套利", "CB潛在"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
+
+        # 專屬關鍵分點異動追蹤 UX 卡片（置頂於摘要區，一眼看懂後續走勢推演與進出場建議）
+        cw = metrics.get("custom_broker_watch", {}) or {}
+        cw_alerts = cw.get("alerts") or []
+        if cw.get("has_profile") and cw_alerts:
+            import html as _html_mod
+            cw_tone = cw.get("overall_tone", "neutral")
+            if cw_tone == "danger":
+                cw_border, cw_bg, cw_head_fg = "#dc2626", "#fef2f2", "#991b1b"
+            elif cw_tone == "warn":
+                cw_border, cw_bg, cw_head_fg = "#ea580c", "#fff7ed", "#9a3412"
+            elif cw_tone == "bull":
+                cw_border, cw_bg, cw_head_fg = "#16a34a", "#f0fdf4", "#166534"
+            else:
+                cw_border, cw_bg, cw_head_fg = "#2563eb", "#eff6ff", "#1e3a8a"
+            cw_rows_html = ""
+            for a in cw_alerts[:6]:
+                t_key = a.get("tone", "info")
+                pill_bg, pill_fg = (
+                    ("#fee2e2", "#b91c1c") if t_key == "danger"
+                    else (("#ffedd5", "#c2410c") if t_key == "warn"
+                          else (("#dcfce7", "#166534") if t_key == "bull" else ("#e0f2fe", "#0369a1")))
+                )
+                d_cls = "val-red" if a["net_1d"] >= 0 else "val-green"
+                d5_cls = "val-red" if a["net_5d"] >= 0 else "val-green"
+                cw_rows_html += (
+                    f'<tr>'
+                    f'<td style="padding:7px 8px;vertical-align:top;white-space:nowrap;">'
+                    f'<strong>{_html_mod.escape(a["broker_name"])}</strong><br>'
+                    f'<span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:{pill_bg};color:{pill_fg};font-weight:700;">{_html_mod.escape(a["role"])}</span>'
+                    f'</td>'
+                    f'<td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">'
+                    f'1D <span class="{d_cls}"><strong>{a["net_1d"]:+,}</strong></span><br>'
+                    f'5D <span class="{d5_cls}"><strong>{a["net_5d"]:+,}</strong></span>'
+                    f'</td>'
+                    f'<td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">'
+                    f'{_html_mod.escape(a["action"])}'
+                    f'</td>'
+                    f'</tr>'
+                )
+            cw_card_html = (
+                f'<div style="margin-top:12px;background:{cw_bg};border:1px solid {cw_border};border-left:5px solid {cw_border};border-radius:10px;padding:12px 14px;">'
+                f'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">'
+                f'<strong style="color:{cw_head_fg};font-size:0.95rem;">👁️ 專屬關鍵分點異動追蹤 ✕ 走勢推演與進出場建議</strong>'
+                f'<span style="font-size:0.74rem;padding:2px 8px;border-radius:999px;background:#ffffff;color:#334155;border:1px solid #cbd5e1;font-weight:700;">{_html_mod.escape(cw.get("dna_label", ""))}</span>'
+                f'</div>'
+                f'<div style="font-size:0.82rem;color:{cw_head_fg};font-weight:700;margin-bottom:8px;">{_html_mod.escape(cw.get("overall_action_summary", ""))}</div>'
+                f'<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:#ffffff;border-radius:6px;overflow:hidden;">'
+                f'<thead><tr style="background:#f8fafc;color:#475569;font-size:0.76rem;text-align:left;">'
+                f'<th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">關鍵分點與定位</th>'
+                f'<th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">1D / 5D (張)</th>'
+                f'<th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">後續走勢推演與進出場建議</th>'
+                f'</tr></thead><tbody>{cw_rows_html}</tbody></table></div>'
+                f'</div>'
+            )
+            macro_alert_html = f"{macro_alert_html}{cw_card_html}"
 
         # 5. 矩陣表格列
         matrix_rows = ""
@@ -3118,6 +3196,8 @@ class ChipReporter:
         etf_prompt = etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
         cb_sum = metrics.get("cb_summary", {}) or {}
         cb_prompt = f"{cb_sum.get('tag', '')} ({cb_sum.get('summary_text', '')})" if cb_sum.get("has_active_cb") else "無流通可轉債"
+        cw_sum = metrics.get("custom_broker_watch", {}) or {}
+        custom_watch_prompt = cw_sum.get("prompt_summary") or "無專屬關鍵分點追蹤清單"
         ign = derived.get("ignition") or {}
         ign_prompt = f"{ign['label']} — {ign['desc']}" if ign.get("code", "none") != "none" else "無異常放量起漲訊號"
 
@@ -3140,6 +3220,7 @@ class ChipReporter:
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/自營{inst.get('dealer_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}:{derived['inst']['desc']}) | 連買賣趨勢: {inst_trend_prompt}
 - 📅ETF成分股與換股窗口: {etf_prompt}
 - 📌可轉債(CB)籌碼狀態: {cb_prompt}
+- 👁️專屬關鍵分點追蹤異動: {custom_watch_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3157,7 +3238,7 @@ class ChipReporter:
 請以台股實戰操盤手視角輸出精煉 Markdown (320~450字):
 1. **當日多空動態與技術/籌碼共振**(須與上方系統判定一致；若正值 ETF 換股／權重調整窗口，須明確區分投信買賣超是『規則性調權重』還是『基本面看多／看空』，並給出調整期前後的操作因應)
 2. **關鍵分點、1年認證波段高手、官股代操與新聞催化劑交叉驗證**(點名1年回測高手歷史勝率與近5日動作，剖析八大官股逆勢/調節態度與委外代操席位囤貨或結算動向，並檢驗當日Top5新聞屬利多真吸籌、利多出盡逢高調節或利空測試洗盤)
-3. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點)
+3. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議)
 """
 
         else:  # weekly (矩陣式壓縮 Prompt，省下 50% Input Token)
@@ -3177,6 +3258,7 @@ class ChipReporter:
 - 法人: 外資{inst.get('foreign_buy_net', 0):+,}/投信{inst.get('investment_trust_net', 0):+,}/合計{inst.get('institutional_total_net', 0):+,}張 ({derived['inst']['label']}), 外資持股{inst.get('foreign_ratio', 0)}% | 連買賣趨勢: {inst_trend_prompt}
 - 📅ETF成分股與換股窗口: {etf_prompt}
 - 📌可轉債(CB)籌碼狀態: {cb_prompt}
+- 👁️專屬關鍵分點追蹤異動: {custom_watch_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3196,7 +3278,7 @@ class ChipReporter:
 1. **集保大戶週趨勢與融資對沖結構驗證**
 2. **多週期主力成本階梯(20/60/120/240D VWAP) ✕ 60日籌碼峰(POC)支撐壓力位階**
 3. **關鍵分點深度解析 ✕ 官股代操動態 ✕ 本週Top5權威財經新聞交叉驗證(長線囤貨大戶鎖碼底氣、八大官股護盤/提款訊號、委外代操長線鎖碼、1年歷史認證波段高手最新動向與消息面共振/背離檢驗)**
-4. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
+4. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名並推演後續走勢與進出場建議；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
 """
 
     def generate_report(

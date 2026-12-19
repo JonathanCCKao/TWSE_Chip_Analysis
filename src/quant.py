@@ -11,6 +11,7 @@ from src.geo_broker import get_company_city, is_geo_broker
 from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
 from src.etf_pool import get_stock_etf_rebalance_context
 from src.cb_tracker import evaluate_cb_context
+from src.custom_broker_watch import evaluate_custom_broker_alerts
 
 from datetime import datetime
 
@@ -1477,6 +1478,7 @@ class QuantEngine:
             "profile_summary": profile_data or {},
             "etf_rebalance_summary": {},
             "cb_summary": {},
+            "custom_broker_watch": {},
             "macro_signals": [],
             "data_warnings": data_warnings
         }
@@ -1908,6 +1910,23 @@ class QuantEngine:
             )
 
         # 8. 統一計算所有衍生判讀訊號 (供 reporter 各區塊共用，確保文字與看板 100% 一致)
+        # 7.7 檢視個股專屬歷史認證關鍵分點異動 (6782/2301/2618/9933)，提示走勢推演與進出場建議
+        try:
+            custom_watch = evaluate_custom_broker_alerts(
+                stock_id=stock_id,
+                windows_metrics=analysis_result.get("windows_metrics", {}),
+                db=self.db,
+                anchor_date=anchor_date,
+            )
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} 專屬關鍵分點提醒異常: {e}")
+            custom_watch = {}
+        analysis_result["custom_broker_watch"] = custom_watch
+        for a in (custom_watch.get("alerts") or [])[:3]:
+            analysis_result["macro_signals"].append(
+                f"👁️ 【專屬關鍵分點提醒】{a['broker_name']}({a['role']}) 1D {a['net_1d']:+,} / 5D {a['net_5d']:+,}張 ➔ {a['action']}"
+            )
+
         derived_signals = derive_signals(analysis_result, self.thresholds)
         analysis_result["derived_signals"] = derived_signals
         ign = derived_signals.get("ignition") or {}

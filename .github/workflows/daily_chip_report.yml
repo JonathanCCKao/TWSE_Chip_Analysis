@@ -131,3 +131,11 @@ jobs:
           else
             python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS
           fi
+
+      - name: 🎯 Push 9933 CTCI Post-Market Margin & CB Radar to LINE
+        if: steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both'
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+        run: |
+          python run_ctci_postmarket_radar.py

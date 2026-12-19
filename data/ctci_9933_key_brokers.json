@@ -1,0 +1,108 @@
+{
+  "stock_id": "9933",
+  "stock_name": "中鼎",
+  "evidence_period": "2026-06-01 ~ 2026-12-18",
+  "updated_at": "2026-12-19",
+  "cb_reference": {
+    "bond_code": "99332",
+    "short_name": "中鼎二",
+    "issue_yi": 60.0,
+    "outstanding_yi": 41.01,
+    "init_conv_price": 51.8,
+    "adjusted_conv_price_approx": 43.6,
+    "put_date": "2027-07-23",
+    "maturity_date": "2029-07-23"
+  },
+  "short_term_margin": [
+    {
+      "broker_name": "元大-內湖",
+      "role": "地緣短打突擊手",
+      "margin_corr": 0.468,
+      "note": "拉抬日暴力掃貨（11/17 +710、12/18 +1,251），數日內出清（11/01~12/17 累計淨 -31 張）"
+    },
+    {
+      "broker_name": "凱基-台北",
+      "role": "融資隔日沖主犯",
+      "margin_corr": 0.42,
+      "note": "幾乎每逢融資大增日進場（10/02 +1,594、11/11 +1,641、11/17 +1,852、12/18 +869），隔日早盤倒貨機率高"
+    },
+    {
+      "broker_name": "兆豐-民生",
+      "role": "融資隔日沖",
+      "margin_corr": 0.268,
+      "note": "11/24 融資+1,120 時買 +740，隔天 11/25 秒倒 -737 張"
+    },
+    {
+      "broker_name": "華南永昌-中正",
+      "role": "融資追漲殺跌指標",
+      "margin_corr": 0.339,
+      "note": "大漲追買（11/03 +500、11/11 +453、12/04 +464），暴跌大砍（12/11 -496、12/14 -993）"
+    }
+  ],
+  "swing_accumulators": [
+    {
+      "broker_name": "富邦-基隆",
+      "role": "波段純囤貨實戶",
+      "margin_corr": 0.464,
+      "note": "11–12月累計純囤 +2,515 張，大跌日極少砍單（20日純度 93.0%）"
+    },
+    {
+      "broker_name": "永豐金證券",
+      "role": "波段實戶吃貨",
+      "margin_corr": 0.3,
+      "note": "11–12月累計 +2,588 張，12/18 單日再買 +1,232 張且極少當沖"
+    },
+    {
+      "broker_name": "美商高盛",
+      "role": "外資波段撐盤",
+      "margin_corr": 0.467,
+      "note": "外資依法不得融資，但為本土融資追隨指標（11/11 +4,194、11/17 +7,294、11/20 大跌低接 +1,728）"
+    },
+    {
+      "broker_name": "台灣摩根士丹利",
+      "role": "外資波段調節／撐盤",
+      "margin_corr": 0.443,
+      "note": "240D 鎖碼但高檔會分批調節（12/18 -1,119）"
+    }
+  ],
+  "cb_and_top_sellers": [
+    {
+      "broker_name": "富邦-台北",
+      "role": "CB 轉換倒貨／巨量對手盤",
+      "margin_corr": -0.474,
+      "note": "11–12月累計倒貨 -20,243 張，單日最高 -10,116 張（11/17），高度吻合 CB 轉換與賣頂窗口"
+    },
+    {
+      "broker_name": "華南永昌-彰化",
+      "role": "高檔賣頂對手盤",
+      "margin_corr": -0.65,
+      "note": "11/11(-1,185)、11/17(-2,390) 專門倒貨給融資追價盤"
+    },
+    {
+      "broker_name": "台新-敦南",
+      "role": "認證波段賣頂（地緣）",
+      "margin_corr": null,
+      "note": "1年期高勝率賣頂贏家，左側分批逢高調節"
+    },
+    {
+      "broker_name": "統一-台中",
+      "role": "認證波段賣頂",
+      "margin_corr": null,
+      "note": "近20日大幅調節，擅長高檔出貨"
+    },
+    {
+      "broker_name": "國泰-高雄",
+      "role": "反向賣壓分點",
+      "margin_corr": -0.731,
+      "note": "11/11(-542)、11/17(-562) 融資暴增日反向賣出"
+    }
+  ],
+  "historical_rules": {
+    "margin_spike_threshold": 700,
+    "margin_spike_t3_avg_pct": -3.22,
+    "margin_spike_t1_open_high_beats_close": "6/6 (100%), best window 09:05-09:45",
+    "margin_washout_threshold": -700,
+    "margin_washout_t5_avg_pct": 5.27,
+    "cb_repay_cool_threshold": 100
+  }
+}

@@ -11,6 +11,7 @@ Supports premarket (08:30), intraday (09:30~12:30), and postclose (13:32) slots:
 
 import argparse
 import datetime
+import email.utils
 import html
 import json
 import os
@@ -314,6 +315,83 @@ def fetch_google_news_rss(query: str, limit: int = 4) -> List[str]:
     return titles
 
 
+CTCI_MEDIA_WATCH_DATES = (
+    datetime.date(2026, 12, 21),
+    datetime.date(2026, 12, 22),
+)
+CTCI_BULLISH_KEYWORDS = (
+    "利多", "大單", "新單", "訂單", "5000億", "5千億", "破5", "創高", "新高",
+    "漲停", "強漲", "大漲", "急拉", "噴", "主流股", "外資", "狂買", "買超",
+    "AI", "資料中心", "核能", "核電", "獲利", "爆發", "目標價", "買進",
+    "看好", "標案", "簽約", "得標", "激勵", "點火", "逆勢", "受惠", "展望佳", "法說",
+)
+
+
+def fetch_ctci_media_radar(now_tw: datetime.datetime) -> Optional[Dict[str, Any]]:
+    """
+    Temporary Mon/Tue (2026-12-21 & 2026-12-22) timely media check for 9933 CTCI.
+    Also activates when CTCI_MEDIA_WATCH=1 env var is set for testing.
+    Returns None outside the watch window to avoid cluttering normal alerts.
+    """
+    force_watch = (os.environ.get("CTCI_MEDIA_WATCH") or "").strip() == "1"
+    if not force_watch and now_tw.date() not in CTCI_MEDIA_WATCH_DATES:
+        return None
+
+    encoded = urllib.parse.quote('("中鼎" OR "9933") when:1d')
+    url = f"https://news.google.com/rss/search?q={encoded}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+    fresh_items: List[Tuple[str, str]] = []
+    bullish_items: List[str] = []
+    other_count = 0
+
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=8)
+        if r.status_code == 200:
+            root = ET.fromstring(r.content)
+            for item in root.findall("./channel/item")[:10]:
+                title = (item.findtext("title") or "").strip()
+                if not title or "單一券商歷史明細" in title:
+                    continue
+                if "中鼎" not in title and "9933" not in title:
+                    continue
+                pub_raw = (item.findtext("pubDate") or "").strip()
+                pub_hm = ""
+                is_fresh = True
+                if pub_raw:
+                    try:
+                        pub_dt = email.utils.parsedate_to_datetime(pub_raw).astimezone(TW_TZ)
+                        age_sec = (now_tw - pub_dt).total_seconds()
+                        if age_sec > 86400 or age_sec < -3600:
+                            is_fresh = False
+                        pub_hm = pub_dt.strftime("%m/%d %H:%M")
+                    except Exception:
+                        pass
+                if not is_fresh:
+                    continue
+                clean_title = re.sub(r"\s*-\s*[^-]+$", "", title).strip() or title
+                fresh_items.append((pub_hm, clean_title))
+                if any(kw in clean_title for kw in CTCI_BULLISH_KEYWORDS):
+                    prefix = f"[{pub_hm}] " if pub_hm else ""
+                    bullish_items.append(f"{prefix}{clean_title}")
+                else:
+                    other_count += 1
+    except Exception as exc:
+        print(f"[WARN] 中鼎即時媒體利多監測略過: {exc}")
+
+    has_bullish = bool(bullish_items)
+    return {
+        "active": True,
+        "has_bullish": has_bullish,
+        "bullish_headlines": bullish_items[:2],
+        "neutral_count": other_count,
+        "all_fresh_count": len(fresh_items),
+        "summary_line": (
+            "🚨 偵測到中鼎即時利多新聞（疑似媒體搭配出貨！）"
+            if has_bullish
+            else "✅ 過去24H尚無中鼎即時利多新聞（無媒體掩護）"
+        ),
+    }
+
+
 def is_twse_trading_day(
     today_tw: datetime.date,
     twii: Optional[Dict[str, Any]],
@@ -412,6 +490,7 @@ def build_fallback_message(
     market_news: List[str],
     stock_news: List[str],
     us_overnight: Optional[List[Dict[str, Any]]] = None,
+    ctci_media: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Deterministic plain-text LINE report if GEMINI_API_KEY is absent or fails."""
     lines = [_slot_header(now_tw, slot)]
@@ -428,6 +507,11 @@ def build_fallback_message(
         lines.append("\n📰 盤面焦點：")
         for h in market_news[:2]:
             lines.append(f"• {h}")
+
+    if ctci_media and ctci_media.get("active"):
+        lines.append(f"\n📢 中鼎(9933)媒體監測：{ctci_media.get('summary_line', '')}")
+        for bh in ctci_media.get("bullish_headlines") or []:
+            lines.append(f"  • {bh}")
 
     lines.append("\n🎯 追蹤個股策略：")
     price_lbl = "昨收" if slot == "premarket" else ("收盤" if slot == "postclose" else "現價")
@@ -704,10 +788,16 @@ def generate_ai_card_insights(
     market_news: List[str],
     stock_news: List[str],
     us_overnight: Optional[List[Dict[str, Any]]] = None,
+    ctci_media: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Generate concise structured JSON insights for the Flex dashboard via Gemini 2.5 Flash."""
+    merged_stock_news = list(stock_news or [])
+    if ctci_media and ctci_media.get("active"):
+        merged_stock_news.append(f"【中鼎媒體監測】{ctci_media.get('summary_line', '')}")
+        for bh in ctci_media.get("bullish_headlines") or []:
+            merged_stock_news.append(f"【中鼎即時利多】{bh}")
     base = build_fallback_card_insights(
-        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+        now_tw, slot, twii, stock_rows, market_news, merged_stock_news, us_overnight
     )
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
@@ -766,7 +856,7 @@ def generate_ai_card_insights(
 [個股數據]
 {chr(10).join(stock_lines)}
 [大盤新聞] {'；'.join(market_news[:4]) if market_news else '無'}
-[個股新聞] {'；'.join(stock_news[:5]) if stock_news else '無'}
+[個股新聞] {'；'.join(merged_stock_news[:6]) if merged_stock_news else '無'}
 
 輸出 JSON 規格（嚴格遵守字數上限與鍵名，純繁體中文，不可含 Markdown）：
 {{
@@ -867,6 +957,7 @@ def build_flex_dashboard(
     stock_rows: List[Dict[str, Any]],
     insights: Dict[str, Any],
     us_overnight: Optional[List[Dict[str, Any]]] = None,
+    ctci_media: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Build Plan A single-bubble mobile LINE Flex Dashboard and lock-screen altText."""
     total_pnl_wan = 0.0
@@ -916,6 +1007,8 @@ def build_flex_dashboard(
     movers = sorted(enriched, key=lambda x: abs(x["_pct"]), reverse=True)
     movers_str = " ".join(f"{m['name']}{m['_pct']:+.1f}%" for m in movers)
     alt_text = f"{slot_icon} {'｜'.join(alt_parts)}"
+    if ctci_media and ctci_media.get("active") and ctci_media.get("has_bullish"):
+        alt_text = f"{alt_text}｜🚨中鼎出現利多新聞"
     if movers_str:
         alt_text = f"{alt_text}｜{movers_str}"
     if len(alt_text) > 395:
@@ -1057,9 +1150,61 @@ def build_flex_dashboard(
             }
         )
 
+    ctci_media_active = bool(ctci_media and ctci_media.get("active"))
+    if ctci_media_active:
+        has_bull = bool(ctci_media.get("has_bullish"))
+        media_contents: List[Dict[str, Any]] = [
+            {
+                "type": "text",
+                "text": (
+                    "📢 中鼎(9933) 媒體利多監測：🚨 偵測到即時利多！"
+                    if has_bull
+                    else "📢 中鼎(9933) 媒體利多監測：✅ 過去24H尚無即時利多新聞（無媒體掩護）"
+                ),
+                "size": "xs",
+                "weight": "bold",
+                "color": "#B91C1C" if has_bull else "#334155",
+                "wrap": True,
+            }
+        ]
+        if has_bull:
+            for bh in (ctci_media.get("bullish_headlines") or [])[:2]:
+                bh_clean = str(bh).strip()
+                if bh_clean:
+                    media_contents.append(
+                        {
+                            "type": "text",
+                            "text": f"• {bh_clean[:68]}",
+                            "size": "xxs",
+                            "color": "#7F1D1D",
+                            "wrap": True,
+                        }
+                    )
+            media_contents.append(
+                {
+                    "type": "text",
+                    "text": "⚠️ 留意主力搭配媒體拉高出貨（11/18 模式）",
+                    "size": "xxs",
+                    "weight": "bold",
+                    "color": "#991B1B",
+                    "wrap": True,
+                }
+            )
+        body_contents.append(
+            {
+                "type": "box",
+                "layout": "vertical",
+                "backgroundColor": "#FEF2F2" if has_bull else "#F1F5F9",
+                "cornerRadius": "8px",
+                "paddingAll": "8px",
+                "spacing": "xs",
+                "contents": media_contents,
+            }
+        )
+
     stock_insights = insights.get("stocks") or {}
     for idx, s in enumerate(enriched):
-        if idx > 0 or spotlight:
+        if idx > 0 or spotlight or ctci_media_active:
             body_contents.append({"type": "separator", "color": "#E5E7EB"})
 
         sid = str(s["stock_id"])
@@ -1335,9 +1480,12 @@ def main():
     market_news = fetch_google_news_rss(mkt_q, limit=4)
     names_query = " OR ".join(str(p["name"]) for p in portfolio[:6])
     stock_news = fetch_google_news_rss(f"({names_query}) when:2d", limit=6)
+    ctci_media = fetch_ctci_media_radar(now_tw)
+    if ctci_media and ctci_media.get("active"):
+        print("[CTCI MEDIA RADAR]", json.dumps(ctci_media, ensure_ascii=False))
 
     fallback_msg = build_fallback_message(
-        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight, ctci_media=ctci_media
     )
 
     if args.text_only:
@@ -1354,10 +1502,10 @@ def main():
         return
 
     insights = generate_ai_card_insights(
-        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight
+        now_tw, slot, twii, stock_rows, market_news, stock_news, us_overnight, ctci_media=ctci_media
     )
     alt_text, flex_bubble = build_flex_dashboard(
-        now_tw, slot, twii, stock_rows, insights, us_overnight=us_overnight
+        now_tw, slot, twii, stock_rows, insights, us_overnight=us_overnight, ctci_media=ctci_media
     )
     print(f"=== GENERATED LINE FLEX DASHBOARD (slot={slot}) ===")
     print("altText:", alt_text)

@@ -2,30 +2,42 @@
   "9933": {
     "stock_name": "中鼎",
     "dna_label": "60億CB套利 ✕ 融資短打股",
-    "summary_rule": "單日融資暴增≥700張後T+3平均-3.22%（隔日09:05~09:45早盤高點勝率最高）；融資大減≥700張後T+5平均+5.27%。",
+    "summary_rule": "單日融資暴增≥700張後T+3平均-3.22%（隔日09:05~09:45早盤高點勝率最高）；融資大減≥700張後T+5平均+5.27%。必盯四人短打合體團（元大-內湖＋永豐金＋凱基-台北＋富邦證券）同日買進，並核對大摩/高盛/小摩/瑞銀是否抬轎。",
     "brokers": [
       {
         "broker_name": "元大-內湖",
         "category": "short_margin",
-        "role": "地緣短打突擊手",
-        "stats": "融資相關係數 r=+0.47；11/17與12/18皆突擊大買後快閃",
+        "role": "地緣短打突擊手（四人團主攻）",
+        "stats": "融資 r=+0.47；平常休眠，11/17(+710→T+1 -228/T+2 -486)與12/18(+1,251)皆與永豐金/凱基-台北/富邦證券同日合體突擊",
         "min_1d_lots": 250,
         "min_5d_lots": 600,
-        "on_buy_action": "短打資金突擊點火，歷史常於數日內倒貨；建議不追高，趁隔日09:05~09:45開高分批獲利調節。",
+        "on_buy_action": "四人短打團主攻點火（常攜永豐金/凱基-台北/富邦證券同進），歷史T+1出3成、T+2倒7成、T+3易崩；核對四大外資是否抬轎，建議趁隔日09:05~09:45開高先出60%~70%。",
         "on_buy_tone": "warn",
-        "on_sell_action": "短打浮額正在出場洗盤，待其賣壓消化並見融資大減後再評估回補。",
+        "on_sell_action": "短打浮額正在出場洗盤，待其與凱基-台北/永豐金賣壓消化並見融資大減後再評估回補。",
         "on_sell_tone": "info"
       },
       {
         "broker_name": "凱基-台北",
         "category": "short_margin",
-        "role": "融資隔日沖主犯",
-        "stats": "融資相關係數 r=+0.42；幾乎場場鎖融資強勢日隔日倒貨",
+        "role": "融資隔日沖主犯（四人團同步手）",
+        "stats": "融資 r=+0.42、與元大-內湖同步 r=+0.292(不含12/18 +0.318)；11/17買+1,852→T+1 -477/T+2 -1,054，12/18再合體+869",
         "min_1d_lots": 300,
         "min_5d_lots": 800,
-        "on_buy_action": "提防明日早盤09:00~09:30開高急殺倒貨；勿追開高，持股者可趁早盤急拉減碼。",
+        "on_buy_action": "提防明日早盤09:00~09:30開高倒貨！若與元大-內湖/永豐金/富邦證券同日合體，兩日內出清機率極高，勿追開高並逢早盤急拉減碼。",
         "on_buy_tone": "warn",
         "on_sell_action": "隔日沖籌碼調節中，短線賣壓宣洩完畢後留意5MA承接力道。",
+        "on_sell_tone": "info"
+      },
+      {
+        "broker_name": "富邦證券",
+        "category": "short_margin",
+        "role": "四人短打團・一日快閃幫手",
+        "stats": "與元大-內湖同步 r=+0.228(不含12/18 +0.283)；11/17買+1,094隔日秒倒-985，12/18再合體+314",
+        "min_1d_lots": 250,
+        "min_5d_lots": 600,
+        "on_buy_action": "與元大-內湖/永豐金/凱基-台北合體短打訊號！歷史T+1隔日早盤秒倒90%，勿追高並趁09:05~09:45逢高減碼。",
+        "on_buy_tone": "warn",
+        "on_sell_action": "一日快閃單出貨宣洩中，同步觀察元大-內湖與凱基-台北是否出清完畢。",
         "on_sell_tone": "info"
       },
       {
@@ -67,13 +79,13 @@
       {
         "broker_name": "永豐金證券",
         "category": "swing_accum",
-        "role": "波段實戶吃貨",
-        "stats": "11~12月累計+2,588張，極少當沖",
+        "role": "波段實戶吃貨（兼內湖頭號拍檔）",
+        "stats": "11~12月累計+2,588張；與元大-內湖同步 r=+0.557(不含12/18 +0.440)，11/17買+1,350→連兩日倒-321/-227，12/18再合體+1,232",
         "min_1d_lots": 300,
         "min_5d_lots": 700,
-        "on_buy_action": "本土波段買盤進駐撐盤，觀察後續是否守穩當日VWAP，勿追高改等回測布局。",
+        "on_buy_action": "單獨進場屬本土波段撐盤；若同日與元大-內湖/凱基-台北/富邦證券合體掃貨，須防短線兩日內同步調節，勿追高改等早盤逢高應對。",
         "on_buy_tone": "bull",
-        "on_sell_action": "波段實戶轉賣，短線反彈動能可能轉弱，建議適度降部位。",
+        "on_sell_action": "波段實戶／內湖拍檔轉賣，短線反彈動能可能轉弱，建議適度降部位。",
         "on_sell_tone": "warn"
       },
       {
@@ -710,6 +722,121 @@
         "on_buy_tone": "warn",
         "on_sell_action": "融資短打浮額退場，若配合融資大減≥223張反易醞釀T+5反彈（勝率70%）。",
         "on_sell_tone": "info"
+      }
+    ]
+  },
+  "2404": {
+    "stock_name": "漢唐",
+    "dna_label": "無CB・高EPS(60.4)純鎖碼工程龍頭",
+    "summary_rule": "無CB干擾且EPS高達60.4元(PE 12.2x)；融資暴增≥200張後T+3均-4.22%（T+1高>收100%，早盤09:05~09:45調節），大減≥200張後T+5均+3.49%(62%)。深跌零券償龍頭爆量紅K T+5勝率100%。高價股建議以零股分批進出。",
+    "brokers": [
+      {
+        "broker_name": "永豐金-匯立",
+        "category": "swing_accum",
+        "role": "第一大波段純囤貨主帥",
+        "stats": "H1淨買+7,608張(純度83%, T+5勝率70%均+6.0%)；H2再買+5,844張",
+        "min_1d_lots": 150,
+        "min_5d_lots": 450,
+        "on_buy_action": "核心純囤主帥持續大舉吸籌，站穩月線925以上具波段續攻底氣（高價股可用零股分批）。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "核心鎖碼主帥罕見鬆動調節，留意趨勢轉弱與月線防守。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "台灣摩根士丹利",
+        "category": "swing_accum",
+        "role": "近期領軍外資買方",
+        "stats": "H2買超+1,695張；近1M領軍買超+1,003張",
+        "min_1d_lots": 100,
+        "min_5d_lots": 300,
+        "on_buy_action": "外資領軍回補築底，若連2日站穩月線925則右側轉強訊號確認。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "領軍外資轉賣調節，短期築底時間恐拉長。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "摩根大通",
+        "category": "swing_accum",
+        "role": "近期外資築底買方",
+        "stats": "近1M買超+746張",
+        "min_1d_lots": 80,
+        "min_5d_lots": 250,
+        "on_buy_action": "外資買盤持續回流，配合大摩共振偏多看待。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資轉調節，保守觀察支撐表現。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "國票-敦北法人",
+        "category": "swing_accum",
+        "role": "波段法人吃貨指標",
+        "stats": "H1淨買+822張(純度63%, 買勝67%/賣跌89%)；H2買+1,973張",
+        "min_1d_lots": 40,
+        "min_5d_lots": 120,
+        "on_buy_action": "高勝率法人席位加碼（歷史大買T+5勝率67%），留意回測支撐切入點。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "認證高勝率賣出指標（歷史大賣T+5下跌率89%均-4.3%），建議逢高減碼。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "大和國泰",
+        "category": "swing_accum",
+        "role": "高純度外資點火",
+        "stats": "H1淨買+464張(純度61%)，大買T+5勝率71%",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "外資點火加碼（歷史T+5勝率71%），配合站穩月線可偏多續抱。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資點火席位轉賣，短線避免追價。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "統一",
+        "category": "cb_counter",
+        "role": "認證高檔賣頂分點",
+        "stats": "H1大賣T+5下跌率90%(均-5.9%)；H2累計-1,796張、近1M-807張",
+        "min_1d_lots": 80,
+        "min_5d_lots": 250,
+        "on_buy_action": "高勝率贏家轉買回補（H1大買T+5勝率82%均+3.7%），具強力止穩訊號！",
+        "on_buy_tone": "bull",
+        "on_sell_action": "最強賣頂指標出手（歷史大賣T+5下跌率90%均-5.9%），建議趁早盤逢高調節減碼。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "富邦證券",
+        "category": "cb_counter",
+        "role": "高檔壓盤指標",
+        "stats": "H1大賣T+5下跌率89%(均-3.2%)；H2賣-1,040張、近1M-877張",
+        "min_1d_lots": 100,
+        "min_5d_lots": 300,
+        "on_buy_action": "主要賣壓來源轉買，籌碼壓迫減輕。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "認證壓盤分點續倒（歷史T+5下跌率89%），勿在月線下急著接刀。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "群益金鼎",
+        "category": "cb_counter",
+        "role": "H2最大賣壓來源",
+        "stats": "H2累計大賣-4,283張",
+        "min_1d_lots": 100,
+        "min_5d_lots": 300,
+        "on_buy_action": "H2最大提款機停止倒貨轉買，築底完成機率大幅升高。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "波段最大賣方續砍，上檔解套反壓仍在，耐心等待站穩月線。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "中國信託",
+        "category": "cb_counter",
+        "role": "機構波段調節指標",
+        "stats": "H1大賣T+5下跌率75%(均-6.2%)",
+        "min_1d_lots": 60,
+        "min_5d_lots": 180,
+        "on_buy_action": "機構資金偏多加碼，強化下檔承接。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "機構重砍後歷史T+5均跌-6.2%，建議嚴守連2日破月線防守。",
+        "on_sell_tone": "warn"
       }
     ]
   }

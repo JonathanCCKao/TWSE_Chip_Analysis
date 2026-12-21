@@ -12,36 +12,57 @@
       "net_wan": 28835.2,
       "purity": 60.2,
       "broker_count": 6,
+      "avg_cost": 4014.0,
+      "cost_source": "區間估",
+      "cost_gap_pct": -13.7,
+      "action_label": "⛔ 避開（深套CB）",
+      "action_tone": "avoid",
+      "action_reason": "新發CB深套壓頂，勿追高",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 61.5,
+      "o200_4w": -0.21,
+      "o200_pos": 34.0,
+      "u10_ratio": 12.42,
+      "u10_4w": -0.18,
+      "u10_cnt_pos": 94.0,
+      "u10_cnt_4w_pct": 3.0,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": 12728.5,
-          "purity": 57.6
+          "purity": 57.6,
+          "cost": null
         },
         {
           "name": "永豐金-匯立",
           "net_wan": 8424.9,
-          "purity": 69.5
+          "purity": 69.5,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": 3304.4,
-          "purity": 78.0
+          "purity": 78.0,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": 2273.7,
-          "purity": 55.0
+          "purity": 55.0,
+          "cost": null
         },
         {
           "name": "統一-桃園",
           "net_wan": 1126.6,
-          "purity": 95.4
+          "purity": 95.4,
+          "cost": null
         },
         {
           "name": "富邦-基隆",
           "net_wan": 977.1,
-          "purity": 56.9
+          "purity": 56.9,
+          "cost": null
         }
       ]
     },
@@ -55,31 +76,51 @@
       "net_wan": 15003.1,
       "purity": 54.7,
       "broker_count": 5,
+      "avg_cost": 1356.6,
+      "cost_source": "區間估",
+      "cost_gap_pct": -1.6,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 70.59,
+      "o200_4w": -0.52,
+      "o200_pos": 35.0,
+      "u10_ratio": 10.97,
+      "u10_4w": 0.02,
+      "u10_cnt_pos": 100.0,
+      "u10_cnt_4w_pct": 5.2,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": 8444.5,
-          "purity": 56.6
+          "purity": 56.6,
+          "cost": null
         },
         {
           "name": "國泰-敦南",
           "net_wan": 4385.4,
-          "purity": 52.8
+          "purity": 52.8,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": 876.9,
-          "purity": 55.6
+          "purity": 55.6,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": 764.5,
-          "purity": 56.6
+          "purity": 56.6,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": 531.8,
-          "purity": 54.8
+          "purity": 54.8,
+          "cost": null
         }
       ]
     },
@@ -93,31 +134,51 @@
       "net_wan": 30595.5,
       "purity": 57.8,
       "broker_count": 5,
+      "avg_cost": 1579.1,
+      "cost_source": "區間估",
+      "cost_gap_pct": -3.1,
+      "action_label": "⛔ 避開（深套CB）",
+      "action_tone": "avoid",
+      "action_reason": "新發CB深套壓頂，勿追高",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 45.39,
+      "o200_4w": 1.47,
+      "o200_pos": 20.0,
+      "u10_ratio": 32.41,
+      "u10_4w": -0.86,
+      "u10_cnt_pos": 93.0,
+      "u10_cnt_4w_pct": 2.9,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": 19824.9,
-          "purity": 85.7
+          "purity": 85.7,
+          "cost": null
         },
         {
           "name": "國泰-敦南",
           "net_wan": 5902.3,
-          "purity": 52.1
+          "purity": 52.1,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": 2745.1,
-          "purity": 66.6
+          "purity": 66.6,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": 1522.2,
-          "purity": 56.7
+          "purity": 56.7,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": 601.0,
-          "purity": 54.9
+          "purity": 54.9,
+          "cost": null
         }
       ]
     },
@@ -131,26 +192,45 @@
       "net_wan": 15015.9,
       "purity": 52.0,
       "broker_count": 4,
+      "avg_cost": 1527.6,
+      "cost_source": "區間估",
+      "cost_gap_pct": 3.4,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 52.01,
+      "o200_4w": -0.92,
+      "o200_pos": 4.0,
+      "u10_ratio": 23.42,
+      "u10_4w": 1.31,
+      "u10_cnt_pos": 99.0,
+      "u10_cnt_4w_pct": 7.1,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": 7863.2,
-          "purity": 51.2
+          "purity": 51.2,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": 2943.6,
-          "purity": 57.4
+          "purity": 57.4,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": 2556.3,
-          "purity": 53.5
+          "purity": 53.5,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": 1652.8,
-          "purity": 67.5
+          "purity": 67.5,
+          "cost": null
         }
       ]
     },
@@ -164,87 +244,45 @@
       "net_wan": 11350.2,
       "purity": 52.2,
       "broker_count": 4,
+      "avg_cost": 362.7,
+      "cost_source": "區間估",
+      "cost_gap_pct": -3.8,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-2.17億)，靜待方向",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 56.82,
+      "o200_4w": -0.84,
+      "o200_pos": 10.0,
+      "u10_ratio": 29.63,
+      "u10_4w": 1.18,
+      "u10_cnt_pos": 99.0,
+      "u10_cnt_4w_pct": 7.2,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": 8677.9,
-          "purity": 51.9
+          "purity": 51.9,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": 1182.0,
-          "purity": 55.9
+          "purity": 55.9,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": 811.6,
-          "purity": 53.7
+          "purity": 53.7,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": 678.7,
-          "purity": 56.5
-        }
-      ]
-    },
-    {
-      "sid": "8996",
-      "name": "高力",
-      "mkt": "市",
-      "cap_yi": 9.36,
-      "price": 1360.0,
-      "cb_label": "💎CB作價區",
-      "net_wan": 34671.6,
-      "purity": 71.5,
-      "broker_count": 3,
-      "brokers": [
-        {
-          "name": "永豐金-信義",
-          "net_wan": 19493.3,
-          "purity": 68.1
-        },
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 10625.0,
-          "purity": 77.3
-        },
-        {
-          "name": "元大-內湖",
-          "net_wan": 4553.3,
-          "purity": 80.6
-        }
-      ]
-    },
-    {
-      "sid": "6274",
-      "name": "台燿",
-      "mkt": "櫃",
-      "cap_yi": 29.95,
-      "price": 589.0,
-      "cb_label": "⚠️新發CB深套",
-      "net_wan": 12946.0,
-      "purity": 52.5,
-      "broker_count": 4,
-      "brokers": [
-        {
-          "name": "國泰-敦南",
-          "net_wan": 9068.2,
-          "purity": 52.1
-        },
-        {
-          "name": "元大-土城永寧",
-          "net_wan": 2363.7,
-          "purity": 56.2
-        },
-        {
-          "name": "統一-桃園",
-          "net_wan": 834.7,
-          "purity": 53.8
-        },
-        {
-          "name": "國泰-松江",
-          "net_wan": 679.4,
-          "purity": 52.7
+          "purity": 56.5,
+          "cost": null
         }
       ]
     },
@@ -258,16 +296,199 @@
       "net_wan": 119342.3,
       "purity": 81.9,
       "broker_count": 2,
+      "avg_cost": 4567.1,
+      "cost_source": "實測",
+      "cost_gap_pct": 0.4,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-12.61億)，靜待方向",
+      "tdcc_label": "➖ 籌碼中性",
+      "tdcc_tone": "neutral",
+      "o200_ratio": 43.57,
+      "o200_4w": 0.29,
+      "o200_pos": 28.0,
+      "u10_ratio": 20.84,
+      "u10_4w": -4.85,
+      "u10_cnt_pos": 39.0,
+      "u10_cnt_4w_pct": -15.4,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": 83553.5,
-          "purity": 85.0
+          "purity": 85.0,
+          "cost": null
         },
         {
           "name": "永豐金-信義",
           "net_wan": 35788.8,
-          "purity": 76.5
+          "purity": 76.5,
+          "cost": 4567.1
+        }
+      ]
+    },
+    {
+      "sid": "3293",
+      "name": "鈊象",
+      "mkt": "櫃",
+      "cap_yi": 28.18,
+      "price": 839.0,
+      "cb_label": "無CB",
+      "net_wan": 27261.1,
+      "purity": 97.8,
+      "broker_count": 1,
+      "avg_cost": 790.4,
+      "cost_source": "實測",
+      "cost_gap_pct": 6.1,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-1.23億)，靜待方向",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 67.45,
+      "o200_4w": 1.39,
+      "o200_pos": 100.0,
+      "u10_ratio": 16.0,
+      "u10_4w": -1.94,
+      "u10_cnt_pos": 0.0,
+      "u10_cnt_4w_pct": -4.7,
+      "brokers": [
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 27261.1,
+          "purity": 97.8,
+          "cost": 790.4
+        }
+      ]
+    },
+    {
+      "sid": "8996",
+      "name": "高力",
+      "mkt": "市",
+      "cap_yi": 9.36,
+      "price": 1360.0,
+      "cb_label": "💎CB作價區",
+      "net_wan": 34671.6,
+      "purity": 71.5,
+      "broker_count": 3,
+      "avg_cost": 1265.0,
+      "cost_source": "實測",
+      "cost_gap_pct": 7.5,
+      "action_label": "🟡 觀望（散戶浮額重）",
+      "action_tone": "watch",
+      "action_reason": "分點雖買但散戶浮額重，慎防套牢",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 64.32,
+      "o200_4w": 0.49,
+      "o200_pos": 50.0,
+      "u10_ratio": 12.53,
+      "u10_4w": 0.08,
+      "u10_cnt_pos": 91.0,
+      "u10_cnt_4w_pct": 7.5,
+      "brokers": [
+        {
+          "name": "永豐金-信義",
+          "net_wan": 19493.3,
+          "purity": 68.1,
+          "cost": 1265.0
+        },
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 10625.0,
+          "purity": 77.3,
+          "cost": null
+        },
+        {
+          "name": "元大-內湖",
+          "net_wan": 4553.3,
+          "purity": 80.6,
+          "cost": null
+        }
+      ]
+    },
+    {
+      "sid": "3533",
+      "name": "嘉澤",
+      "mkt": "市",
+      "cap_yi": 11.25,
+      "price": 1770.0,
+      "cb_label": "無CB",
+      "net_wan": 205924.5,
+      "purity": 99.1,
+      "broker_count": 1,
+      "avg_cost": 1437.9,
+      "cost_source": "實測",
+      "cost_gap_pct": 23.1,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-7388萬)，靜待方向",
+      "tdcc_label": "🔄 轉折吸籌",
+      "tdcc_tone": "turning",
+      "o200_ratio": 74.91,
+      "o200_4w": 3.0,
+      "o200_pos": 93.0,
+      "u10_ratio": 7.38,
+      "u10_4w": -1.22,
+      "u10_cnt_pos": 53.0,
+      "u10_cnt_4w_pct": -2.5,
+      "brokers": [
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 205924.5,
+          "purity": 99.1,
+          "cost": 1437.9
+        }
+      ]
+    },
+    {
+      "sid": "6274",
+      "name": "台燿",
+      "mkt": "櫃",
+      "cap_yi": 29.95,
+      "price": 589.0,
+      "cb_label": "⚠️新發CB深套",
+      "net_wan": 12946.0,
+      "purity": 52.5,
+      "broker_count": 4,
+      "avg_cost": 627.4,
+      "cost_source": "區間估",
+      "cost_gap_pct": -6.1,
+      "action_label": "⛔ 避開（深套CB）",
+      "action_tone": "avoid",
+      "action_reason": "新發CB深套壓頂，勿追高",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 59.3,
+      "o200_4w": -4.32,
+      "o200_pos": 0.0,
+      "u10_ratio": 26.37,
+      "u10_4w": 3.14,
+      "u10_cnt_pos": 100.0,
+      "u10_cnt_4w_pct": 11.4,
+      "brokers": [
+        {
+          "name": "國泰-敦南",
+          "net_wan": 9068.2,
+          "purity": 52.1,
+          "cost": null
+        },
+        {
+          "name": "元大-土城永寧",
+          "net_wan": 2363.7,
+          "purity": 56.2,
+          "cost": null
+        },
+        {
+          "name": "統一-桃園",
+          "net_wan": 834.7,
+          "purity": 53.8,
+          "cost": null
+        },
+        {
+          "name": "國泰-松江",
+          "net_wan": 679.4,
+          "purity": 52.7,
+          "cost": null
         }
       ]
     },
@@ -281,21 +502,73 @@
       "net_wan": 14397.7,
       "purity": 53.6,
       "broker_count": 3,
+      "avg_cost": 287.0,
+      "cost_source": "實測",
+      "cost_gap_pct": 3.5,
+      "action_label": "🟡 觀望（留意券償）",
+      "action_tone": "watch",
+      "action_reason": "CB價內先查融券償還，未爆量再看",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 40.19,
+      "o200_4w": -3.83,
+      "o200_pos": 0.0,
+      "u10_ratio": 43.32,
+      "u10_4w": 3.04,
+      "u10_cnt_pos": 100.0,
+      "u10_cnt_4w_pct": 6.0,
       "brokers": [
         {
           "name": "永豐金-信義",
           "net_wan": 9982.3,
-          "purity": 74.7
+          "purity": 74.7,
+          "cost": 287.0
         },
         {
           "name": "國泰-敦南",
           "net_wan": 3721.8,
-          "purity": 51.1
+          "purity": 51.1,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": 693.6,
-          "purity": 52.6
+          "purity": 52.6,
+          "cost": null
+        }
+      ]
+    },
+    {
+      "sid": "6782",
+      "name": "視陽",
+      "mkt": "市",
+      "cap_yi": 6.3,
+      "price": 346.5,
+      "cb_label": "無CB",
+      "net_wan": 4295.8,
+      "purity": 94.4,
+      "broker_count": 1,
+      "avg_cost": null,
+      "cost_source": null,
+      "cost_gap_pct": null,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 67.07,
+      "o200_4w": -0.03,
+      "o200_pos": 89.0,
+      "u10_ratio": 6.83,
+      "u10_4w": -0.59,
+      "u10_cnt_pos": 0.0,
+      "u10_cnt_4w_pct": -1.9,
+      "brokers": [
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 4295.8,
+          "purity": 94.4,
+          "cost": null
         }
       ]
     },
@@ -309,16 +582,67 @@
       "net_wan": 19808.4,
       "purity": 70.2,
       "broker_count": 2,
+      "avg_cost": 1604.8,
+      "cost_source": "實測",
+      "cost_gap_pct": -0.3,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-2.81億)，靜待方向",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 50.33,
+      "o200_4w": -0.07,
+      "o200_pos": 70.0,
+      "u10_ratio": 23.17,
+      "u10_4w": -0.79,
+      "u10_cnt_pos": 23.0,
+      "u10_cnt_4w_pct": 1.2,
       "brokers": [
         {
           "name": "永豐金-信義",
           "net_wan": 16364.5,
-          "purity": 89.2
+          "purity": 89.2,
+          "cost": 1604.8
         },
         {
           "name": "國泰-松江",
           "net_wan": 3443.9,
-          "purity": 56.1
+          "purity": 56.1,
+          "cost": null
+        }
+      ]
+    },
+    {
+      "sid": "1476",
+      "name": "儒鴻",
+      "mkt": "市",
+      "cap_yi": 27.44,
+      "price": 390.5,
+      "cb_label": "無CB",
+      "net_wan": 21341.2,
+      "purity": 97.7,
+      "broker_count": 1,
+      "avg_cost": 390.1,
+      "cost_source": "實測",
+      "cost_gap_pct": 0.1,
+      "action_label": "🔴 建議買入",
+      "action_tone": "strong_buy",
+      "action_reason": "貼近／低於主力成本，可分批布局",
+      "tdcc_label": "—",
+      "tdcc_tone": "unknown",
+      "o200_ratio": null,
+      "o200_4w": null,
+      "o200_pos": null,
+      "u10_ratio": null,
+      "u10_4w": null,
+      "u10_cnt_pos": null,
+      "u10_cnt_4w_pct": null,
+      "brokers": [
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 21341.2,
+          "purity": 97.7,
+          "cost": 390.1
         }
       ]
     },
@@ -332,207 +656,38 @@
       "net_wan": 77527.5,
       "purity": 65.5,
       "broker_count": 2,
+      "avg_cost": 6489.0,
+      "cost_source": "區間估",
+      "cost_gap_pct": 4.2,
+      "action_label": "⚖️ 多空對作觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊賣-6.19億)，靜待方向",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 70.52,
+      "o200_4w": -1.42,
+      "o200_pos": 0.0,
+      "u10_ratio": 8.75,
+      "u10_4w": 0.48,
+      "u10_cnt_pos": 84.0,
+      "u10_cnt_4w_pct": 21.7,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": 65443.4,
-          "purity": 75.0
+          "purity": 75.0,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": 12084.1,
-          "purity": 55.1
-        }
-      ]
-    },
-    {
-      "sid": "5475",
-      "name": "德宏",
-      "mkt": "櫃",
-      "cap_yi": 12.71,
-      "price": 150.5,
-      "cb_label": "無CB",
-      "net_wan": 3476.4,
-      "purity": 66.2,
-      "broker_count": 3,
-      "brokers": [
-        {
-          "name": "國泰-松江",
-          "net_wan": 1353.3,
-          "purity": 71.2
-        },
-        {
-          "name": "富邦-中壢",
-          "net_wan": 1226.7,
-          "purity": 66.5
-        },
-        {
-          "name": "元大-內湖",
-          "net_wan": 896.4,
-          "purity": 61.8
-        }
-      ]
-    },
-    {
-      "sid": "3167",
-      "name": "大量",
-      "mkt": "市",
-      "cap_yi": 8.95,
-      "price": 537.0,
-      "cb_label": "無CB",
-      "net_wan": 6956.8,
-      "purity": 52.2,
-      "broker_count": 3,
-      "brokers": [
-        {
-          "name": "國泰-敦南",
-          "net_wan": 5105.8,
-          "purity": 51.8
-        },
-        {
-          "name": "元大-內湖",
-          "net_wan": 1092.5,
-          "purity": 58.8
-        },
-        {
-          "name": "統一-桃園",
-          "net_wan": 758.5,
-          "purity": 56.2
-        }
-      ]
-    },
-    {
-      "sid": "3305",
-      "name": "昇貿",
-      "mkt": "市",
-      "cap_yi": 14.38,
-      "price": 104.0,
-      "cb_label": "無CB",
-      "net_wan": 19269.5,
-      "purity": 98.5,
-      "broker_count": 1,
-      "brokers": [
-        {
-          "name": "富邦-中壢",
-          "net_wan": 19269.5,
-          "purity": 98.5
-        }
-      ]
-    },
-    {
-      "sid": "3653",
-      "name": "健策",
-      "mkt": "市",
-      "cap_yi": 14.72,
-      "price": 5425.0,
-      "cb_label": "無CB",
-      "net_wan": 105962.5,
-      "purity": 81.8,
-      "broker_count": 1,
-      "brokers": [
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 105962.5,
-          "purity": 81.8
+          "purity": 55.1,
+          "cost": null
         }
       ]
     }
   ],
   "strike_1d_buys": [
-    {
-      "sid": "3443",
-      "name": "創意",
-      "mkt": "市",
-      "cap_yi": 13.4,
-      "price": 6760.0,
-      "cb_label": "無CB",
-      "net_wan": 21151.7,
-      "purity": 63.3,
-      "broker_count": 4,
-      "brokers": [
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 18983.9,
-          "purity": 96.7
-        },
-        {
-          "name": "國泰-敦南",
-          "net_wan": 914.5,
-          "purity": 51.0
-        },
-        {
-          "name": "國泰-松江",
-          "net_wan": 694.7,
-          "purity": 52.9
-        },
-        {
-          "name": "富邦-基隆",
-          "net_wan": 558.6,
-          "purity": 98.7
-        }
-      ]
-    },
-    {
-      "sid": "3653",
-      "name": "健策",
-      "mkt": "市",
-      "cap_yi": 14.72,
-      "price": 5425.0,
-      "cb_label": "無CB",
-      "net_wan": 79428.0,
-      "purity": 95.7,
-      "broker_count": 3,
-      "brokers": [
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 77679.3,
-          "purity": 100.0
-        },
-        {
-          "name": "國泰-敦南",
-          "net_wan": 1215.4,
-          "purity": 58.0
-        },
-        {
-          "name": "統一-桃園",
-          "net_wan": 533.3,
-          "purity": 66.9
-        }
-      ]
-    },
-    {
-      "sid": "5274",
-      "name": "信驊",
-      "mkt": "櫃",
-      "cap_yi": 4.16,
-      "price": 11885.0,
-      "cb_label": "無CB",
-      "net_wan": 8976.8,
-      "purity": 68.6,
-      "broker_count": 4,
-      "brokers": [
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 5334.7,
-          "purity": 100.0
-        },
-        {
-          "name": "國泰-松江",
-          "net_wan": 1249.7,
-          "purity": 98.8
-        },
-        {
-          "name": "富邦-中壢",
-          "net_wan": 1235.0,
-          "purity": 99.3
-        },
-        {
-          "name": "國泰-敦南",
-          "net_wan": 1157.4,
-          "purity": 53.6
-        }
-      ]
-    },
     {
       "sid": "3661",
       "name": "世芯-KY",
@@ -543,26 +698,97 @@
       "net_wan": 11316.7,
       "purity": 58.5,
       "broker_count": 4,
+      "avg_cost": 4752.2,
+      "cost_source": "實測",
+      "cost_gap_pct": -3.5,
+      "action_label": "🔴 建議買入",
+      "action_tone": "strong_buy",
+      "action_reason": "貼近／低於主力成本，可分批布局",
+      "tdcc_label": "➖ 籌碼中性",
+      "tdcc_tone": "neutral",
+      "o200_ratio": 43.57,
+      "o200_4w": 0.29,
+      "o200_pos": 28.0,
+      "u10_ratio": 20.84,
+      "u10_4w": -4.85,
+      "u10_cnt_pos": 39.0,
+      "u10_cnt_4w_pct": -15.4,
       "brokers": [
         {
           "name": "元大-土城永寧",
           "net_wan": 5193.8,
-          "purity": 73.7
+          "purity": 73.7,
+          "cost": 4752.2
         },
         {
           "name": "永豐金-信義",
           "net_wan": 2849.7,
-          "purity": 87.1
+          "purity": 87.1,
+          "cost": null
         },
         {
           "name": "國泰-敦南",
           "net_wan": 2772.5,
-          "purity": 52.8
+          "purity": 52.8,
+          "cost": null
         },
         {
           "name": "永豐金-匯立",
           "net_wan": 500.7,
-          "purity": 67.5
+          "purity": 67.5,
+          "cost": null
+        }
+      ]
+    },
+    {
+      "sid": "3443",
+      "name": "創意",
+      "mkt": "市",
+      "cap_yi": 13.4,
+      "price": 6760.0,
+      "cb_label": "無CB",
+      "net_wan": 21151.7,
+      "purity": 63.3,
+      "broker_count": 4,
+      "avg_cost": 6780.7,
+      "cost_source": "實測",
+      "cost_gap_pct": -0.3,
+      "action_label": "🟡 觀望（散戶浮額重）",
+      "action_tone": "watch",
+      "action_reason": "分點雖買但散戶浮額重，慎防套牢",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 70.52,
+      "o200_4w": -1.42,
+      "o200_pos": 0.0,
+      "u10_ratio": 8.75,
+      "u10_4w": 0.48,
+      "u10_cnt_pos": 84.0,
+      "u10_cnt_4w_pct": 21.7,
+      "brokers": [
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 18983.9,
+          "purity": 96.7,
+          "cost": 6780.7
+        },
+        {
+          "name": "國泰-敦南",
+          "net_wan": 914.5,
+          "purity": 51.0,
+          "cost": null
+        },
+        {
+          "name": "國泰-松江",
+          "net_wan": 694.7,
+          "purity": 52.9,
+          "cost": null
+        },
+        {
+          "name": "富邦-基隆",
+          "net_wan": 558.6,
+          "purity": 98.7,
+          "cost": null
         }
       ]
     },
@@ -576,113 +802,137 @@
       "net_wan": 3510.3,
       "purity": 57.3,
       "broker_count": 3,
+      "avg_cost": 308.4,
+      "cost_source": "實測",
+      "cost_gap_pct": -6.6,
+      "action_label": "🔴 建議買入",
+      "action_tone": "strong_buy",
+      "action_reason": "🏆 鐵板籌碼保護＋近主力成本，優先首選",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 75.33,
+      "o200_4w": 3.82,
+      "o200_pos": 100.0,
+      "u10_ratio": 13.22,
+      "u10_4w": -3.46,
+      "u10_cnt_pos": 0.0,
+      "u10_cnt_4w_pct": -7.8,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": 2051.2,
-          "purity": 100.0
+          "purity": 100.0,
+          "cost": 310.8
         },
         {
           "name": "國泰-松江",
           "net_wan": 827.7,
-          "purity": 80.4
+          "purity": 80.4,
+          "cost": 303.9
         },
         {
           "name": "國泰-敦南",
           "net_wan": 631.4,
-          "purity": 51.5
+          "purity": 51.5,
+          "cost": null
         }
       ]
     },
     {
-      "sid": "2404",
-      "name": "漢唐",
+      "sid": "3653",
+      "name": "健策",
       "mkt": "市",
-      "cap_yi": 19.06,
-      "price": 907.0,
+      "cap_yi": 14.72,
+      "price": 5425.0,
       "cb_label": "無CB",
-      "net_wan": 4516.0,
-      "purity": 93.1,
-      "broker_count": 2,
-      "brokers": [
-        {
-          "name": "永豐金-信義",
-          "net_wan": 2845.8,
-          "purity": 100.0
-        },
-        {
-          "name": "永豐金-匯立",
-          "net_wan": 1670.2,
-          "purity": 84.8
-        }
-      ]
-    },
-    {
-      "sid": "3665",
-      "name": "貿聯-KY",
-      "mkt": "市",
-      "cap_yi": 19.96,
-      "price": 1335.0,
-      "cb_label": "無CB",
-      "net_wan": 3752.4,
-      "purity": 69.0,
-      "broker_count": 2,
+      "net_wan": 79428.0,
+      "purity": 95.7,
+      "broker_count": 3,
+      "avg_cost": 5248.6,
+      "cost_source": "實測",
+      "cost_gap_pct": 3.4,
+      "action_label": "🟡 觀望（散戶浮額重）",
+      "action_tone": "watch",
+      "action_reason": "分點雖買但散戶浮額重，慎防套牢",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 78.12,
+      "o200_4w": 0.63,
+      "o200_pos": 56.0,
+      "u10_ratio": 5.17,
+      "u10_4w": 0.13,
+      "u10_cnt_pos": 33.0,
+      "u10_cnt_4w_pct": 9.7,
       "brokers": [
         {
           "name": "永豐金-匯立",
-          "net_wan": 3082.5,
-          "purity": 85.1
+          "net_wan": 77679.3,
+          "purity": 100.0,
+          "cost": 5248.6
         },
         {
           "name": "國泰-敦南",
-          "net_wan": 669.9,
-          "purity": 56.1
+          "net_wan": 1215.4,
+          "purity": 58.0,
+          "cost": null
+        },
+        {
+          "name": "統一-桃園",
+          "net_wan": 533.3,
+          "purity": 66.9,
+          "cost": null
         }
       ]
     },
     {
-      "sid": "3491",
-      "name": "昇達科",
+      "sid": "5274",
+      "name": "信驊",
       "mkt": "櫃",
-      "cap_yi": 6.89,
-      "price": 1600.0,
-      "cb_label": "💎CB作價區",
-      "net_wan": 3668.0,
-      "purity": 59.2,
-      "broker_count": 2,
+      "cap_yi": 4.16,
+      "price": 11885.0,
+      "cb_label": "無CB",
+      "net_wan": 8976.8,
+      "purity": 68.6,
+      "broker_count": 4,
+      "avg_cost": 12773.3,
+      "cost_source": "當日估",
+      "cost_gap_pct": -7.0,
+      "action_label": "🟡 觀望（散戶浮額重）",
+      "action_tone": "watch",
+      "action_reason": "分點雖買但散戶浮額重，慎防套牢",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 41.9,
+      "o200_4w": -1.86,
+      "o200_pos": 0.0,
+      "u10_ratio": 13.07,
+      "u10_4w": 0.16,
+      "u10_cnt_pos": 86.0,
+      "u10_cnt_4w_pct": 6.8,
       "brokers": [
         {
           "name": "永豐金-匯立",
-          "net_wan": 2297.0,
-          "purity": 100.0
+          "net_wan": 5334.7,
+          "purity": 100.0,
+          "cost": null
+        },
+        {
+          "name": "國泰-松江",
+          "net_wan": 1249.7,
+          "purity": 98.8,
+          "cost": null
+        },
+        {
+          "name": "富邦-中壢",
+          "net_wan": 1235.0,
+          "purity": 99.3,
+          "cost": null
         },
         {
           "name": "國泰-敦南",
-          "net_wan": 1371.0,
-          "purity": 53.9
-        }
-      ]
-    },
-    {
-      "sid": "7750",
-      "name": "新代",
-      "mkt": "市",
-      "cap_yi": 7.18,
-      "price": 1630.0,
-      "cb_label": "無CB",
-      "net_wan": 2851.6,
-      "purity": 62.0,
-      "broker_count": 2,
-      "brokers": [
-        {
-          "name": "國泰-敦南",
-          "net_wan": 1717.7,
-          "purity": 58.0
-        },
-        {
-          "name": "永豐金-信義",
-          "net_wan": 1133.9,
-          "purity": 99.7
+          "net_wan": 1157.4,
+          "purity": 53.6,
+          "cost": null
         }
       ]
     },
@@ -696,16 +946,175 @@
       "net_wan": 1152.0,
       "purity": 55.3,
       "broker_count": 2,
+      "avg_cost": 66.1,
+      "cost_source": "實測",
+      "cost_gap_pct": -4.5,
+      "action_label": "🔴 建議買入",
+      "action_tone": "strong_buy",
+      "action_reason": "貼近／低於主力成本，可分批布局",
+      "tdcc_label": "➖ 籌碼中性",
+      "tdcc_tone": "neutral",
+      "o200_ratio": 39.34,
+      "o200_4w": 3.33,
+      "o200_pos": 100.0,
+      "u10_ratio": 38.27,
+      "u10_4w": -1.59,
+      "u10_cnt_pos": 54.0,
+      "u10_cnt_4w_pct": 1.4,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": 593.3,
-          "purity": 52.9
+          "purity": 52.9,
+          "cost": 66.3
         },
         {
           "name": "富邦-基隆",
           "net_wan": 558.7,
-          "purity": 84.4
+          "purity": 84.4,
+          "cost": 65.3
+        }
+      ]
+    },
+    {
+      "sid": "2404",
+      "name": "漢唐",
+      "mkt": "市",
+      "cap_yi": 19.06,
+      "price": 907.0,
+      "cb_label": "無CB",
+      "net_wan": 4516.0,
+      "purity": 93.1,
+      "broker_count": 2,
+      "avg_cost": 948.6,
+      "cost_source": "實測",
+      "cost_gap_pct": -4.4,
+      "action_label": "🟡 觀望（散戶浮額重）",
+      "action_tone": "watch",
+      "action_reason": "分點雖買但散戶浮額重，慎防套牢",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 61.61,
+      "o200_4w": -1.46,
+      "o200_pos": 17.0,
+      "u10_ratio": 18.36,
+      "u10_4w": 0.25,
+      "u10_cnt_pos": 98.0,
+      "u10_cnt_4w_pct": 5.3,
+      "brokers": [
+        {
+          "name": "永豐金-信義",
+          "net_wan": 2845.8,
+          "purity": 100.0,
+          "cost": 948.6
+        },
+        {
+          "name": "永豐金-匯立",
+          "net_wan": 1670.2,
+          "purity": 84.8,
+          "cost": null
+        }
+      ]
+    },
+    {
+      "sid": "4583",
+      "name": "台灣精銳",
+      "mkt": "市",
+      "cap_yi": 8.02,
+      "price": 413.5,
+      "cb_label": "無CB",
+      "net_wan": 1413.4,
+      "purity": 100.0,
+      "broker_count": 1,
+      "avg_cost": 415.7,
+      "cost_source": "實測",
+      "cost_gap_pct": -0.5,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "—",
+      "tdcc_tone": "unknown",
+      "o200_ratio": null,
+      "o200_4w": null,
+      "o200_pos": null,
+      "u10_ratio": null,
+      "u10_4w": null,
+      "u10_cnt_pos": null,
+      "u10_cnt_4w_pct": null,
+      "brokers": [
+        {
+          "name": "永豐金-信義",
+          "net_wan": 1413.4,
+          "purity": 100.0,
+          "cost": 415.7
+        }
+      ]
+    },
+    {
+      "sid": "3163",
+      "name": "波若威",
+      "mkt": "櫃",
+      "cap_yi": 9.46,
+      "price": 379.5,
+      "cb_label": "無CB",
+      "net_wan": 1019.5,
+      "purity": 100.0,
+      "broker_count": 1,
+      "avg_cost": 377.6,
+      "cost_source": "實測",
+      "cost_gap_pct": 0.5,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "—",
+      "tdcc_tone": "unknown",
+      "o200_ratio": null,
+      "o200_4w": null,
+      "o200_pos": null,
+      "u10_ratio": null,
+      "u10_4w": null,
+      "u10_cnt_pos": null,
+      "u10_cnt_4w_pct": null,
+      "brokers": [
+        {
+          "name": "永豐金-信義",
+          "net_wan": 1019.5,
+          "purity": 100.0,
+          "cost": 377.6
+        }
+      ]
+    },
+    {
+      "sid": "3406",
+      "name": "玉晶光",
+      "mkt": "市",
+      "cap_yi": 11.83,
+      "price": 676.0,
+      "cb_label": "無CB",
+      "net_wan": 1093.3,
+      "purity": 94.4,
+      "broker_count": 1,
+      "avg_cost": 683.6,
+      "cost_source": "實測",
+      "cost_gap_pct": -1.1,
+      "action_label": "🟡 偏多追蹤",
+      "action_tone": "watch",
+      "action_reason": "共振／純度尚可，觀察續買力道",
+      "tdcc_label": "—",
+      "tdcc_tone": "unknown",
+      "o200_ratio": null,
+      "o200_4w": null,
+      "o200_pos": null,
+      "u10_ratio": null,
+      "u10_4w": null,
+      "u10_cnt_pos": null,
+      "u10_cnt_4w_pct": null,
+      "brokers": [
+        {
+          "name": "永豐金-信義",
+          "net_wan": 1093.3,
+          "purity": 94.4,
+          "cost": 683.6
         }
       ]
     }
@@ -721,26 +1130,45 @@
       "net_wan": -12281.7,
       "purity": 59.7,
       "broker_count": 4,
+      "avg_cost": 806.5,
+      "cost_source": "區間估",
+      "cost_gap_pct": 4.0,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+2.73億)，嚴設移動停利",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 67.45,
+      "o200_4w": 1.39,
+      "o200_pos": 100.0,
+      "u10_ratio": 16.0,
+      "u10_4w": -1.94,
+      "u10_cnt_pos": 0.0,
+      "u10_cnt_4w_pct": -4.7,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": -5907.2,
-          "purity": 57.1
+          "purity": 57.1,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": -3251.4,
-          "purity": 81.7
+          "purity": 81.7,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": -2321.6,
-          "purity": 58.9
+          "purity": 58.9,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": -801.5,
-          "purity": 61.0
+          "purity": 61.0,
+          "cost": null
         }
       ],
       "in_watchlist": true
@@ -755,16 +1183,33 @@
       "net_wan": -28054.3,
       "purity": 86.0,
       "broker_count": 2,
+      "avg_cost": 1518.3,
+      "cost_source": "區間估",
+      "cost_gap_pct": 5.4,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+1.98億)，嚴設移動停利",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 50.33,
+      "o200_4w": -0.07,
+      "o200_pos": 70.0,
+      "u10_ratio": 23.17,
+      "u10_4w": -0.79,
+      "u10_cnt_pos": 23.0,
+      "u10_cnt_4w_pct": 1.2,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": -26457.5,
-          "purity": 91.3
+          "purity": 91.3,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": -1596.8,
-          "purity": 61.4
+          "purity": 61.4,
+          "cost": null
         }
       ],
       "in_watchlist": true
@@ -779,16 +1224,33 @@
       "net_wan": -6710.4,
       "purity": 87.5,
       "broker_count": 2,
+      "avg_cost": 47.1,
+      "cost_source": "實測",
+      "cost_gap_pct": -4.4,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+4.34億)，嚴設移動停利",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 87.8,
+      "o200_4w": 0.73,
+      "o200_pos": 98.0,
+      "u10_ratio": 5.23,
+      "u10_4w": -0.24,
+      "u10_cnt_pos": 3.0,
+      "u10_cnt_4w_pct": -2.6,
       "brokers": [
         {
           "name": "統一-桃園",
           "net_wan": -5882.2,
-          "purity": 94.9
+          "purity": 94.9,
+          "cost": 47.6
         },
         {
           "name": "富邦-中壢",
           "net_wan": -828.2,
-          "purity": 67.4
+          "purity": 67.4,
+          "cost": 45.3
         }
       ],
       "in_watchlist": true
@@ -803,16 +1265,33 @@
       "net_wan": -3832.7,
       "purity": 82.0,
       "broker_count": 2,
+      "avg_cost": 55.6,
+      "cost_source": "實測",
+      "cost_gap_pct": 2.3,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+1.85億)，嚴設移動停利",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 75.09,
+      "o200_4w": 2.83,
+      "o200_pos": 100.0,
+      "u10_ratio": 7.23,
+      "u10_4w": -0.77,
+      "u10_cnt_pos": 1.0,
+      "u10_cnt_4w_pct": -5.6,
       "brokers": [
         {
           "name": "統一-桃園",
           "net_wan": -2864.6,
-          "purity": 92.8
+          "purity": 92.8,
+          "cost": 58.3
         },
         {
           "name": "元大-土城永寧",
           "net_wan": -968.1,
-          "purity": 68.3
+          "purity": 68.3,
+          "cost": 51.5
         }
       ],
       "in_watchlist": true
@@ -827,16 +1306,33 @@
       "net_wan": -3556.9,
       "purity": 52.6,
       "broker_count": 2,
+      "avg_cost": 204.7,
+      "cost_source": "實測",
+      "cost_gap_pct": 3.1,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+1.15億)，嚴設移動停利",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 82.16,
+      "o200_4w": 0.22,
+      "o200_pos": 37.0,
+      "u10_ratio": 10.27,
+      "u10_4w": -0.09,
+      "u10_cnt_pos": 71.0,
+      "u10_cnt_4w_pct": 2.6,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": -2587.6,
-          "purity": 51.9
+          "purity": 51.9,
+          "cost": null
         },
         {
           "name": "永豐金-信義",
           "net_wan": -969.3,
-          "purity": 65.1
+          "purity": 65.1,
+          "cost": 204.7
         }
       ],
       "in_watchlist": true
@@ -851,16 +1347,33 @@
       "net_wan": -2112.8,
       "purity": 63.7,
       "broker_count": 2,
+      "avg_cost": 263.5,
+      "cost_source": "實測",
+      "cost_gap_pct": -4.6,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+2.88億)，嚴設移動停利",
+      "tdcc_label": "➖ 籌碼中性",
+      "tdcc_tone": "neutral",
+      "o200_ratio": 80.33,
+      "o200_4w": 0.17,
+      "o200_pos": 97.0,
+      "u10_ratio": 10.21,
+      "u10_4w": -0.19,
+      "u10_cnt_pos": 11.0,
+      "u10_cnt_4w_pct": 3.1,
       "brokers": [
         {
           "name": "富邦-基隆",
           "net_wan": -1531.7,
-          "purity": 83.1
+          "purity": 83.1,
+          "cost": 263.5
         },
         {
           "name": "統一-桃園",
           "net_wan": -581.1,
-          "purity": 55.4
+          "purity": 55.4,
+          "cost": null
         }
       ],
       "in_watchlist": true
@@ -875,11 +1388,27 @@
       "net_wan": -2788.1,
       "purity": 59.9,
       "broker_count": 1,
+      "avg_cost": 214.8,
+      "cost_source": "實測",
+      "cost_gap_pct": -8.3,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+7.54億)，嚴設移動停利",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 86.83,
+      "o200_4w": -0.22,
+      "o200_pos": 0.0,
+      "u10_ratio": 5.96,
+      "u10_4w": 0.19,
+      "u10_cnt_pos": 100.0,
+      "u10_cnt_4w_pct": 4.4,
       "brokers": [
         {
           "name": "永豐金-信義",
           "net_wan": -2788.1,
-          "purity": 59.9
+          "purity": 59.9,
+          "cost": 214.8
         }
       ],
       "in_watchlist": true
@@ -894,11 +1423,27 @@
       "net_wan": -1452.9,
       "purity": 100.0,
       "broker_count": 1,
+      "avg_cost": 345.9,
+      "cost_source": "實測",
+      "cost_gap_pct": 0.2,
+      "action_label": "🟢 逢高調節警戒",
+      "action_tone": "sell_warn",
+      "action_reason": "出現神手賣壓，持股守均線、空手觀望",
+      "tdcc_label": "🏆 鐵板保護",
+      "tdcc_tone": "solid",
+      "o200_ratio": 67.07,
+      "o200_4w": -0.03,
+      "o200_pos": 89.0,
+      "u10_ratio": 6.83,
+      "u10_4w": -0.59,
+      "u10_cnt_pos": 0.0,
+      "u10_cnt_4w_pct": -1.9,
       "brokers": [
         {
           "name": "統一-桃園",
           "net_wan": -1452.9,
-          "purity": 100.0
+          "purity": 100.0,
+          "cost": 345.9
         }
       ],
       "in_watchlist": true
@@ -913,51 +1458,75 @@
       "net_wan": -30880.7,
       "purity": 70.5,
       "broker_count": 9,
+      "avg_cost": 267.7,
+      "cost_source": "實測",
+      "cost_gap_pct": 5.0,
+      "action_label": "🟢 建議賣出／減碼",
+      "action_tone": "strong_sell",
+      "action_reason": "現價仍高於賣均+5.0%，宜逢高出",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 86.27,
+      "o200_4w": 0.28,
+      "o200_pos": 38.0,
+      "u10_ratio": 8.15,
+      "u10_4w": -0.13,
+      "u10_cnt_pos": 91.0,
+      "u10_cnt_4w_pct": 2.7,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": -16322.9,
-          "purity": 83.0
+          "purity": 83.0,
+          "cost": 265.8
         },
         {
           "name": "國泰-敦南",
           "net_wan": -7731.1,
-          "purity": 61.4
+          "purity": 61.4,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": -1646.7,
-          "purity": 70.3
+          "purity": 70.3,
+          "cost": 276.8
         },
         {
           "name": "永豐金-信義",
           "net_wan": -1210.6,
-          "purity": 95.3
+          "purity": 95.3,
+          "cost": 276.8
         },
         {
           "name": "富邦-中壢",
           "net_wan": -941.1,
-          "purity": 70.7
+          "purity": 70.7,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": -807.3,
-          "purity": 58.6
+          "purity": 58.6,
+          "cost": null
         },
         {
           "name": "富邦-基隆",
           "net_wan": -775.6,
-          "purity": 92.7
+          "purity": 92.7,
+          "cost": 271.6
         },
         {
           "name": "元大-土城永寧",
           "net_wan": -747.0,
-          "purity": 80.0
+          "purity": 80.0,
+          "cost": null
         },
         {
           "name": "統一-桃園",
           "net_wan": -698.4,
-          "purity": 64.7
+          "purity": 64.7,
+          "cost": null
         }
       ],
       "in_watchlist": false
@@ -972,41 +1541,63 @@
       "net_wan": -120409.9,
       "purity": 70.3,
       "broker_count": 7,
+      "avg_cost": 3123.3,
+      "cost_source": "區間估",
+      "cost_gap_pct": 22.1,
+      "action_label": "🟢 建議賣出／減碼",
+      "action_tone": "strong_sell",
+      "action_reason": "現價仍高於賣均+22.1%，宜逢高出",
+      "tdcc_label": "➖ 籌碼中性",
+      "tdcc_tone": "neutral",
+      "o200_ratio": 66.78,
+      "o200_4w": -0.48,
+      "o200_pos": 65.0,
+      "u10_ratio": 8.31,
+      "u10_4w": -1.61,
+      "u10_cnt_pos": 46.0,
+      "u10_cnt_4w_pct": -14.1,
       "brokers": [
         {
           "name": "永豐金-匯立",
           "net_wan": -87477.6,
-          "purity": 72.8
+          "purity": 72.8,
+          "cost": null
         },
         {
           "name": "國泰-敦南",
           "net_wan": -21664.7,
-          "purity": 72.8
+          "purity": 72.8,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": -3602.3,
-          "purity": 92.4
+          "purity": 92.4,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": -3181.7,
-          "purity": 62.2
+          "purity": 62.2,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": -2671.9,
-          "purity": 86.1
+          "purity": 86.1,
+          "cost": null
         },
         {
           "name": "永豐金-信義",
           "net_wan": -1203.6,
-          "purity": 51.7
+          "purity": 51.7,
+          "cost": null
         },
         {
           "name": "統一-桃園",
           "net_wan": -608.1,
-          "purity": 100.0
+          "purity": 100.0,
+          "cost": null
         }
       ],
       "in_watchlist": false
@@ -1021,41 +1612,63 @@
       "net_wan": -21675.9,
       "purity": 52.8,
       "broker_count": 7,
+      "avg_cost": 1668.0,
+      "cost_source": "區間估",
+      "cost_gap_pct": 10.3,
+      "action_label": "⚖️ 高檔換手觀望",
+      "action_tone": "neutral",
+      "action_reason": "神算對作(另邊買+7.94億)，嚴設移動停利",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 79.2,
+      "o200_4w": 0.54,
+      "o200_pos": 63.0,
+      "u10_ratio": 6.44,
+      "u10_4w": -0.49,
+      "u10_cnt_pos": 95.0,
+      "u10_cnt_4w_pct": 1.1,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": -13633.7,
-          "purity": 52.2
+          "purity": 52.2,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": -3040.0,
-          "purity": 59.6
+          "purity": 59.6,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": -2021.4,
-          "purity": 52.7
+          "purity": 52.7,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": -871.7,
-          "purity": 54.6
+          "purity": 54.6,
+          "cost": null
         },
         {
           "name": "統一-桃園",
           "net_wan": -755.0,
-          "purity": 61.7
+          "purity": 61.7,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": -753.0,
-          "purity": 53.6
+          "purity": 53.6,
+          "cost": null
         },
         {
           "name": "富邦-基隆",
           "net_wan": -601.1,
-          "purity": 58.2
+          "purity": 58.2,
+          "cost": null
         }
       ],
       "in_watchlist": false
@@ -1070,41 +1683,63 @@
       "net_wan": -12352.9,
       "purity": 56.0,
       "broker_count": 7,
+      "avg_cost": 292.9,
+      "cost_source": "區間估",
+      "cost_gap_pct": 12.5,
+      "action_label": "🟢 建議賣出／減碼",
+      "action_tone": "strong_sell",
+      "action_reason": "現價仍高於賣均+12.5%，宜逢高出",
+      "tdcc_label": "⚠️ 散戶浮額重",
+      "tdcc_tone": "retail",
+      "o200_ratio": 38.82,
+      "o200_4w": 2.39,
+      "o200_pos": 61.0,
+      "u10_ratio": 36.92,
+      "u10_4w": -1.07,
+      "u10_cnt_pos": 91.0,
+      "u10_cnt_4w_pct": 1.4,
       "brokers": [
         {
           "name": "國泰-敦南",
           "net_wan": -7103.0,
-          "purity": 54.4
+          "purity": 54.4,
+          "cost": null
         },
         {
           "name": "元大-內湖",
           "net_wan": -1450.7,
-          "purity": 65.5
+          "purity": 65.5,
+          "cost": null
         },
         {
           "name": "國泰-松江",
           "net_wan": -1237.9,
-          "purity": 64.0
+          "purity": 64.0,
+          "cost": null
         },
         {
           "name": "元大-土城永寧",
           "net_wan": -751.0,
-          "purity": 62.3
+          "purity": 62.3,
+          "cost": null
         },
         {
           "name": "富邦-中壢",
           "net_wan": -660.5,
-          "purity": 54.6
+          "purity": 54.6,
+          "cost": null
         },
         {
           "name": "統一-桃園",
           "net_wan": -647.5,
-          "purity": 66.7
+          "purity": 66.7,
+          "cost": null
         },
         {
           "name": "富邦-基隆",
           "net_wan": -502.3,
-          "purity": 72.5
+          "purity": 72.5,
+          "cost": null
         }
       ],
       "in_watchlist": false

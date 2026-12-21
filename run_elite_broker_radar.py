@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.collector import fetch_latest_trade_date
+from src.tdcc_protection import evaluate_tdcc_protection
 
 REGISTRY_PATH = ROOT / "data" / "elite_brokers_registry.json"
 OUT_DIR = ROOT / "reports" / "elite_radar"
@@ -185,20 +186,32 @@ def classify_cb_badge(info: Dict[str, Any]) -> Tuple[str, str]:
     return "📌流通CB", "neutral"
 
 
+def _fetch_zgb0_page(bhid: str, b_code: str, c_mode: str, start_date: str, end_date: str) -> str:
+    url = (
+        f"https://fubon-ebrokerdj.fbs.com.tw/z/zg/zgb/zgb0.djhtm"
+        f"?a={bhid}&b={b_code}&c={c_mode}&e={start_date}&f={end_date}"
+    )
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            raw = urllib.request.urlopen(req, timeout=20).read()
+            return raw.decode("big5", errors="ignore")
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(0.5)
+    raise last_exc if last_exc else RuntimeError("zgb0 fetch failed")
+
+
 def fetch_zgb0(bhid: str, b_code: str, start_date: str, end_date: str, master: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Reverse-query Fubon `zgb0.djhtm` (amount mode `c=B`, raw units = thousands NTD).
     Filters strictly to regular 4-digit TWSE/TPEx stocks in `master` (excludes ETFs/warrants).
     """
-    url = (
-        f"https://fubon-ebrokerdj.fbs.com.tw/z/zg/zgb/zgb0.djhtm"
-        f"?a={bhid}&b={b_code}&c=B&e={start_date}&f={end_date}"
-    )
     rows: List[Dict[str, Any]] = []
     try:
-        req = urllib.request.Request(url, headers=HEADERS)
-        raw = urllib.request.urlopen(req, timeout=18).read()
-        page = raw.decode("big5", errors="ignore")
+        page = _fetch_zgb0_page(bhid, b_code, "B", start_date, end_date)
         soup = BeautifulSoup(page, "html.parser")
         seen = set()
         for tr in soup.find_all("tr"):
@@ -230,8 +243,354 @@ def fetch_zgb0(bhid: str, b_code: str, start_date: str, end_date: str, master: D
                 "sell_purity": round(sell_purity, 1),
             })
     except Exception as exc:
-        print(f"[WARN] zgb0 ({bhid}/{b_code} {start_date}..{end_date}) 失敗: {exc}")
+        print(f"[WARN] zgb0 c=B ({bhid}/{b_code} {start_date}..{end_date}) 失敗: {exc}")
     return rows
+
+
+def fetch_zgb0_lots(bhid: str, b_code: str, start_date: str, end_date: str, master: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
+    """
+    Reverse-query Fubon `zgb0.djhtm` (volume mode `c=E`, raw units = lots / 張).
+    Returns `{sid: {"buy_lots": float, "sell_lots": float, "net_lots": float}}`.
+    """
+    out: Dict[str, Dict[str, float]] = {}
+    try:
+        page = _fetch_zgb0_page(bhid, b_code, "E", start_date, end_date)
+        soup = BeautifulSoup(page, "html.parser")
+        for tr in soup.find_all("tr"):
+            tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+            if len(tds) != 4:
+                continue
+            m = re.search(r"GenLink2stk\('AS(\d{4})'", str(tr))
+            if not m:
+                continue
+            sid = m.group(1)
+            if sid not in master or sid in out:
+                continue
+            buy_lots = _fnum(tds[1])
+            sell_lots = _fnum(tds[2])
+            net_lots = _fnum(tds[3])
+            if buy_lots <= 0 and sell_lots <= 0:
+                continue
+            out[sid] = {
+                "buy_lots": buy_lots,
+                "sell_lots": sell_lots,
+                "net_lots": net_lots,
+            }
+    except Exception as exc:
+        print(f"[WARN] zgb0 c=E ({bhid}/{b_code} {start_date}..{end_date}) 失敗: {exc}")
+    return out
+
+
+def _is_sane_cost(cost: Optional[float], ref_price: float) -> bool:
+    if cost is None or cost <= 0:
+        return False
+    if ref_price > 0 and (cost < ref_price * 0.4 or cost > ref_price * 2.2):
+        return False
+    return True
+
+
+def fetch_fallback_vwap_map(
+    items: List[Dict[str, Any]],
+    anchor_date: str,
+    is_1d: bool = False,
+) -> Dict[str, float]:
+    """Fetch 10D VWAP or 1D typical price via yfinance for stocks missing exact zgb0 c=E lots."""
+    if not items:
+        return {}
+    try:
+        import pandas as pd
+        import yfinance as yf
+    except Exception:
+        return {}
+
+    vwap_map: Dict[str, float] = {}
+    seen = set()
+    for it in items:
+        sid = str(it.get("sid", "")).strip()
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        mkt = str(it.get("mkt", ""))
+        tickers = [f"{sid}.TWO", f"{sid}.TW"] if mkt == "櫃" else [f"{sid}.TW", f"{sid}.TWO"]
+        df = None
+        for tk in tickers:
+            try:
+                tmp = yf.download(tk, period="1mo", progress=False, auto_adjust=False, threads=False)
+                if tmp is not None and not tmp.empty:
+                    if isinstance(tmp.columns, pd.MultiIndex):
+                        tmp.columns = tmp.columns.get_level_values(0)
+                    if "Close" in tmp.columns:
+                        tmp = tmp.dropna(subset=["Close"])
+                        if not tmp.empty:
+                            df = tmp
+                            break
+            except Exception:
+                continue
+        if df is None or df.empty:
+            continue
+        df = df[df.index.strftime("%Y-%m-%d") <= anchor_date]
+        if df.empty:
+            continue
+        if is_1d:
+            last = df.iloc[-1]
+            c = float(last["Close"])
+            h = float(last["High"]) if "High" in df.columns else c
+            l = float(last["Low"]) if "Low" in df.columns else c
+            tp = (h + l + c) / 3.0 if (h > 0 and l > 0) else c
+            vwap_map[sid] = round(tp, 1)
+        else:
+            tail = df.tail(10)
+            closes = tail["Close"].astype(float)
+            vols = tail["Volume"].astype(float) if "Volume" in tail.columns else None
+            if vols is not None and float(vols.sum()) > 0:
+                vwap = float((closes * vols).sum() / vols.sum())
+            else:
+                vwap = float(closes.mean())
+            if vwap > 0:
+                vwap_map[sid] = round(vwap, 1)
+    return vwap_map
+
+
+def enrich_tdcc_and_charts(
+    displayed_items: List[Dict[str, Any]],
+    anchor_date: str,
+    db_path: Optional[Path] = None,
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """
+    Sync/read 6-month TDCC weekly dispersion history from `chips.db` + weekly closes via yfinance.
+    Returns `(tdcc_summary_map, tdcc_chart_payload)`. Gracefully degrades on network errors.
+    """
+    summary_map: Dict[str, Dict[str, Any]] = {}
+    chart_payload: Dict[str, Dict[str, Any]] = {}
+    if not displayed_items:
+        return summary_map, chart_payload
+
+    unique_meta: Dict[str, Dict[str, Any]] = {}
+    for x in displayed_items:
+        sid = str(x.get("sid") or "").strip()
+        if sid and sid not in unique_meta:
+            unique_meta[sid] = x
+    target_sids = sorted(unique_meta.keys())
+    if not target_sids:
+        return summary_map, chart_payload
+
+    try:
+        from src.db import ChipDatabase
+        from src.screener import sync_tdcc_history
+    except Exception as exc:
+        print(f"[WARN] 無法載入 TDCC 模組：{exc}")
+        return summary_map, chart_payload
+
+    db_file = db_path or (ROOT / "data" / "chips.db")
+    db = ChipDatabase(str(db_file))
+    try:
+        wk = sync_tdcc_history(db, target_sids, min_weeks=10)
+        if wk:
+            print(f"[INFO] TDCC 集保大戶／散戶資料同步完成（最新週：{wk}｜標的：{len(target_sids)} 檔）")
+    except Exception as exc:
+        print(f"[WARN] TDCC 同步部分失敗，改用本地快取：{exc}")
+
+    # Align weekly closes via yfinance (8mo covers 26 weeks)
+    price_series_map: Dict[str, Any] = {}
+    try:
+        import pandas as pd
+        import yfinance as yf
+
+        for sid in target_sids:
+            mkt = str(unique_meta[sid].get("mkt") or "")
+            tickers = [f"{sid}.TWO", f"{sid}.TW"] if mkt == "櫃" else [f"{sid}.TW", f"{sid}.TWO"]
+            for tk in tickers:
+                try:
+                    tmp = yf.download(tk, period="8mo", progress=False, auto_adjust=False, threads=False)
+                    if tmp is not None and not tmp.empty:
+                        if isinstance(tmp.columns, pd.MultiIndex):
+                            tmp.columns = tmp.columns.get_level_values(0)
+                        if "Close" in tmp.columns:
+                            cs = tmp["Close"].dropna().astype(float)
+                            cs = cs[cs.index.strftime("%Y-%m-%d") <= anchor_date]
+                            if not cs.empty:
+                                price_series_map[sid] = cs
+                                break
+                except Exception:
+                    continue
+    except Exception as exc:
+        print(f"[WARN] TDCC 週收盤價對齊失敗：{exc}")
+
+    ok_cnt = 0
+    for sid in target_sids:
+        hist = db.get_tdcc_weekly_history(sid, limit=26)
+        diag = evaluate_tdcc_protection(hist)
+        summary_map[sid] = diag
+        if not diag["available"]:
+            continue
+        ok_cnt += 1
+        cs = price_series_map.get(sid)
+        dates: List[str] = []
+        over200: List[float] = []
+        under10: List[float] = []
+        over200_cnt: List[int] = []
+        under10_cnt: List[int] = []
+        prices: List[Optional[float]] = []
+
+        for h in hist:
+            wd = str(h.get("week_date") or "")
+            dates.append(wd)
+            over200.append(round(float(h.get("over_200_ratio") or 0.0), 2))
+            under10.append(round(float(h.get("under_10_ratio") or 0.0), 2))
+            over200_cnt.append(int(h.get("over_200_count") or 0))
+            under10_cnt.append(int(h.get("under_10_count") or 0))
+            wp: Optional[float] = None
+            if cs is not None and len(cs) > 0 and wd:
+                try:
+                    import pandas as pd
+                    pos = cs.index.searchsorted(pd.to_datetime(wd), side="right") - 1
+                    if 0 <= pos < len(cs):
+                        wp = round(float(cs.iloc[pos]), 2)
+                except Exception:
+                    wp = None
+            prices.append(wp)
+
+        meta = unique_meta[sid]
+        chart_payload[sid] = {
+            "sid": sid,
+            "name": str(meta.get("name") or sid),
+            "mkt": str(meta.get("mkt") or ""),
+            "cap_yi": float(meta.get("cap_yi") or 0.0),
+            "price": float(meta.get("price") or 0.0),
+            "avg_cost": meta.get("avg_cost"),
+            "week_date": diag["tdcc_week"],
+            "o200": diag["o200_ratio"],
+            "o200_1w": diag["o200_1w"],
+            "o200_4w": diag["o200_4w"],
+            "o200_pos": diag["o200_pos"],
+            "o200_cnt": diag["o200_cnt"],
+            "o200_cnt_1w": diag["o200_cnt_1w"],
+            "u10": diag["u10_ratio"],
+            "u10_1w": diag["u10_1w"],
+            "u10_4w": diag["u10_4w"],
+            "u10_cnt": diag["u10_cnt"],
+            "u10_cnt_1w": diag["u10_cnt_1w"],
+            "u10_cnt_pos": diag["u10_cnt_pos"],
+            "u10_cnt_4w_pct": diag["u10_cnt_4w_pct"],
+            "tdcc_label": diag["tdcc_label"],
+            "tdcc_tone": diag["tdcc_tone"],
+            "banner_cls": diag["banner_cls"],
+            "banner_icon": diag["banner_icon"],
+            "banner_title": diag["banner_title"],
+            "banner_desc": diag["banner_desc"],
+            "dates": dates,
+            "over200": over200,
+            "under10": under10,
+            "prices": prices,
+            "over200_cnt": over200_cnt,
+            "under10_cnt": under10_cnt,
+        }
+
+    print(f"[INFO] TDCC 保護診斷完成：{ok_cnt}/{len(target_sids)} 檔具備完整趨勢圖")
+    return summary_map, chart_payload
+
+
+def apply_tdcc_to_items(
+    items: List[Dict[str, Any]],
+    tdcc_summary_map: Dict[str, Dict[str, Any]],
+    is_buy: bool,
+    resort: bool = False,
+) -> None:
+    """Attach TDCC protection fields, adjust buy priority score, and refresh action advice."""
+    for x in items:
+        d = tdcc_summary_map.get(x["sid"])
+        if d and d.get("available"):
+            x["tdcc_label"] = d["tdcc_label"]
+            x["tdcc_tone"] = d["tdcc_tone"]
+            x["tdcc_week"] = d["tdcc_week"]
+            x["o200_ratio"] = d["o200_ratio"]
+            x["o200_4w"] = d["o200_4w"]
+            x["o200_12w"] = d["o200_12w"]
+            x["o200_26w"] = d["o200_26w"]
+            x["o200_pos"] = d["o200_pos"]
+            x["u10_ratio"] = d["u10_ratio"]
+            x["u10_4w"] = d["u10_4w"]
+            x["u10_cnt_pos"] = d["u10_cnt_pos"]
+            x["u10_cnt_4w_pct"] = d["u10_cnt_4w_pct"]
+            x["u10_cnt_12w_pct"] = d["u10_cnt_12w_pct"]
+            x["u10_cnt_26w_pct"] = d["u10_cnt_26w_pct"]
+            if is_buy:
+                delta = 28.0 if d["tdcc_tone"] == "solid" else (12.0 if d["tdcc_tone"] == "turning" else (-25.0 if d["tdcc_tone"] == "retail" else 0.0))
+                x["score"] = round(float(x.get("score") or 0.0) + delta, 1)
+        else:
+            x.setdefault("tdcc_label", "—")
+            x.setdefault("tdcc_tone", "unknown")
+        label, tone, reason = derive_action_advice(x, is_buy=is_buy)
+        x["action_label"] = label
+        x["action_tone"] = tone
+        x["action_reason"] = reason
+    if resort:
+        items.sort(key=lambda x: (-x["score"], -abs(x["net_wan"])))
+
+
+def derive_action_advice(item: Dict[str, Any], is_buy: bool) -> Tuple[str, str, str]:
+    """Return `(action_label, action_tone, action_reason)` for a radar item."""
+    cb_tone = str(item.get("cb_tone") or "neutral")
+    tdcc_tone = str(item.get("tdcc_tone") or "unknown")
+    broker_count = int(item.get("broker_count") or 0)
+    purity = float(item.get("purity") or 0.0)
+    net_wan = float(item.get("net_wan") or 0.0)
+    cost_gap = item.get("cost_gap_pct")
+
+    if is_buy:
+        sell_conflict = float(item.get("sell_conflict_wan") or 0.0)
+        if cb_tone == "danger":
+            return "⛔ 避開（深套CB）", "avoid", "新發CB深套壓頂，勿追高"
+        if sell_conflict <= -5000:
+            return "⚖️ 多空對作觀望", "neutral", f"神算對作(另邊賣{_fmt_amt(sell_conflict)})，靜待方向"
+        if cb_tone == "warn":
+            return "🟡 觀望（留意券償）", "watch", "CB價內先查融券償還，未爆量再看"
+        if (broker_count >= 2 or (purity >= 75.0 and net_wan >= 5000)) and purity >= 55.0:
+            if tdcc_tone == "retail":
+                return "🟡 觀望（散戶浮額重）", "watch", "分點雖買但散戶浮額重，慎防套牢"
+            if cost_gap is not None and cost_gap > 4.0:
+                reason = (
+                    f"🏆 鐵板籌碼保護，但高於成本{cost_gap:+.1f}%等拉回"
+                    if tdcc_tone == "solid"
+                    else f"高於主力成本{cost_gap:+.1f}%，等回測再買"
+                )
+                return "🟠 拉回低接", "buy_dip", reason
+            if tdcc_tone == "solid":
+                return "🔴 建議買入", "strong_buy", "🏆 鐵板籌碼保護＋近主力成本，優先首選"
+            if tdcc_tone == "turning":
+                return "🔴 建議買入", "strong_buy", "🔄 籌碼轉折吸籌＋近主力成本，可分批布局"
+            reason = "貼近／低於主力成本，可分批布局" if (cost_gap is not None and cost_gap <= 0.5) else "高純度共振＋尚未遠離成本"
+            return "🔴 建議買入", "strong_buy", reason
+        return "🟡 偏多追蹤", "watch", "共振／純度尚可，觀察續買力道"
+    else:
+        buy_conflict = float(item.get("buy_conflict_wan") or 0.0)
+        if buy_conflict >= 5000:
+            return "⚖️ 高檔換手觀望", "neutral", f"神算對作(另邊買{_fmt_amt(buy_conflict)})，嚴設移動停利"
+        if broker_count >= 3 or (purity >= 75.0 and abs(net_wan) >= 1500) or (broker_count >= 2 and purity >= 60.0):
+            if cost_gap is not None and cost_gap >= 0:
+                return "🟢 建議賣出／減碼", "strong_sell", f"現價仍高於賣均{cost_gap:+.1f}%，宜逢高出"
+            return "🟢 建議賣出／減碼", "strong_sell", "神手高純度同步倒貨，勿接刀"
+        return "🟢 逢高調節警戒", "sell_warn", "出現神手賣壓，持股守均線、空手觀望"
+
+
+def apply_cost_and_advice(
+    items: List[Dict[str, Any]],
+    is_buy: bool,
+    fallback_vwap: Optional[Dict[str, float]] = None,
+    fallback_label: str = "區間估",
+) -> None:
+    """Fill missing avg_cost from fallback VWAP and populate action advice fields in-place."""
+    fb = fallback_vwap or {}
+    for x in items:
+        if x.get("avg_cost") is None and x["sid"] in fb:
+            x["avg_cost"] = fb[x["sid"]]
+            x["cost_source"] = fallback_label
+            if x.get("price", 0) > 0 and x["avg_cost"] > 0:
+                x["cost_gap_pct"] = round((x["price"] / x["avg_cost"] - 1.0) * 100.0, 1)
+        label, tone, reason = derive_action_advice(x, is_buy=is_buy)
+        x["action_label"] = label
+        x["action_tone"] = tone
+        x["action_reason"] = reason
 
 
 def aggregate_signals(
@@ -240,7 +599,7 @@ def aggregate_signals(
     watchlist_ids: set,
     today_1d_map: Optional[Dict[str, float]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Return (smallcap_buys, allcap_buys, sell_warnings)."""
+    """Return (smallcap_buys, largecap_buys, sell_warnings) with exact broker VWAP cost & conflict flags."""
     buy_agg: Dict[str, Dict[str, Any]] = {}
     sell_agg: Dict[str, Dict[str, Any]] = {}
 
@@ -248,20 +607,43 @@ def aggregate_signals(
         for r in rows:
             sid = r["sid"]
             net_wan = r["net_wan"]
+            ref_price = float(master.get(sid, {}).get("price") or 0.0)
             if net_wan >= 500:  # >= 500萬 net buy
-                ent = buy_agg.setdefault(sid, {"sid": sid, "net_wan": 0.0, "buy_wan": 0.0, "sell_wan": 0.0, "brokers": []})
+                ent = buy_agg.setdefault(
+                    sid,
+                    {"sid": sid, "net_wan": 0.0, "buy_wan": 0.0, "sell_wan": 0.0, "cost_num_k": 0.0, "cost_den_lots": 0.0, "brokers": []},
+                )
                 ent["net_wan"] += net_wan
                 ent["buy_wan"] += r["buy_wan"]
                 ent["sell_wan"] += r["sell_wan"]
-                ent["brokers"].append({"name": bname, "net_wan": net_wan, "purity": r["buy_purity"]})
+                b_lots = float(r.get("buy_lots") or 0.0)
+                b_cost = r.get("buy_cost")
+                if b_lots > 0 and _is_sane_cost(b_cost, ref_price):
+                    ent["cost_num_k"] += r["buy_wan"] * 10.0
+                    ent["cost_den_lots"] += b_lots
+                    clean_cost = b_cost
+                else:
+                    clean_cost = None
+                ent["brokers"].append({"name": bname, "net_wan": net_wan, "purity": r["buy_purity"], "cost": clean_cost})
             elif net_wan <= -500:  # >= 500萬 net sell
-                ent = sell_agg.setdefault(sid, {"sid": sid, "net_wan": 0.0, "buy_wan": 0.0, "sell_wan": 0.0, "brokers": []})
+                ent = sell_agg.setdefault(
+                    sid,
+                    {"sid": sid, "net_wan": 0.0, "buy_wan": 0.0, "sell_wan": 0.0, "cost_num_k": 0.0, "cost_den_lots": 0.0, "brokers": []},
+                )
                 ent["net_wan"] += net_wan
                 ent["buy_wan"] += r["buy_wan"]
                 ent["sell_wan"] += r["sell_wan"]
-                ent["brokers"].append({"name": bname, "net_wan": net_wan, "purity": r["sell_purity"]})
+                s_lots = float(r.get("sell_lots") or 0.0)
+                s_cost = r.get("sell_cost")
+                if s_lots > 0 and _is_sane_cost(s_cost, ref_price):
+                    ent["cost_num_k"] += r["sell_wan"] * 10.0
+                    ent["cost_den_lots"] += s_lots
+                    clean_cost = s_cost
+                else:
+                    clean_cost = None
+                ent["brokers"].append({"name": bname, "net_wan": net_wan, "purity": r["sell_purity"], "cost": clean_cost})
 
-    def _enrich(agg: Dict[str, Dict[str, Any]], is_buy: bool) -> List[Dict[str, Any]]:
+    def _enrich(agg: Dict[str, Dict[str, Any]], opp_agg: Dict[str, Dict[str, Any]], is_buy: bool) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         for sid, ent in agg.items():
             info = master[sid]
@@ -271,10 +653,15 @@ def aggregate_signals(
             b_cnt = len(ent["brokers"])
             net_abs = abs(ent["net_wan"])
             cap = info["cap_yi"]
+            price = float(info["price"] or 0.0)
             d1_net = (today_1d_map or {}).get(sid, 0.0)
-            # Filter minor noise
             if net_abs < 1000:  # < 1,000萬
                 continue
+            avg_cost = round(ent["cost_num_k"] / ent["cost_den_lots"], 1) if ent["cost_den_lots"] > 0 else None
+            cost_source = "實測" if avg_cost is not None else None
+            cost_gap_pct = round((price / avg_cost - 1.0) * 100.0, 1) if (avg_cost and price > 0) else None
+            opp_net = float(opp_agg[sid]["net_wan"]) if sid in opp_agg else 0.0
+
             score = b_cnt * 28.0 + min(purity, 100.0) * 0.45 + min(net_abs / 1000.0, 20.0) * 1.6
             if cap <= 35.0:
                 score += 18.0
@@ -283,12 +670,12 @@ def aggregate_signals(
             if is_buy and cb_tone == "danger":
                 score -= 28.0
             ent["brokers"].sort(key=lambda x: -abs(x["net_wan"]))
-            out.append({
+            item: Dict[str, Any] = {
                 "sid": sid,
                 "name": info["name"],
                 "mkt": info["mkt"],
                 "cap_yi": cap,
-                "price": info["price"],
+                "price": price,
                 "vol_lots": info["vol_lots"],
                 "cb_label": cb_label,
                 "cb_tone": cb_tone,
@@ -299,15 +686,25 @@ def aggregate_signals(
                 "net_yi": round(ent["net_wan"] / 10000.0, 2),
                 "purity": round(purity, 1),
                 "d1_net_wan": round(d1_net, 1),
+                "avg_cost": avg_cost,
+                "cost_source": cost_source,
+                "cost_gap_pct": cost_gap_pct,
+                "sell_conflict_wan": round(opp_net, 1) if is_buy else 0.0,
+                "buy_conflict_wan": round(opp_net, 1) if not is_buy else 0.0,
                 "score": round(score, 1),
-            })
+            }
+            label, tone, reason = derive_action_advice(item, is_buy=is_buy)
+            item["action_label"] = label
+            item["action_tone"] = tone
+            item["action_reason"] = reason
+            out.append(item)
         out.sort(key=lambda x: (-x["score"], -abs(x["net_wan"])))
         return out
 
-    all_buys = _enrich(buy_agg, is_buy=True)
+    all_buys = _enrich(buy_agg, sell_agg, is_buy=True)
     smallcap_buys = [x for x in all_buys if 0 < x["cap_yi"] <= 35.0]
     largecap_buys = [x for x in all_buys if x["cap_yi"] > 35.0]
-    sells = _enrich(sell_agg, is_buy=False)
+    sells = _enrich(sell_agg, buy_agg, is_buy=False)
     sells.sort(key=lambda x: (0 if x["in_watchlist"] else 1, -x["broker_count"], x["net_wan"]))
     return smallcap_buys, largecap_buys, sells
 
@@ -331,28 +728,127 @@ def _cb_pill(label: str, tone: str) -> str:
     return f'<span class="pill" style="background:{bg};color:{fg};">{html.escape(label)}</span>'
 
 
-def _render_table_rows(items: List[Dict[str, Any]], is_buy: bool, show_d1: bool = False) -> str:
+def _action_pill(label: str, tone: str, reason: str = "") -> str:
+    styles = {
+        "strong_buy": ("#fef2f2", "#b91c1c", "#fecaca"),
+        "buy_dip": ("#fff7ed", "#c2410c", "#fed7aa"),
+        "watch": ("#fffbeb", "#b45309", "#fde68a"),
+        "avoid": ("#f1f5f9", "#991b1b", "#cbd5e1"),
+        "neutral": ("#f1f5f9", "#475569", "#cbd5e1"),
+        "strong_sell": ("#ecfdf5", "#047857", "#a7f3d0"),
+        "sell_warn": ("#f0fdf4", "#15803d", "#bbf7d0"),
+    }
+    bg, fg, bd = styles.get(tone, ("#f3f4f6", "#374151", "#e5e7eb"))
+    reason_html = f'<div class="subreason">{html.escape(reason)}</div>' if reason else ""
+    return f'<span class="pill pill-act" style="background:{bg};color:{fg};border:1px solid {bd};">{html.escape(label)}</span>{reason_html}'
+
+
+def _render_cost_cell(x: Dict[str, Any], is_buy: bool) -> str:
+    avg_cost = x.get("avg_cost")
+    if not avg_cost:
+        return '<td class="num">—</td>'
+    gap = x.get("cost_gap_pct")
+    src = str(x.get("cost_source") or "實測")
+    src_cls = "src-real" if src == "實測" else "src-est"
+    gap_html = ""
+    if gap is not None:
+        if is_buy:
+            gap_color = "#d93025" if gap <= 1.0 else ("#c2410c" if gap > 4.0 else "#475569")
+            gap_txt = f"現價 {gap:+.1f}%"
+        else:
+            gap_color = "#059669" if gap >= 0 else "#6b7280"
+            gap_txt = f"較賣均 {gap:+.1f}%"
+        gap_html = f'<span style="color:{gap_color};font-weight:700;">{gap_txt}</span> '
+    return (
+        f'<td class="num"><strong>{avg_cost:,.1f}</strong>'
+        f'<div class="subnum">{gap_html}<span class="srctag {src_cls}">{html.escape(src)}</span></div></td>'
+    )
+
+
+def _render_cap_cell(cap_yi: float) -> str:
+    if cap_yi <= 0:
+        return '<td class="num">—</td>'
+    if cap_yi <= 15.0:
+        tag = '<span class="captag cap-sm">輕量</span>'
+    elif cap_yi <= 35.0:
+        tag = '<span class="captag cap-md">中小</span>'
+    else:
+        tag = '<span class="captag cap-lg">大型</span>'
+    return f'<td class="num"><strong>{cap_yi:.1f}億</strong><div class="subnum">{tag}</div></td>'
+
+
+def _render_tdcc_cell(x: Dict[str, Any], has_chart: bool) -> str:
+    tone = str(x.get("tdcc_tone") or "unknown")
+    label = str(x.get("tdcc_label") or "—")
+    styles = {
+        "solid": ("#fef2f2", "#b91c1c", "#fecaca"),
+        "turning": ("#eff6ff", "#1d4ed8", "#bfdbfe"),
+        "retail": ("#fffbeb", "#b45309", "#fde68a"),
+        "neutral": ("#f8fafc", "#475569", "#e2e8f0"),
+        "unknown": ("#f8fafc", "#94a3b8", "#e2e8f0"),
+    }
+    bg, fg, bd = styles.get(tone, styles["unknown"])
+    badge = f'<span class="pill" style="background:{bg};color:{fg};border:1px solid {bd};">{html.escape(label)}</span>'
+    if x.get("o200_ratio") is not None and x.get("o200_pos") is not None:
+        o_pos = float(x.get("o200_pos") or 0.0)
+        u_pos = float(x.get("u10_cnt_pos") or 0.0)
+        u4_pct = float(x.get("u10_cnt_4w_pct") or 0.0)
+        o_cls = "tdcc-up" if o_pos >= 75.0 else ""
+        u_cls = "tdcc-dn" if u4_pct < 0 else ("tdcc-up" if u4_pct > 0 else "")
+        detail = (
+            f'<div class="subnum">大戶 {x["o200_ratio"]:.1f}%'
+            f'(<span class="{o_cls}">位階{o_pos:.0f}%</span>)<br/>'
+            f'散戶人 位階{u_pos:.0f}%'
+            f'(<span class="{u_cls}">{u4_pct:+.1f}%</span>)</div>'
+        )
+    else:
+        detail = '<div class="subnum">資料補齊中</div>'
+    sid_esc = html.escape(str(x["sid"]))
+    btn = (
+        f'<button type="button" class="chart-btn" onclick="openTdccModal(\'{sid_esc}\')">📊 看趨勢圖</button>'
+        if has_chart
+        else ""
+    )
+    return f'<td class="tdcccol">{badge}{detail}{btn}</td>'
+
+
+def _render_table_rows(
+    items: List[Dict[str, Any]],
+    is_buy: bool,
+    show_d1: bool = False,
+    chart_sids: Optional[set] = None,
+) -> str:
+    colspan = 10 if show_d1 else 9
     if not items:
-        return '<tr><td colspan="7" class="empty">今日無符合條件標的</td></tr>'
+        return f'<tr><td colspan="{colspan}" class="empty">今日無符合條件標的</td></tr>'
+    cs = chart_sids or set()
     trs = []
     for x in items:
         wl_badge = ' <span class="pill pill-wl">自選</span>' if x["in_watchlist"] else ""
         co_badge = f' <span class="pill pill-co">{x["broker_count"]}家共振</span>' if x["broker_count"] >= 2 else ""
-        b_list = "、".join(
-            f'{html.escape(b["name"])}({_fmt_amt(b["net_wan"])}/{b["purity"]:.0f}%)'
-            for b in x["brokers"]
-        )
+        b_parts = []
+        for b in x["brokers"]:
+            cost_seg = f'/均{b["cost"]:.1f}' if b.get("cost") else ""
+            b_parts.append(f'{html.escape(b["name"])}({_fmt_amt(b["net_wan"])}/{b["purity"]:.0f}%{cost_seg})')
+        b_list = "、".join(b_parts)
         d1_col = ""
         if show_d1:
             d1_v = x["d1_net_wan"]
             d1_txt = f'<span style="color:#d93025;font-weight:700;">🔥{_fmt_amt(d1_v)}</span>' if d1_v >= 500 else (f'<span style="color:#059669;">{_fmt_amt(d1_v)}</span>' if d1_v <= -500 else "—")
             d1_col = f'<td class="num">{d1_txt}</td>'
         amt_color = "#d93025" if is_buy else "#059669"
+        act_html = _action_pill(x.get("action_label", "—"), x.get("action_tone", "neutral"), x.get("action_reason", ""))
+        cost_html = _render_cost_cell(x, is_buy=is_buy)
+        cap_val = float(x.get("cap_yi") or 0.0)
+        tdcc_tone = html.escape(str(x.get("tdcc_tone") or "unknown"))
         trs.append(
-            f"<tr>"
+            f'<tr class="filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">'
             f'<td><strong>{html.escape(x["sid"])} {html.escape(x["name"])}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}</td>'
-            f'<td class="num">{x["cap_yi"]:.1f}億</td>'
-            f'<td class="num">{x["price"]:.1f}</td>'
+            f'<td class="actcol">{act_html}</td>'
+            f'{_render_cap_cell(cap_val)}'
+            f'<td class="num">{x["price"]:,.1f}</td>'
+            f"{cost_html}"
+            f'{_render_tdcc_cell(x, has_chart=(x["sid"] in cs))}'
             f'<td>{_cb_pill(x["cb_label"], x["cb_tone"])}</td>'
             f'<td class="num" style="color:{amt_color};font-weight:700;">{_fmt_amt(x["net_wan"])}<div class="subnum">純度 {x["purity"]:.0f}%</div></td>'
             f"{d1_col}"
@@ -373,8 +869,13 @@ def build_html_report(
     per_broker_1d: Dict[str, List[Dict[str, Any]]],
     per_broker_10d: Dict[str, List[Dict[str, Any]]],
     master: Dict[str, Dict[str, Any]],
+    tdcc_chart_payload: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> str:
     tw_now = datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M")
+    chart_map = tdcc_chart_payload or {}
+    chart_sids = set(chart_map.keys())
+    chart_json_safe = json.dumps(chart_map, ensure_ascii=False).replace("</", "<\\/")
+
     top3_sc = small_10d[:3]
     top3_sells = [x for x in sells_10d if x["in_watchlist"]][:2] or sells_10d[:2]
 
@@ -403,8 +904,8 @@ def build_html_report(
             f'<div class="bhead"><strong>{html.escape(bn)}</strong><span class="pill pill-role">{html.escape(bm["role"])}</span></div>'
             f'<div class="bproof">{html.escape(bm["proof"])}</div>'
             f'<div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist">{"".join(_fmt_row(r) for r in b1) or "<li class=empty>無大單</li>"}</ul>'
-            f'<div class="blbl">🟢 近 10 日買超</div><ul class="blist">{"".join(_fmt_row(r) for r in b10) or "<li class=empty>無大單</li>"}</ul>'
-            f'<div class="blbl">🔴 近 10 日賣超</div><ul class="blist">{"".join(_fmt_row(r) for r in s10) or "<li class=empty>無大單</li>"}</ul>'
+            f'<div class="blbl">🔴 近 10 日買超</div><ul class="blist">{"".join(_fmt_row(r) for r in b10) or "<li class=empty>無大單</li>"}</ul>'
+            f'<div class="blbl">🟢 近 10 日賣超</div><ul class="blist">{"".join(_fmt_row(r) for r in s10) or "<li class=empty>無大單</li>"}</ul>'
             f'</div>'
         )
 
@@ -414,30 +915,58 @@ def build_html_report(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>策略三：神算分點反向選股日報 ({anchor_date})</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+  <script>
+    if (typeof echarts === 'undefined') {{
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"><\\/script>');
+    }}
+  </script>
   <style>
     :root {{ --navy:#162238; --navy2:#1e2f4d; --bg:#f3f5f9; --card:#fff; --border:#e5e7eb; --text:#111827; --muted:#6b7280; --red:#d93025; --green:#059669; }}
     * {{ box-sizing:border-box; }}
     body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }}
     header {{ background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff; padding:18px 16px; }}
-    .wrap {{ max-width:1120px; margin:0 auto; padding:0 12px; }}
+    .wrap {{ max-width:1360px; margin:0 auto; padding:0 12px; }}
     .htop {{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }}
     h1 {{ margin:0; font-size:1.25rem; }}
     .back {{ color:#c5d4ec; text-decoration:none; font-size:0.85rem; border:1px solid rgba(255,255,255,.25); padding:4px 10px; border-radius:8px; }}
     .sub {{ font-size:0.82rem; color:#c5d4ec; margin-top:6px; }}
-    .exec {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:14px 0; }}
+    .exec {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:14px 0 10px; }}
     .ecard {{ background:var(--card); border-radius:12px; padding:12px 14px; border-left:4px solid var(--red); box-shadow:0 1px 4px rgba(0,0,0,.06); }}
     .ecard.sell {{ border-left-color:var(--green); }}
     .ecard .k {{ font-size:0.78rem; color:var(--muted); font-weight:700; }}
     .ecard .v {{ font-size:0.95rem; font-weight:700; margin-top:4px; }}
+    .filterbar {{ background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:10px 0 12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; box-shadow:0 1px 3px rgba(0,0,0,.04); }}
+    .filterbar .flbl {{ font-size:0.78rem; font-weight:700; color:#334155; }}
+    .fbtn {{ border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:999px; padding:5px 12px; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all .15s; }}
+    .fbtn:hover {{ background:#eef2ff; border-color:#93c5fd; }}
+    .fbtn.active {{ background:#162238; color:#fff; border-color:#162238; }}
+    .fbtn.tdcc-toggle.active {{ background:#b91c1c; border-color:#b91c1c; color:#fff; }}
+    .fcount {{ margin-left:auto; font-size:0.76rem; color:var(--muted); font-weight:600; }}
     section.panel {{ background:var(--card); border-radius:12px; padding:14px; margin:12px 0; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow-x:auto; }}
     section.panel h2 {{ margin:0 0 10px; font-size:1.02rem; display:flex; align-items:center; gap:6px; }}
-    table {{ width:100%; border-collapse:collapse; font-size:0.84rem; min-width:680px; }}
-    th, td {{ padding:8px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }}
-    th {{ background:#f8fafc; color:#334155; font-size:0.78rem; white-space:nowrap; }}
+    table {{ width:100%; border-collapse:collapse; font-size:0.82rem; min-width:1080px; }}
+    th, td {{ padding:8px 6px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }}
+    th {{ background:#f8fafc; color:#334155; font-size:0.75rem; white-space:nowrap; }}
     td.num {{ text-align:right; white-space:nowrap; }}
-    .subnum {{ font-size:0.72rem; color:var(--muted); }}
+    td.actcol {{ min-width:142px; }}
+    td.tdcccol {{ min-width:128px; }}
+    .subnum {{ font-size:0.69rem; color:var(--muted); margin-top:2px; line-height:1.3; }}
+    .subreason {{ font-size:0.69rem; color:#475569; margin-top:3px; line-height:1.3; }}
+    .pill-act {{ font-size:0.72rem; padding:2px 7px; }}
+    .srctag {{ font-size:0.64rem; padding:0 4px; border-radius:4px; font-weight:700; }}
+    .src-real {{ background:#e0e7ff; color:#1e3a8a; }}
+    .src-est {{ background:#f1f5f9; color:#64748b; }}
+    .captag {{ font-size:0.64rem; font-weight:700; padding:1px 5px; border-radius:4px; }}
+    .cap-sm {{ background:#fee2e2; color:#b91c1c; }}
+    .cap-md {{ background:#eff6ff; color:#1d4ed8; }}
+    .cap-lg {{ background:#f1f5f9; color:#64748b; }}
+    .tdcc-up {{ color:#d93025; font-weight:700; }}
+    .tdcc-dn {{ color:#059669; font-weight:700; }}
+    .chart-btn {{ margin-top:4px; border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:6px; padding:2px 7px; font-size:0.69rem; font-weight:700; cursor:pointer; }}
+    .chart-btn:hover {{ background:#dbeafe; }}
     .mkt {{ font-size:0.72rem; color:var(--muted); margin-left:3px; }}
-    .brokers {{ font-size:0.78rem; color:#334155; }}
+    .brokers {{ font-size:0.77rem; color:#334155; }}
     .pill {{ display:inline-block; font-size:0.7rem; font-weight:700; padding:1px 6px; border-radius:999px; white-space:nowrap; }}
     .pill-wl {{ background:#dbeafe; color:#1e40af; margin-left:4px; }}
     .pill-co {{ background:#fee2e2; color:#b91c1c; margin-left:4px; }}
@@ -455,6 +984,29 @@ def build_html_report(
     .blist .buy {{ color:var(--red); font-weight:700; white-space:nowrap; }}
     .blist .sell {{ color:var(--green); font-weight:700; white-space:nowrap; }}
     footer {{ text-align:center; color:var(--muted); font-size:0.74rem; padding:18px 0 28px; }}
+    /* Modal Styles */
+    .modal-mask {{ display:none; position:fixed; inset:0; background:rgba(15,23,42,.62); z-index:9999; align-items:center; justify-content:center; padding:14px; }}
+    .modal-mask.open {{ display:flex; }}
+    .modal-box {{ background:#fff; border-radius:16px; width:100%; max-width:980px; max-height:92vh; overflow-y:auto; padding:18px 20px; box-shadow:0 20px 50px rgba(0,0,0,.3); }}
+    .modal-head {{ display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid #e5e7eb; padding-bottom:10px; margin-bottom:12px; }}
+    .modal-title {{ font-size:1.1rem; font-weight:800; color:#0f172a; }}
+    .modal-sub {{ font-size:0.78rem; color:#64748b; margin-top:2px; }}
+    .modal-close {{ border:1px solid #cbd5e1; background:#f8fafc; border-radius:8px; padding:5px 11px; font-weight:700; cursor:pointer; color:#334155; }}
+    .disp-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:12px; }}
+    .disp-col {{ border-radius:12px; padding:12px 14px; border:1px solid #e5e7eb; }}
+    .disp-col-major {{ background:#fef2f2; border-color:#fecaca; }}
+    .disp-col-retail {{ background:#f0fdf4; border-color:#bbf7d0; }}
+    .disp-col-title {{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.86rem; font-weight:800; margin-bottom:8px; flex-wrap:wrap; }}
+    .disp-major-title {{ color:#b91c1c; }}
+    .disp-retail-title {{ color:#15803d; }}
+    .disp-metrics-row {{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }}
+    .disp-m-label {{ display:block; font-size:0.72rem; color:#64748b; }}
+    .disp-m-val {{ display:block; font-size:1.08rem; font-weight:800; color:#0f172a; margin-top:2px; }}
+    .disp-banner {{ margin-top:10px; border-radius:10px; padding:10px 14px; font-size:0.84rem; display:flex; gap:10px; align-items:flex-start; line-height:1.45; }}
+    .disp-banner.warn {{ background:#fef9c3; border:1px solid #fde047; color:#854d0e; }}
+    .disp-banner.bull {{ background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }}
+    .disp-banner.info {{ background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; }}
+    .disp-banner.neutral {{ background:#f8fafc; border:1px solid #cbd5e1; color:#334155; }}
   </style>
 </head>
 <body>
@@ -464,13 +1016,13 @@ def build_html_report(
         <h1>🕵️ 策略三：神算分點反向選股日報（由人找股）</h1>
         <a class="back" href="../../index.html">← 回戰報總覽</a>
       </div>
-      <div class="sub">交易基準日：{html.escape(anchor_date)}｜監控 {len(brokers_meta)} 家認證神算分點｜已排除 ETF 與權值雜訊｜產出時間：{tw_now}</div>
+      <div class="sub">交易基準日：{html.escape(anchor_date)}｜監控 {len(brokers_meta)} 家認證神算分點｜已排除 ETF｜含股本篩選與 TDCC 大戶/散戶趨勢｜產出時間：{tw_now}</div>
     </div>
   </header>
   <main class="wrap">
     <div class="exec">
       <div class="ecard">
-        <div class="k">🔥 3 秒結論：小股本（≤35 億）重押 Top 3</div>
+        <div class="k">🔥 3 秒結論：小股本（≤35 億）重押 Top 3（已納入籌碼保護加權）</div>
         <div class="v">{html.escape(hl_buys)}</div>
       </div>
       <div class="ecard sell">
@@ -479,43 +1031,53 @@ def build_html_report(
       </div>
     </div>
 
+    <div class="filterbar" id="filterBar">
+      <span class="flbl">📏 股本篩選：</span>
+      <button type="button" class="fbtn active" data-capmax="99999" onclick="setCapFilter(this)">全部股本</button>
+      <button type="button" class="fbtn" data-capmax="15" onclick="setCapFilter(this)">🔥 ≤15億（輕股本）</button>
+      <button type="button" class="fbtn" data-capmax="25" onclick="setCapFilter(this)">⭐ ≤25億（精選中小）</button>
+      <button type="button" class="fbtn" data-capmax="35" onclick="setCapFilter(this)">✅ ≤35億</button>
+      <button type="button" class="fbtn tdcc-toggle" id="tdccOnlyBtn" onclick="toggleTdccOnly(this)">🏆 只看鐵板保護／轉折吸籌</button>
+      <span class="fcount" id="filterCount"></span>
+    </div>
+
     <section class="panel">
       <h2>🔥 一、近 10 日「小股本（≤35 億）高純度重押榜」</h2>
       <table>
-        <thead><tr><th>標的</th><th class="num">股本</th><th class="num">收盤</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度）</th></tr></thead>
-        <tbody>{_render_table_rows(small_10d[:18], is_buy=True, show_d1=True)}</tbody>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
+        <tbody>{_render_table_rows(small_10d[:18], is_buy=True, show_d1=True, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
 
     <section class="panel">
       <h2>⚡ 二、今日（{html.escape(anchor_date)}）單日突襲買超快訊</h2>
       <table>
-        <thead><tr><th>標的</th><th class="num">股本</th><th class="num">收盤</th><th>CB 狀態</th><th class="num">單日淨買</th><th>出手神算分點（金額/買純度）</th></tr></thead>
-        <tbody>{_render_table_rows(small_1d[:12], is_buy=True, show_d1=False)}</tbody>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日買均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">單日淨買</th><th>出手神算分點（金額/買純度/均價）</th></tr></thead>
+        <tbody>{_render_table_rows(small_1d[:12], is_buy=True, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
 
     <section class="panel">
-      <h2>🔴 三、認證神手「高檔大賣避險榜」（近 10 日｜自選股置頂）</h2>
+      <h2>⚠️ 三、認證神手「高檔大賣避險榜」（近 10 日｜自選股置頂）</h2>
       <table>
-        <thead><tr><th>標的</th><th class="num">股本</th><th class="num">收盤</th><th>CB 狀態</th><th class="num">合計淨賣</th><th>調節神算分點（金額/賣純度）</th></tr></thead>
-        <tbody>{_render_table_rows(sells_10d[:15], is_buy=False, show_d1=False)}</tbody>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波賣均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨賣</th><th>調節神算分點（金額/賣純度/均價）</th></tr></thead>
+        <tbody>{_render_table_rows(sells_10d[:15], is_buy=False, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
 
     <section class="panel">
       <h2>⚡ 四、今日（{html.escape(anchor_date)}）單日突襲賣超警戒</h2>
       <table>
-        <thead><tr><th>標的</th><th class="num">股本</th><th class="num">收盤</th><th>CB 狀態</th><th class="num">單日淨賣</th><th>倒貨神算分點（金額/賣純度）</th></tr></thead>
-        <tbody>{_render_table_rows(sells_1d[:10], is_buy=False, show_d1=False)}</tbody>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日賣均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">單日淨賣</th><th>倒貨神算分點（金額/賣純度/均價）</th></tr></thead>
+        <tbody>{_render_table_rows(sells_1d[:10], is_buy=False, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
 
     <details class="panel">
       <summary>🏦 五、大型／權值股（&gt;35 億）同步買超動向（共 {len(large_10d)} 檔，點此展開）</summary>
       <table style="margin-top:10px;">
-        <thead><tr><th>標的</th><th class="num">股本</th><th class="num">收盤</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點</th></tr></thead>
-        <tbody>{_render_table_rows(large_10d[:15], is_buy=True, show_d1=True)}</tbody>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點</th></tr></thead>
+        <tbody>{_render_table_rows(large_10d[:15], is_buy=True, show_d1=True, chart_sids=chart_sids)}</tbody>
       </table>
     </details>
 
@@ -524,7 +1086,185 @@ def build_html_report(
       <div class="bgrid">{"".join(broker_cards)}</div>
     </section>
   </main>
-  <footer>資料來源：Fubon zgb0 券商反向明細＋TWSE/TPEx 官方股本與 CB OpenAPI｜規則依據：twse-chip-forensics v1.3（僅供研究參考，進場前仍須核對均線與券償）</footer>
+
+  <!-- TDCC 4-Axis Interactive Modal -->
+  <div class="modal-mask" id="tdccModal" onclick="if(event.target===this) closeTdccModal()">
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="mTitle">大戶／散戶籌碼趨勢</div>
+          <div class="modal-sub" id="mSub"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeTdccModal()">✕ 關閉</button>
+      </div>
+      <div class="disp-grid">
+        <div class="disp-col disp-col-major">
+          <div class="disp-col-title">
+            <span class="disp-major-title">🔴 【主力大戶 (&gt;200張)】 高度鎖碼看板</span>
+            <span id="mO200Diff" style="font-size:0.8rem;"></span>
+          </div>
+          <div class="disp-metrics-row">
+            <div><span class="disp-m-label">持股比例</span><span class="disp-m-val" id="mO200Pct">—</span></div>
+            <div><span class="disp-m-label">大戶人數 (週增減)</span><span class="disp-m-val" id="mO200Cnt">—</span></div>
+            <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mO200W4">—</span></div>
+          </div>
+        </div>
+        <div class="disp-col disp-col-retail">
+          <div class="disp-col-title">
+            <span class="disp-retail-title">🟢 【純散戶 (&lt;10張)】 浮額清洗看板</span>
+            <span id="mU10Diff" style="font-size:0.8rem;"></span>
+          </div>
+          <div class="disp-metrics-row">
+            <div><span class="disp-m-label">持股比例</span><span class="disp-m-val" id="mU10Pct">—</span></div>
+            <div><span class="disp-m-label">散戶人數 (週增減)</span><span class="disp-m-val" id="mU10Cnt">—</span></div>
+            <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mU10W4">—</span></div>
+          </div>
+        </div>
+      </div>
+      <div id="tdccChartCanvas" style="width:100%;height:390px;"></div>
+      <div id="mBanner" class="disp-banner neutral"></div>
+    </div>
+  </div>
+
+  <footer>資料來源：Fubon zgb0 券商反向明細＋TDCC 集保股權分散（近 26 週）＋TWSE/TPEx 官方股本與 CB OpenAPI｜規則依據：twse-chip-forensics v1.3</footer>
+
+  <script>
+    const TDCC_DATA = {chart_json_safe};
+    let activeCapMax = 99999;
+    let tdccOnly = false;
+    let tdccChartInstance = null;
+
+    function applyFilters() {{
+      const rows = document.querySelectorAll('tr.filter-row');
+      let shown = 0;
+      rows.forEach(function(tr) {{
+        const cap = parseFloat(tr.dataset.cap || '0');
+        const tdcc = tr.dataset.tdcc || 'unknown';
+        const capOk = (activeCapMax >= 99999) || (cap > 0 && cap <= activeCapMax);
+        const tdccOk = (!tdccOnly) || (tdcc === 'solid' || tdcc === 'turning');
+        const ok = capOk && tdccOk;
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      }});
+      const cntEl = document.getElementById('filterCount');
+      if (cntEl) cntEl.textContent = '符合條件：' + shown + ' / ' + rows.length + ' 筆';
+    }}
+
+    function setCapFilter(btn) {{
+      document.querySelectorAll('#filterBar .fbtn[data-capmax]').forEach(function(b) {{ b.classList.remove('active'); }});
+      btn.classList.add('active');
+      activeCapMax = parseFloat(btn.dataset.capmax || '99999');
+      applyFilters();
+    }}
+
+    function toggleTdccOnly(btn) {{
+      tdccOnly = !tdccOnly;
+      btn.classList.toggle('active', tdccOnly);
+      applyFilters();
+    }}
+
+    function fmtSigned(v, suffix) {{
+      if (v === null || v === undefined || isNaN(v)) return '—';
+      const s = v > 0 ? '+' : '';
+      return s + v.toFixed(2) + (suffix || '');
+    }}
+
+    function openTdccModal(sid) {{
+      const d = TDCC_DATA[sid];
+      if (!d) return;
+      document.getElementById('mTitle').textContent = d.sid + ' ' + d.name + '｜主力大戶(>200張) ✕ 散戶(<10張) 6個月趨勢';
+      const costTxt = d.avg_cost ? ('｜神算均價 ' + d.avg_cost.toFixed(1) + '元') : '';
+      document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt;
+
+      const o1Color = d.o200_1w > 0 ? '#d93025' : (d.o200_1w < 0 ? '#059669' : '#64748b');
+      const u1Color = d.u10_1w < 0 ? '#059669' : (d.u10_1w > 0 ? '#d93025' : '#64748b');
+      const o4Color = d.o200_4w > 0 ? '#d93025' : (d.o200_4w < 0 ? '#059669' : '#64748b');
+      const u4Color = d.u10_4w < 0 ? '#059669' : (d.u10_4w > 0 ? '#d93025' : '#64748b');
+
+      document.getElementById('mO200Diff').innerHTML = '週增減 <b style="color:' + o1Color + '">' + fmtSigned(d.o200_1w, '%') + '</b>';
+      document.getElementById('mO200Pct').textContent = d.o200.toFixed(2) + '%';
+      const oCntDiff = (d.o200_cnt_1w >= 0 ? '+' : '') + d.o200_cnt_1w.toLocaleString();
+      document.getElementById('mO200Cnt').innerHTML = d.o200_cnt.toLocaleString() + ' <small style="font-size:0.74rem;color:' + (d.o200_cnt_1w >= 0 ? '#2563eb' : '#d93025') + '">(' + oCntDiff + ')</small>';
+      document.getElementById('mO200W4').innerHTML = '<span style="color:' + o4Color + '">' + fmtSigned(d.o200_4w, '%') + '</span>';
+
+      document.getElementById('mU10Diff').innerHTML = '週增減 <b style="color:' + u1Color + '">' + fmtSigned(d.u10_1w, '%') + '</b>';
+      document.getElementById('mU10Pct').textContent = d.u10.toFixed(2) + '%';
+      const uCntDiff = (d.u10_cnt_1w >= 0 ? '+' : '') + d.u10_cnt_1w.toLocaleString();
+      document.getElementById('mU10Cnt').innerHTML = d.u10_cnt.toLocaleString() + ' <small style="font-size:0.74rem;color:' + (d.u10_cnt_1w > 0 ? '#d93025' : '#059669') + '">(' + uCntDiff + ')</small>';
+      document.getElementById('mU10W4').innerHTML = '<span style="color:' + u4Color + '">' + fmtSigned(d.u10_4w, '%') + '</span>';
+
+      const banner = document.getElementById('mBanner');
+      banner.className = 'disp-banner ' + (d.banner_cls || 'neutral');
+      banner.innerHTML = '<span>' + d.banner_icon + '</span><div><strong>' + d.banner_title + '</strong>：' + d.banner_desc + '</div>';
+
+      document.getElementById('tdccModal').classList.add('open');
+
+      setTimeout(function() {{
+        const dom = document.getElementById('tdccChartCanvas');
+        if (!dom || typeof echarts === 'undefined') {{
+          if (dom) dom.innerHTML = '<div style="padding:40px;text-align:center;color:#64748b;">⚠️ ECharts 圖表元件未載入，請確認網路連線。</div>';
+          return;
+        }}
+        if (tdccChartInstance) tdccChartInstance.dispose();
+        tdccChartInstance = echarts.init(dom);
+        const allPcts = d.over200.concat(d.under10).filter(function(v) {{ return v !== null && !isNaN(v); }});
+        const minPct = allPcts.length ? Math.max(0, Math.floor(Math.min.apply(null, allPcts) - 2)) : 0;
+        const maxPct = allPcts.length ? Math.min(100, Math.ceil(Math.max.apply(null, allPcts) + 2)) : 100;
+        tdccChartInstance.setOption({{
+          backgroundColor: 'transparent',
+          animationDuration: 450,
+          tooltip: {{
+            trigger: 'axis',
+            backgroundColor: 'rgba(15,23,42,0.94)',
+            borderColor: '#334155',
+            textStyle: {{ color: '#f8fafc', fontSize: 12 }},
+            formatter: function(params) {{
+              if (!params || !params.length) return '';
+              let h = '<div style="font-weight:700;margin-bottom:6px;border-bottom:1px solid #475569;padding-bottom:4px;">📅 ' + params[0].axisValue + '</div>';
+              let o200 = 0, u10 = 0;
+              params.forEach(function(it) {{
+                const v = (it.value !== undefined && it.value !== null) ? it.value : '-';
+                if (it.seriesName.indexOf('大戶持股比') !== -1) {{ o200 = it.value; h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#fca5a5;"><span>' + it.marker + ' >200張大戶比:</span><b>' + v + '%</b></div>'; }}
+                else if (it.seriesName.indexOf('散戶持股比') !== -1) {{ u10 = it.value; h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#86efac;"><span>' + it.marker + ' <10張散戶比:</span><b>' + v + '%</b></div>'; }}
+                else if (it.seriesName.indexOf('收盤價') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#93c5fd;"><span>' + it.marker + ' 週收盤價:</span><b>' + v + ' 元</b></div>'; }}
+                else if (it.seriesName.indexOf('大戶人數') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#fdba74;"><span>' + it.marker + ' 大戶人數:</span><b>' + (typeof v === 'number' ? v.toLocaleString() : v) + ' 人</b></div>'; }}
+                else if (it.seriesName.indexOf('散戶人數') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#d8b4fe;"><span>' + it.marker + ' 散戶人數:</span><b>' + (typeof v === 'number' ? v.toLocaleString() : v) + ' 人</b></div>'; }}
+              }});
+              if (o200 > 0 && u10 > 0) {{
+                h += '<div style="margin-top:5px;padding-top:4px;border-top:1px dashed #475569;color:#e2e8f0;font-size:11px;">主力散戶淨差: <b>' + ((o200 - u10) >= 0 ? '+' : '') + (o200 - u10).toFixed(2) + '%</b></div>';
+              }}
+              return h;
+            }}
+          }},
+          legend: {{ data: ['>200張主力大戶持股比', '<10張純散戶持股比', '週收盤價', '>200張大戶人數', '<10張散戶人數'], top: 0, textStyle: {{ color: '#475569', fontSize: 11.5 }} }},
+          grid: {{ left: '5%', right: '5%', bottom: '6%', top: '18%', containLabel: true }},
+          xAxis: {{ type: 'category', data: d.dates, axisLine: {{ lineStyle: {{ color: '#cbd5e1' }} }}, axisLabel: {{ color: '#64748b', fontSize: 10.5 }} }},
+          yAxis: [
+            {{ type: 'value', name: '持股比(%)', nameGap: 14, position: 'left', min: minPct, max: maxPct, axisLabel: {{ formatter: '{{value}}%', color: '#dc2626' }}, axisLine: {{ show: true, lineStyle: {{ color: '#dc2626' }} }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
+            {{ type: 'value', name: '收盤價', nameGap: 14, position: 'right', scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#2563eb' }} }}, axisLabel: {{ formatter: '{{value}}元', color: '#2563eb' }} }},
+            {{ type: 'value', name: '大戶人數', nameGap: 14, position: 'left', offset: 58, scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#ea580c' }} }}, axisLabel: {{ formatter: '{{value}}人', color: '#ea580c' }} }},
+            {{ type: 'value', name: '散戶人數', nameGap: 14, position: 'right', offset: 60, scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#7c3aed' }} }}, axisLabel: {{ formatter: '{{value}}人', color: '#7c3aed' }} }}
+          ],
+          series: [
+            {{ name: '>200張主力大戶持股比', type: 'line', yAxisIndex: 0, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: {{ width: 2.8, color: '#dc2626' }}, itemStyle: {{ color: '#dc2626' }}, data: d.over200 }},
+            {{ name: '<10張純散戶持股比', type: 'line', yAxisIndex: 0, smooth: true, symbol: 'rect', symbolSize: 6, lineStyle: {{ width: 2.2, color: '#16a34a', type: 'dashed' }}, itemStyle: {{ color: '#16a34a' }}, data: d.under10 }},
+            {{ name: '週收盤價', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', lineStyle: {{ width: 1.8, color: '#2563eb' }}, areaStyle: {{ color: new echarts.graphic.LinearGradient(0,0,0,1,[{{offset:0,color:'rgba(37,99,235,0.20)'}},{{offset:1,color:'rgba(37,99,235,0.01)'}}]) }}, itemStyle: {{ color: '#2563eb' }}, data: d.prices }},
+            {{ name: '>200張大戶人數', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: {{ width: 2, color: '#ea580c', type: 'dotted' }}, itemStyle: {{ color: '#ea580c' }}, data: d.over200_cnt }},
+            {{ name: '<10張散戶人數', type: 'line', yAxisIndex: 3, smooth: true, symbol: 'triangle', symbolSize: 6, lineStyle: {{ width: 1.8, color: '#7c3aed' }}, itemStyle: {{ color: '#7c3aed' }}, data: d.under10_cnt }}
+          ]
+        }});
+        tdccChartInstance.resize();
+      }}, 40);
+    }}
+
+    function closeTdccModal() {{
+      document.getElementById('tdccModal').classList.remove('open');
+    }}
+
+    document.addEventListener('keydown', function(e) {{ if (e.key === 'Escape') closeTdccModal(); }});
+    window.addEventListener('resize', function() {{ if (tdccChartInstance) tdccChartInstance.resize(); }});
+    applyFilters();
+  </script>
 </body>
 </html>"""
 
@@ -555,20 +1295,72 @@ def main():
     per_broker_10d: Dict[str, List[Dict[str, Any]]] = {}
     today_1d_tot: Dict[str, float] = {}
 
+    def _attach_lots(rows: List[Dict[str, Any]], lots_map: Dict[str, Dict[str, float]]) -> int:
+        matched = 0
+        for r in rows:
+            sid = r["sid"]
+            lm = lots_map.get(sid)
+            ref_p = float(master.get(sid, {}).get("price") or 0.0)
+            if lm:
+                bl = float(lm.get("buy_lots") or 0.0)
+                sl = float(lm.get("sell_lots") or 0.0)
+                bcost = round((r["buy_wan"] * 10.0) / bl, 1) if bl > 0 else None
+                scost = round((r["sell_wan"] * 10.0) / sl, 1) if sl > 0 else None
+                r["buy_lots"] = bl if _is_sane_cost(bcost, ref_p) else 0.0
+                r["sell_lots"] = sl if _is_sane_cost(scost, ref_p) else 0.0
+                r["buy_cost"] = bcost if _is_sane_cost(bcost, ref_p) else None
+                r["sell_cost"] = scost if _is_sane_cost(scost, ref_p) else None
+                if r["buy_cost"] is not None or r["sell_cost"] is not None:
+                    matched += 1
+            else:
+                r["buy_lots"] = 0.0
+                r["sell_lots"] = 0.0
+                r["buy_cost"] = None
+                r["sell_cost"] = None
+        return matched
+
     for bm in brokers_meta:
         bn, bhid, bc = bm["broker_name"], bm["bhid"], bm["b_code"]
-        time.sleep(0.2)
+        time.sleep(0.15)
         r1 = fetch_zgb0(bhid, bc, anchor, anchor, master)
-        time.sleep(0.2)
+        time.sleep(0.15)
+        l1 = fetch_zgb0_lots(bhid, bc, anchor, anchor, master)
+        time.sleep(0.15)
         r10 = fetch_zgb0(bhid, bc, start_10d, anchor, master)
+        time.sleep(0.15)
+        l10 = fetch_zgb0_lots(bhid, bc, start_10d, anchor, master)
+        m1 = _attach_lots(r1, l1)
+        m10 = _attach_lots(r10, l10)
         per_broker_1d[bn] = r1
         per_broker_10d[bn] = r10
         for row in r1:
             today_1d_tot[row["sid"]] = today_1d_tot.get(row["sid"], 0.0) + row["net_wan"]
-        print(f"  ✓ {bn:10s} | 1D={len(r1):2d} 檔 | 10D={len(r10):2d} 檔")
+        print(f"  ✓ {bn:10s} | 1D={len(r1):2d}(均價{m1:2d}) | 10D={len(r10):2d}(均價{m10:2d})")
 
     small_10d, large_10d, sells_10d = aggregate_signals(per_broker_10d, master, watchlist_ids, today_1d_map=today_1d_tot)
     small_1d, _, sells_1d = aggregate_signals(per_broker_1d, master, watchlist_ids, today_1d_map=today_1d_tot)
+
+    # Fallback yfinance VWAP ONLY for displayed rows still missing exact c=E lots
+    miss_10d = [x for x in (small_10d[:18] + large_10d[:15] + sells_10d[:15]) if x.get("avg_cost") is None]
+    miss_1d = [x for x in (small_1d[:12] + sells_1d[:10]) if x.get("avg_cost") is None]
+    fb_10d = fetch_fallback_vwap_map(miss_10d, anchor, is_1d=False)
+    fb_1d = fetch_fallback_vwap_map(miss_1d, anchor, is_1d=True)
+    if fb_10d or fb_1d:
+        print(f"[INFO] yfinance VWAP 補齊缺漏均價：10D={len(fb_10d)} 檔｜1D={len(fb_1d)} 檔")
+    apply_cost_and_advice(small_10d, is_buy=True, fallback_vwap=fb_10d, fallback_label="區間估")
+    apply_cost_and_advice(large_10d, is_buy=True, fallback_vwap=fb_10d, fallback_label="區間估")
+    apply_cost_and_advice(sells_10d, is_buy=False, fallback_vwap=fb_10d, fallback_label="區間估")
+    apply_cost_and_advice(small_1d, is_buy=True, fallback_vwap=fb_1d, fallback_label="當日估")
+    apply_cost_and_advice(sells_1d, is_buy=False, fallback_vwap=fb_1d, fallback_label="當日估")
+
+    # Enrich displayed stocks with TDCC >200 lots vs <10 lots chip protection & 4-axis chart payload
+    displayed_all = small_10d[:18] + small_1d[:12] + sells_10d[:15] + sells_1d[:10] + large_10d[:15]
+    tdcc_summary_map, tdcc_chart_payload = enrich_tdcc_and_charts(displayed_all, anchor)
+    apply_tdcc_to_items(small_10d, tdcc_summary_map, is_buy=True, resort=True)
+    apply_tdcc_to_items(large_10d, tdcc_summary_map, is_buy=True, resort=True)
+    apply_tdcc_to_items(sells_10d, tdcc_summary_map, is_buy=False, resort=False)
+    apply_tdcc_to_items(small_1d, tdcc_summary_map, is_buy=True, resort=True)
+    apply_tdcc_to_items(sells_1d, tdcc_summary_map, is_buy=False, resort=False)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ymd = anchor.replace("-", "")
@@ -576,7 +1368,7 @@ def main():
     html_path = OUT_DIR / html_name
     html_content = build_html_report(
         anchor, brokers_meta, small_10d, large_10d, sells_10d, small_1d, sells_1d,
-        per_broker_1d, per_broker_10d, master
+        per_broker_1d, per_broker_10d, master, tdcc_chart_payload=tdcc_chart_payload,
     )
     html_path.write_text(html_content, encoding="utf-8")
 
@@ -605,6 +1397,21 @@ def main():
             "net_wan": x["net_wan"],
             "purity": x["purity"],
             "broker_count": x["broker_count"],
+            "avg_cost": x.get("avg_cost"),
+            "cost_source": x.get("cost_source"),
+            "cost_gap_pct": x.get("cost_gap_pct"),
+            "action_label": x.get("action_label"),
+            "action_tone": x.get("action_tone"),
+            "action_reason": x.get("action_reason"),
+            "tdcc_label": x.get("tdcc_label"),
+            "tdcc_tone": x.get("tdcc_tone"),
+            "o200_ratio": x.get("o200_ratio"),
+            "o200_4w": x.get("o200_4w"),
+            "o200_pos": x.get("o200_pos"),
+            "u10_ratio": x.get("u10_ratio"),
+            "u10_4w": x.get("u10_4w"),
+            "u10_cnt_pos": x.get("u10_cnt_pos"),
+            "u10_cnt_4w_pct": x.get("u10_cnt_4w_pct"),
             "brokers": x["brokers"],
         }
         if include_wl:
@@ -659,15 +1466,15 @@ def main():
     snap_path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[DONE] 已留存前瞻快照：{snap_path}")
     print(f"[DONE] 已產出日報：{html_path} ({len(html_content):,} chars)")
-    print("=== Top 5 小股本(≤35億) 10D 重押 ===")
-    for x in small_10d[:5]:
-        print(f"  {x['sid']} {x['name']:6s} ({x['cap_yi']:4.1f}億) 收{x['price']:.1f} {x['cb_label']} | {_fmt_amt(x['net_wan'])} 純度{x['purity']:.0f}% 共振{x['broker_count']}家 | 1D={_fmt_amt(x['d1_net_wan'])} | {[b['name'] for b in x['brokers']]}")
-    print("=== Top 5 單日突襲買超(1D) ===")
-    for x in small_1d[:5]:
-        print(f"  {x['sid']} {x['name']:6s} ({x['cap_yi']:4.1f}億) 收{x['price']:.1f} {x['cb_label']} | {_fmt_amt(x['net_wan'])} 純度{x['purity']:.0f}% | {[b['name'] for b in x['brokers']]}")
+    print("=== Top 6 小股本(≤35億) 10D 重押（已按籌碼保護加權）===")
+    for x in small_10d[:6]:
+        print(f"  {x['sid']} {x['name']:6s} 股本{x['cap_yi']:4.1f}億 | {x.get('tdcc_label','—')} 大戶{x.get('o200_ratio') or '—'}%({x.get('o200_4w') if x.get('o200_4w') is not None else '—'}%) | 均{x.get('avg_cost') or '—'} | {x['action_label']} | {x['action_reason']}")
+    print("=== Top 6 單日突襲買超(1D) ===")
+    for x in small_1d[:6]:
+        print(f"  {x['sid']} {x['name']:6s} 股本{x['cap_yi']:4.1f}億 | {x.get('tdcc_label','—')} 大戶{x.get('o200_ratio') or '—'}%({x.get('o200_4w') if x.get('o200_4w') is not None else '—'}%) | 均{x.get('avg_cost') or '—'} | {x['action_label']} | {x['action_reason']}")
     print("=== Top 5 賣超警戒(10D, 自選優先) ===")
     for x in sells_10d[:5]:
-        print(f"  {x['sid']} {x['name']:6s} ({x['cap_yi']:4.1f}億) {'[自選]' if x['in_watchlist'] else ''} | {_fmt_amt(x['net_wan'])} 純度{x['purity']:.0f}% | {[b['name'] for b in x['brokers']]}")
+        print(f"  {x['sid']} {x['name']:6s} 股本{x['cap_yi']:4.1f}億 | {x.get('tdcc_label','—')} | 賣均{x.get('avg_cost') or '—'} | {x['action_label']} | {x['action_reason']}")
 
 
 if __name__ == "__main__":

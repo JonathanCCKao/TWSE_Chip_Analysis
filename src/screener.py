@@ -19,6 +19,7 @@ from src.collector import (
 )
 from src.geo_broker import get_company_city, is_geo_broker
 from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
+from src.tdcc_protection import evaluate_tdcc_protection
 
 logger = logging.getLogger(__name__)
 
@@ -305,6 +306,7 @@ def screen_potential_stocks(
     ohlcv_map: Dict[str, pd.DataFrame],
     ref_trade_date: Optional[str] = None,
     rev_map: Optional[Dict[str, Dict[str, Any]]] = None,
+    cap_map: Optional[Dict[str, float]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     核心篩選：
@@ -435,6 +437,23 @@ def screen_potential_stocks(
         if etf_count >= 3:
             score += 5.0
 
+        # v2 26-week TDCC chip protection (9933/2618 benchmark) & paid-in capital weighting
+        tdcc_diag = evaluate_tdcc_protection(hist)
+        tdcc_tone = tdcc_diag["tdcc_tone"]
+        cap_yi = float((cap_map or {}).get(sid) or 0.0)
+        if tdcc_tone == "solid":
+            score += 12.0
+        elif tdcc_tone == "turning":
+            score += 5.0
+        elif tdcc_tone == "retail":
+            score -= 15.0
+        if 0 < cap_yi <= 15.0:
+            score += 4.0
+        elif 15.0 < cap_yi <= 35.0:
+            score += 2.0
+        elif cap_yi > 100.0:
+            score -= 4.0
+
         hist_with_price = []
         for h in hist[-12:]:
             w_dt = pd.to_datetime(h["week_date"])
@@ -447,6 +466,13 @@ def screen_potential_stocks(
             "stock_name": meta["stock_name"],
             "etfs": meta["etfs"],
             "etf_count": etf_count,
+            "cap_yi": cap_yi,
+            "tdcc_label": tdcc_diag["tdcc_label"],
+            "tdcc_tone": tdcc_tone,
+            "o200_pos": tdcc_diag["o200_pos"],
+            "u10_cnt_pos": tdcc_diag["u10_cnt_pos"],
+            "u10_cnt_4w_pct": tdcc_diag["u10_cnt_4w_pct"],
+            "u10_cnt_12w_pct": tdcc_diag["u10_cnt_12w_pct"],
             "industry": industry,
             "rev_ym": rev_ym,
             "rev_mom": rev_mom,
@@ -495,6 +521,7 @@ def screen_potential_stocks(
             _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev))
             and (dt_ratio is None or dt_ratio < 50.0)
             and not rev_weak
+            and tdcc_tone != "retail"
         ):
             strict_candidates.append(item)
         else:

@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 import markdown
 from google import genai
 from src.signals import fmt_price, derive_signals, merge_thresholds
+from src.tdcc_protection import evaluate_tdcc_protection
 
 logger = logging.getLogger(__name__)
 
@@ -1606,7 +1607,33 @@ class ChipReporter:
 
         disp_date = dispersion_data.get("date", "最新週")
 
-        if o200_diff >= 0.3 and u10_diff <= -0.2:
+        o200_list = tc.get("over_200_pct", [])
+        u10_list = tc.get("under_10_pct", [])
+        o200_cnt_list = tc.get("over_200_cnt", [])
+        u10_cnt_list = tc.get("under_10_cnt", [])
+        hist_rows = [
+            {
+                "week_date": str(dates[i]),
+                "over_200_ratio": float(o200_list[i]) if i < len(o200_list) and o200_list[i] is not None else 0.0,
+                "under_10_ratio": float(u10_list[i]) if i < len(u10_list) and u10_list[i] is not None else 0.0,
+                "over_200_count": int(o200_cnt_list[i]) if i < len(o200_cnt_list) and o200_cnt_list[i] is not None else 0,
+                "under_10_count": int(u10_cnt_list[i]) if i < len(u10_cnt_list) and u10_cnt_list[i] is not None else 0,
+            }
+            for i in range(len(dates))
+        ]
+        tdcc_v2 = evaluate_tdcc_protection(hist_rows)
+        if tdcc_v2.get("available"):
+            cls_map = {
+                "bull": "disp-banner-bull",
+                "warn": "disp-banner-bear",
+                "info": "disp-banner-bull",
+                "neutral": "disp-banner-neutral",
+            }
+            banner_class = cls_map.get(tdcc_v2["banner_cls"], "disp-banner-neutral")
+            banner_icon = tdcc_v2["banner_icon"]
+            banner_title = tdcc_v2["banner_title"]
+            banner_desc = tdcc_v2["banner_desc"]
+        elif o200_diff >= 0.3 and u10_diff <= -0.2:
             banner_class = "disp-banner-bull"
             banner_icon = "🔥"
             banner_title = "【籌碼極度沉澱】大戶鎖碼 ✕ 散戶退場"
@@ -1763,10 +1790,10 @@ class ChipReporter:
                     textStyle: {{ color: '#475569', fontSize: 12 }}
                 }},
                 grid: {{
-                    left: '2%',
-                    right: '2%',
+                    left: '5%',
+                    right: '5%',
                     bottom: '6%',
-                    top: '15%',
+                    top: '18%',
                     containLabel: true
                 }},
                 xAxis: {{
@@ -1779,6 +1806,7 @@ class ChipReporter:
                     {{
                         type: 'value',
                         name: '持股比 (%)',
+                        nameGap: 14,
                         position: 'left',
                         min: minPct,
                         max: maxPct,
@@ -1789,6 +1817,7 @@ class ChipReporter:
                     {{
                         type: 'value',
                         name: '收盤價 (元)',
+                        nameGap: 14,
                         position: 'right',
                         scale: true,
                         splitLine: {{ show: false }},
@@ -1798,8 +1827,9 @@ class ChipReporter:
                     {{
                         type: 'value',
                         name: '大戶人數 (人)',
+                        nameGap: 14,
                         position: 'left',
-                        offset: 48,
+                        offset: 58,
                         scale: true,
                         splitLine: {{ show: false }},
                         axisLine: {{ show: true, lineStyle: {{ color: '#ea580c' }} }},
@@ -1808,8 +1838,9 @@ class ChipReporter:
                     {{
                         type: 'value',
                         name: '散戶人數 (人)',
+                        nameGap: 14,
                         position: 'right',
-                        offset: 50,
+                        offset: 60,
                         scale: true,
                         splitLine: {{ show: false }},
                         axisLine: {{ show: true, lineStyle: {{ color: '#7c3aed' }} }},

@@ -29,6 +29,7 @@ from src.screener import (
 )
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
+from src.tdcc_protection import fetch_paid_in_capital_map
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,9 +65,43 @@ def _stage2_pill_style(tag: str) -> str:
     return "background:#ecfdf5;color:#047857;border-color:#a7f3d0;"
 
 
+def _sc_cap_cell(cap_yi: float) -> str:
+    if cap_yi <= 0:
+        return '<td style="text-align:right;color:#94a3b8;">—</td>'
+    if cap_yi <= 15.0:
+        tag = '<span class="captag cap-sm">輕量</span>'
+    elif cap_yi <= 35.0:
+        tag = '<span class="captag cap-md">中小</span>'
+    else:
+        tag = '<span class="captag cap-lg">大型</span>'
+    return f'<td style="text-align:right;white-space:nowrap;"><strong>{cap_yi:.1f}億</strong><br>{tag}</td>'
+
+
+def _sc_tdcc_cell(it: Dict[str, Any]) -> str:
+    tone = str(it.get("tdcc_tone") or "unknown")
+    label = str(it.get("tdcc_label") or "—")
+    styles = {
+        "solid": "background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;",
+        "turning": "background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;",
+        "retail": "background:#fffbeb;color:#b45309;border:1px solid #fde68a;",
+        "neutral": "background:#f8fafc;color:#475569;border:1px solid #e2e8f0;",
+        "unknown": "background:#f8fafc;color:#94a3b8;border:1px solid #e2e8f0;",
+    }
+    st = styles.get(tone, styles["unknown"])
+    op = it.get("o200_pos")
+    up = it.get("u10_cnt_pos")
+    u4 = it.get("u10_cnt_4w_pct")
+    if op is not None and up is not None:
+        u4_txt = f"{u4:+.1f}%" if u4 is not None else "—"
+        sub = f'<small style="color:#64748b;">大戶位階{op:.0f}%<br>散戶人{up:.0f}%({u4_txt})</small>'
+    else:
+        sub = ""
+    return f'<td style="white-space:nowrap;"><span class="badge" style="{st}">{label}</span><br>{sub}</td>'
+
+
 def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
     if not items:
-        return '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">本週無完全符合嚴格條件之標的</td></tr>'
+        return '<tr><td colspan="11" style="text-align:center;color:#64748b;padding:24px;">本週無完全符合嚴格條件之標的</td></tr>'
     rows_html = ""
     for i, it in enumerate(items, 1):
         dt_str = f"{it['dt_ratio']:.1f}%" if it.get("dt_ratio") is not None else "—"
@@ -86,14 +121,18 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
             )
             s2_str = f'<div style="margin-top:3px;">{s2_pills}</div>'
         stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
+        cap_val = float(it.get("cap_yi") or 0.0)
+        tdcc_tone = str(it.get("tdcc_tone") or "unknown")
         rows_html += f"""
-        <tr>
+        <tr class="sc-filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">
             <td><strong>#{i}</strong></td>
             <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}</td>
+            {_sc_cap_cell(cap_val)}
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
             <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
             <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}% (連{it['fall_streak']}週)</small></td>
+            {_sc_tdcc_cell(it)}
             <td style="text-align:right;">{it['vol_ratio']:.2f}x<br><small style="color:#64748b;">扣當沖 {it['net_non_dt_lots']:,}張</small></td>
             <td style="text-align:right;" class="{dt_cls}">{dt_str}</td>
             <td style="text-align:center;"><span class="score-pill">{it['score']:.0f}</span></td>
@@ -121,7 +160,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
                 <span class="score-pill" style="font-size:0.78rem;">評分 {it['score']:.0f}</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
-                {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}% ｜ 散戶4W {it['u10_4w']:+.2f}%
+                {f"股本 {it['cap_yi']:.1f}億 ｜ " if it.get("cap_yi") else ""}{it.get('tdcc_label','')} ｜ {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}%
             </div>
             <div id="{cid}" style="width:100%;height:220px;"></div>
         </div>
@@ -327,6 +366,14 @@ def generate_screener_html(
         .charts-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:16px; }}
         .chart-card {{ border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; }}
         .chart-card-head {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }}
+        .filterbar {{ background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; box-shadow:0 1px 4px rgba(0,0,0,0.04); }}
+        .fbtn {{ border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:999px; padding:5px 12px; font-size:0.8rem; font-weight:700; cursor:pointer; }}
+        .fbtn.active {{ background:#0f172a; color:#fff; border-color:#0f172a; }}
+        .fbtn.tdcc-toggle.active {{ background:#b91c1c; border-color:#b91c1c; color:#fff; }}
+        .captag {{ font-size:0.65rem; font-weight:700; padding:1px 5px; border-radius:4px; }}
+        .cap-sm {{ background:#fee2e2; color:#b91c1c; }}
+        .cap-md {{ background:#eff6ff; color:#1d4ed8; }}
+        .cap-lg {{ background:#f1f5f9; color:#64748b; }}
     </style>
 </head>
 <body>
@@ -360,8 +407,17 @@ def generate_screener_html(
         </div>
     </div>
 
+    <div class="filterbar" id="scFilterBar">
+        <span style="font-size:0.8rem;font-weight:700;color:#334155;">📏 股本篩選：</span>
+        <button type="button" class="fbtn active" data-capmax="99999" onclick="setScCap(this)">全部股本</button>
+        <button type="button" class="fbtn" data-capmax="15" onclick="setScCap(this)">🔥 ≤15億（輕股本）</button>
+        <button type="button" class="fbtn" data-capmax="35" onclick="setScCap(this)">⭐ ≤35億（中小）</button>
+        <button type="button" class="fbtn tdcc-toggle" onclick="toggleScTdcc(this)">🏆 只看鐵板保護／轉折吸籌</button>
+        <span id="scFilterCount" style="margin-left:auto;font-size:0.78rem;color:#64748b;font-weight:600;"></span>
+    </div>
+
     <div class="card">
-        <div class="card-title">🏆 本週嚴選潛力股排行榜（右側轉強 ＋ 營收動能 ＋ 關鍵分點驗證）</div>
+        <div class="card-title">🏆 本週嚴選潛力股排行榜（右側轉強 ＋ 26W 籌碼保護 ＋ 營收動能 ＋ 關鍵分點驗證）</div>
         <div style="font-size:0.83rem;color:#475569;margin:-4px 0 12px 0;">
             🔥 <strong>本週熱門族群集中度</strong>：{' ｜ '.join(f'{ind} ({cnt}檔)' for ind, cnt in (hot_industries or [])) or '分散輪動'}
         </div>
@@ -369,8 +425,8 @@ def generate_screener_html(
             <table>
                 <thead>
                     <tr>
-                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">潛力評分</th>
                     </tr>
                 </thead>
@@ -419,13 +475,13 @@ def generate_screener_html(
     </div>
 
     <div class="card">
-        <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩或當沖偏高）</div>
+        <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩、散戶浮額重或當沖偏高）</div>
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
-                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">評分</th>
                     </tr>
                 </thead>
@@ -450,6 +506,37 @@ def generate_screener_html(
         </ul>
     </div>
 </div>
+<script>
+let scCapMax = 99999;
+let scTdccOnly = false;
+function applyScFilters() {{
+    const rows = document.querySelectorAll('tr.sc-filter-row');
+    let shown = 0;
+    rows.forEach(function(tr) {{
+        const cap = parseFloat(tr.dataset.cap || '0');
+        const tdcc = tr.dataset.tdcc || 'unknown';
+        const capOk = (scCapMax >= 99999) || (cap > 0 && cap <= scCapMax);
+        const tdccOk = (!scTdccOnly) || (tdcc === 'solid' || tdcc === 'turning');
+        const ok = capOk && tdccOk;
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+    }});
+    const el = document.getElementById('scFilterCount');
+    if (el) el.textContent = '符合條件：' + shown + ' / ' + rows.length + ' 筆';
+}}
+function setScCap(btn) {{
+    document.querySelectorAll('#scFilterBar .fbtn[data-capmax]').forEach(function(b) {{ b.classList.remove('active'); }});
+    btn.classList.add('active');
+    scCapMax = parseFloat(btn.dataset.capmax || '99999');
+    applyScFilters();
+}}
+function toggleScTdcc(btn) {{
+    scTdccOnly = !scTdccOnly;
+    btn.classList.toggle('active', scTdccOnly);
+    applyScFilters();
+}}
+applyScFilters();
+</script>
 </body>
 </html>"""
 
@@ -470,13 +557,14 @@ def main():
     tdcc_week = sync_tdcc_history(db, stock_ids)
     ohlcv_map = fetch_batch_ohlcv(list(dict.fromkeys(stock_ids + ["0050"])))
     rev_map = fetch_batch_monthly_revenue()
+    cap_map = fetch_paid_in_capital_map()
     ref_trade_date = fetch_latest_trade_date()
 
     market_regime = evaluate_market_regime(ohlcv_map.get("0050"))
     logger.info(f"📈 [Market Regime] 0050={market_regime['close']} / 20MA={market_regime['ma20']} ({'站上月線' if market_regime['is_bull'] else '跌破月線警示'})")
 
     strict_list, watch_list = screen_potential_stocks(
-        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date, rev_map=rev_map
+        db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date, rev_map=rev_map, cap_map=cap_map
     )
     enrich_top_candidates_with_brokers(db, strict_list, top_n=10)
     enrich_top_candidates_with_brokers(db, watch_list, top_n=10)

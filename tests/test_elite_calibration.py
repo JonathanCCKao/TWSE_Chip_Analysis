@@ -5,6 +5,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -17,6 +20,7 @@ from run_elite_broker_calibration import (  # noqa: E402
     load_streak_state,
     save_streak_state,
 )
+from run_elite_broker_radar import aggregate_signals, derive_action_advice, evaluate_tdcc_protection  # noqa: E402
 from src.portal_builder import build_portal_html  # noqa: E402
 
 
@@ -172,6 +176,248 @@ class TestEliteCalibration(unittest.TestCase):
             html_out = build_portal_html(root)
             self.assertIn("reports/elite_radar/calibration/calibration_202612.html", html_out)
             self.assertIn("月度校準 (2026-12)", html_out)
+
+    def test_derive_action_advice_rules(self) -> None:
+        # Near cost + resonance + clean CB -> strong_buy
+        lbl, tone, _ = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 2, "purity": 70.0, "net_wan": 5000, "cost_gap_pct": 0.2, "sell_conflict_wan": 0},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "strong_buy")
+        self.assertIn("建議買入", lbl)
+
+        # Chasing >+4% above cost -> buy_dip
+        lbl, tone, _ = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 3, "purity": 72.0, "net_wan": 8000, "cost_gap_pct": 7.5, "sell_conflict_wan": 0},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "buy_dip")
+        self.assertIn("拉回低接", lbl)
+
+        # Deep-OTM new CB overrides strong buy -> avoid
+        _, tone, _ = derive_action_advice(
+            {"cb_tone": "danger", "broker_count": 6, "purity": 80.0, "net_wan": 30000, "cost_gap_pct": -1.0, "sell_conflict_wan": 0},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "avoid")
+
+        # Large internal buy/sell conflict -> neutral
+        _, tone, _ = derive_action_advice(
+            {"cb_tone": "bull", "broker_count": 2, "purity": 70.0, "net_wan": 19800, "cost_gap_pct": -0.3, "sell_conflict_wan": -28000},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "neutral")
+
+        # Sell side: above sell avg -> strong_sell with explicit reason
+        lbl, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 4, "purity": 65.0, "net_wan": -12000, "cost_gap_pct": 2.4, "buy_conflict_wan": 0},
+            is_buy=False,
+        )
+        self.assertEqual(tone, "strong_sell")
+        self.assertIn("建議賣出", lbl)
+        self.assertIn("高於賣均", reason)
+
+    def test_aggregate_signals_vwap_cost_outlier_and_conflict(self) -> None:
+        master = {
+            "2404": {"sid": "2404", "name": "漢唐", "mkt": "市", "cap_yi": 19.1, "price": 900.0, "vol_lots": 1000, "cbs": []},
+            "3491": {"sid": "3491", "name": "昇達科", "mkt": "櫃", "cap_yi": 6.9, "price": 1600.0, "vol_lots": 500, "cbs": []},
+        }
+        rows_map = {
+            "永豐金-信義": [
+                # buy_wan=2700 -> 27000千 / 30張 = 900.0元 (exact)
+                {"sid": "2404", "buy_wan": 2700.0, "sell_wan": 0.0, "net_wan": 2700.0, "buy_purity": 100.0, "sell_purity": 0.0, "buy_lots": 30.0, "sell_lots": 0.0, "buy_cost": 900.0, "sell_cost": None},
+                # 3491 conflict buy
+                {"sid": "3491", "buy_wan": 8000.0, "sell_wan": 0.0, "net_wan": 8000.0, "buy_purity": 100.0, "sell_purity": 0.0, "buy_lots": 50.0, "sell_lots": 0.0, "buy_cost": 1600.0, "sell_cost": None},
+            ],
+            "永豐金-匯立": [
+                # buy_wan=1760 -> 17600千 / 20張 = 880.0元 -> blended (27000+17600)/(30+20) = 892.0元
+                {"sid": "2404", "buy_wan": 1760.0, "sell_wan": 0.0, "net_wan": 1760.0, "buy_purity": 100.0, "sell_purity": 0.0, "buy_lots": 20.0, "sell_lots": 0.0, "buy_cost": 880.0, "sell_cost": None},
+                # 3491 conflict sell with bogus outlier cost (300元 vs price 1600元 -> ignored)
+                {"sid": "3491", "buy_wan": 0.0, "sell_wan": 6000.0, "net_wan": -6000.0, "buy_purity": 0.0, "sell_purity": 100.0, "buy_lots": 0.0, "sell_lots": 200.0, "buy_cost": None, "sell_cost": 300.0},
+            ],
+        }
+        small_buys, _, sells = aggregate_signals(rows_map, master, {"2404"})
+        b2404 = [x for x in small_buys if x["sid"] == "2404"][0]
+        self.assertEqual(b2404["avg_cost"], 892.0)
+        self.assertEqual(b2404["cost_source"], "實測")
+        self.assertEqual(b2404["cost_gap_pct"], 0.9)
+        self.assertEqual(b2404["action_tone"], "strong_buy")
+
+        b3491 = [x for x in small_buys if x["sid"] == "3491"][0]
+        self.assertEqual(b3491["sell_conflict_wan"], -6000.0)
+        self.assertEqual(b3491["action_tone"], "neutral")
+
+        s3491 = [x for x in sells if x["sid"] == "3491"][0]
+        self.assertIsNone(s3491["avg_cost"])  # outlier filtered out
+        self.assertEqual(s3491["buy_conflict_wan"], 8000.0)
+        self.assertEqual(s3491["action_tone"], "neutral")
+
+    def test_evaluate_tdcc_protection_and_advice_integration(self) -> None:
+        # Empty / 1-week fallback
+        self.assertFalse(evaluate_tdcc_protection([])["available"])
+        self.assertEqual(evaluate_tdcc_protection([{"week_date": "2026-12-18"}])["tdcc_tone"], "unknown")
+
+        def _mk_hist(o200_vals, u10_vals, u10_cnt_vals):
+            return [
+                {
+                    "week_date": f"2026-09-{i+1:02d}",
+                    "over_200_ratio": o200_vals[i],
+                    "under_10_ratio": u10_vals[i],
+                    "over_200_count": 100 + i,
+                    "under_10_count": u10_cnt_vals[i],
+                }
+                for i in range(len(o200_vals))
+            ]
+
+        # 1. SOLID (9933/2618 benchmark): major at 100% 26W high, retail headcount at 0% low & still dropping
+        solid_h = _mk_hist(
+            [66 + i * 0.6 for i in range(14)],
+            [12 - i * 0.2 for i in range(14)],
+            [50000 - i * 400 for i in range(14)],
+        )
+        d_solid = evaluate_tdcc_protection(solid_h)
+        self.assertEqual(d_solid["tdcc_tone"], "solid")
+        self.assertEqual(d_solid["o200_pos"], 100.0)
+        self.assertEqual(d_solid["u10_cnt_pos"], 0.0)
+
+        # 2. RETAIL (6223 旺矽 benchmark): static major >55% (61.5%) & flat 4W (-0.2%),
+        #    YET retail headcount surged to 94%+ high -> MUST be flagged as "retail", NOT locked!
+        retail_h = _mk_hist(
+            [62.3, 62.2, 62.1, 62.0, 61.9, 61.8, 61.7, 61.7, 61.7, 61.7, 61.6, 61.5, 61.5, 61.5],
+            [10.0, 10.3, 10.6, 11.0, 11.3, 11.6, 11.9, 12.1, 12.2, 12.4, 12.5, 12.4, 12.4, 12.4],
+            [46000, 49000, 52000, 56000, 60000, 64000, 68000, 72000, 76000, 78000, 79500, 80000, 80500, 81000],
+        )
+        d_retail = evaluate_tdcc_protection(retail_h)
+        self.assertEqual(d_retail["tdcc_tone"], "retail")
+
+        # 3. TURNING: major recovering (4W >=+0.5%, 12W >=0), retail headcount reversing down (4W <=-1.5%),
+        #    not yet at fortress percentile (major started high, dipped at idx 1, now bouncing)
+        turn_h = _mk_hist(
+            [56.0, 49.0, 49.2, 49.4, 49.5, 49.6, 49.8, 50.0, 50.1, 50.2, 50.4, 50.6, 50.8, 51.0],
+            [20.0, 22.5, 22.3, 22.1, 22.0, 21.8, 21.6, 21.5, 21.2, 21.0, 20.8, 20.6, 20.4, 20.2],
+            [30000, 36000, 35800, 35500, 35200, 35000, 34800, 34500, 34000, 33800, 33400, 33000, 32600, 32000],
+        )
+        d_turn = evaluate_tdcc_protection(turn_h)
+        self.assertEqual(d_turn["tdcc_tone"], "turning")
+
+        # 4. NEUTRAL: mid-range major pos, retail count bounced in last 4W (3653-like)
+        neutral_h = _mk_hist(
+            [76.0, 77.0, 79.0, 78.5, 78.2, 78.0, 78.1, 78.0, 77.9, 77.8, 78.0, 78.0, 78.1, 78.1],
+            [6.0, 5.8, 5.5, 5.3, 5.2, 5.1, 5.1, 5.2, 5.2, 5.1, 5.1, 5.2, 5.2, 5.2],
+            [52000, 48000, 44000, 40000, 36000, 34000, 34500, 35000, 35500, 36000, 36500, 37500, 38500, 39000],
+        )
+        d_neutral = evaluate_tdcc_protection(neutral_h)
+        self.assertEqual(d_neutral["tdcc_tone"], "neutral")
+
+        # TDCC retail downgrades strong_buy -> watch
+        _, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "tdcc_tone": "retail", "broker_count": 3, "purity": 75.0, "net_wan": 8000, "cost_gap_pct": -0.5, "sell_conflict_wan": 0},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "watch")
+        self.assertIn("浮額重", reason)
+
+        # TDCC solid highlights fortress chip protection in strong_buy
+        _, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "tdcc_tone": "solid", "broker_count": 3, "purity": 75.0, "net_wan": 8000, "cost_gap_pct": -0.5, "sell_conflict_wan": 0},
+            is_buy=True,
+        )
+        self.assertEqual(tone, "strong_buy")
+        self.assertIn("鐵板籌碼保護", reason)
+
+        # Conflict reason prints exact opposing net amount
+        _, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 2, "purity": 65.0, "net_wan": -3800, "buy_conflict_wan": 18500},
+            is_buy=False,
+        )
+        self.assertEqual(tone, "neutral")
+        self.assertIn("+1.85億", reason)
+
+    def test_screener_v2_tdcc_demotes_crowded_retail_and_adds_capital(self) -> None:
+        from src.screener import screen_potential_stocks
+
+        # 65 trading days rising gently above rising 20MA/60MA with vol_ratio >= 1.2
+        dates = pd.bdate_range("2026-09-01", periods=65)
+        closes = [100.0 + i * 0.12 for i in range(65)]
+        vols = [1_000_000] * 60 + [1_500_000] * 5
+        df_px = pd.DataFrame({"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": vols}, index=dates)
+
+        # Fortress stock (9933-style): 26W major rising to 100%, retail headcount dropping to 0%
+        solid_hist = [
+            {
+                "week_date": f"2026-09-{i+1:02d}",
+                "over_200_ratio": 60.0 + i * 0.4,
+                "under_10_ratio": 18.0 - i * 0.2,
+                "over_200_count": 100 + i,
+                "under_10_count": 50000 - i * 500,
+            }
+            for i in range(14)
+        ]
+        # Crowded retail stock (6223-style): 4W major slightly up & retail% slightly down,
+        # YET 12W retail headcount surged +50% and sits at 100% 26W high -> must demote to watch!
+        crowded_hist = [
+            {
+                "week_date": f"2026-09-{i+1:02d}",
+                "over_200_ratio": 62.0 if i < 10 else 62.0 + (i - 9) * 0.25,
+                "under_10_ratio": 12.0 if i < 10 else 12.0 - (i - 9) * 0.15,
+                "over_200_count": 80,
+                "under_10_count": 40000 + i * 1600,
+            }
+            for i in range(14)
+        ]
+
+        class _FakeDB:
+            def get_tdcc_weekly_history(self, sid, limit=28):
+                return solid_hist if sid == "9933" else crowded_hist
+
+        universe = {
+            "9933": {"stock_name": "中鼎", "etfs": [{"code": "00944", "weight": 2.0}]},
+            "6223": {"stock_name": "旺矽", "etfs": [{"code": "00733", "weight": 2.0}]},
+        }
+        with patch("src.screener.fetch_day_trading_ratio", return_value=None):
+            strict, watch = screen_potential_stocks(
+                _FakeDB(),
+                universe,
+                {"9933": df_px, "6223": df_px},
+                cap_map={"9933": 96.2, "6223": 9.8},
+            )
+        self.assertEqual([x["stock_id"] for x in strict], ["9933"])
+        self.assertEqual(strict[0]["cap_yi"], 96.2)
+        self.assertEqual(strict[0]["tdcc_tone"], "solid")
+        self.assertEqual([x["stock_id"] for x in watch], ["6223"])
+        self.assertEqual(watch[0]["cap_yi"], 9.8)
+        self.assertEqual(watch[0]["tdcc_tone"], "retail")
+
+    def test_reporter_dispersion_banner_uses_v2_26w_not_1w_headfake(self) -> None:
+        from src.reporter import ChipReporter
+
+        rg = ChipReporter.__new__(ChipReporter)
+        # 1-week looks bullish (+0.4% major, -0.3% retail%),
+        # BUT 26W retail headcount surged from 40k -> 80k (100% high!) -> must show 🚨 warning!
+        disp = {
+            "date": "2026-12-18",
+            "over_200_ratio": 61.5,
+            "over_200_diff": 0.4,
+            "over_200_count": 71,
+            "over_200_count_diff": 1,
+            "avg_shares_over_200": 800.0,
+            "under_10_ratio": 12.4,
+            "under_10_diff": -0.3,
+            "under_10_count": 80000,
+            "under_10_count_diff": -200,
+            "avg_shares_under_10": 0.5,
+            "trend_chart": {
+                "dates": [f"2026-09-{i+1:02d}" for i in range(14)],
+                "over_200_pct": [62.5 - i * 0.1 for i in range(13)] + [61.5],
+                "under_10_pct": [10.0 + i * 0.2 for i in range(13)] + [12.4],
+                "prices": [100 + i for i in range(14)],
+                "over_200_cnt": [75] * 14,
+                "under_10_cnt": [40000 + i * 3100 for i in range(14)],
+            },
+        }
+        html_sec = rg._build_dispersion_section("6223", disp)
+        self.assertIn("警訊！高檔散戶套牢", html_sec)
+        self.assertNotIn("籌碼極度沉澱", html_sec)
 
 
 if __name__ == "__main__":

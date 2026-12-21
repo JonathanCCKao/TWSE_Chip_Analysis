@@ -592,6 +592,72 @@ def main():
     (OUT_DIR / "latest_elite_radar.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
+    # Zero-lookahead daily snapshot for monthly calibration & forward scoreboard
+    def _compact_item(x: Dict[str, Any], include_wl: bool = False) -> Dict[str, Any]:
+        item = {
+            "sid": x["sid"],
+            "name": x["name"],
+            "mkt": x["mkt"],
+            "cap_yi": x["cap_yi"],
+            "price": x["price"],
+            "cb_label": x["cb_label"],
+            "net_wan": x["net_wan"],
+            "purity": x["purity"],
+            "broker_count": x["broker_count"],
+            "brokers": x["brokers"],
+        }
+        if include_wl:
+            item["in_watchlist"] = bool(x.get("in_watchlist"))
+        return item
+
+    per_broker_summary: Dict[str, Dict[str, Any]] = {}
+    for bm in brokers_meta:
+        bn = bm["broker_name"]
+        r1 = per_broker_1d.get(bn, [])
+        r10 = per_broker_10d.get(bn, [])
+        b10 = [r for r in r10 if r["net_wan"] > 0]
+        s10 = [r for r in r10 if r["net_wan"] < 0]
+        b1 = sorted([r for r in r1 if r["net_wan"] > 0], key=lambda r: -r["net_wan"])[:5]
+        s1 = sorted([r for r in r1 if r["net_wan"] < 0], key=lambda r: r["net_wan"])[:5]
+        per_broker_summary[bn] = {
+            "cnt_1d": len(r1),
+            "cnt_10d": len(r10),
+            "avg_buy_purity_10d": round(sum(r["buy_purity"] for r in b10) / len(b10), 1) if b10 else None,
+            "avg_sell_purity_10d": round(sum(r["sell_purity"] for r in s10) / len(s10), 1) if s10 else None,
+            "top_1d_buys": [
+                {
+                    "sid": r["sid"],
+                    "price": master.get(r["sid"], {}).get("price", 0.0),
+                    "net_wan": r["net_wan"],
+                    "buy_purity": r["buy_purity"],
+                }
+                for r in b1
+            ],
+            "top_1d_sells": [
+                {
+                    "sid": r["sid"],
+                    "price": master.get(r["sid"], {}).get("price", 0.0),
+                    "net_wan": r["net_wan"],
+                    "sell_purity": r["sell_purity"],
+                }
+                for r in s1
+            ],
+        }
+
+    history_dir = OUT_DIR / "history"
+    history_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = {
+        "trade_date": anchor,
+        "broker_count": len(brokers_meta),
+        "smallcap_buys": [_compact_item(x) for x in small_10d[:15]],
+        "strike_1d_buys": [_compact_item(x) for x in small_1d[:10]],
+        "sell_warnings": [_compact_item(x, include_wl=True) for x in sells_10d[:12]],
+        "per_broker_summary": per_broker_summary,
+    }
+    snap_path = history_dir / f"elite_radar_{ymd}.json"
+    snap_path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[DONE] 已留存前瞻快照：{snap_path}")
     print(f"[DONE] 已產出日報：{html_path} ({len(html_content):,} chars)")
     print("=== Top 5 小股本(≤35億) 10D 重押 ===")
     for x in small_10d[:5]:

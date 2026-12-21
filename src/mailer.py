@@ -231,6 +231,35 @@ class ChipReportMailer:
             except Exception as exc:
                 logger.warning(f"嵌入策略三日報摘要略過: {exc}")
 
+            # Append monthly calibration notice ONLY on the day it was generated
+            try:
+                cal_json_path = Path(_PROJECT_ROOT) / "reports" / "elite_radar" / "calibration" / "latest_calibration.json"
+                if cal_json_path.exists():
+                    cal = json.loads(cal_json_path.read_text(encoding="utf-8"))
+                    gen_ymd = str(cal.get("generated_date") or "").replace("-", "")
+                    if gen_ymd and gen_ymd == target_date_str:
+                        cnt = cal.get("counts") or {}
+                        cal_href = str(cal.get("report_href") or "").lstrip("/")
+                        cal_url = f"{pages_base}/{cal_href}" if cal_href else pages_base
+                        top_cands = "、".join(c.get("broker_name", "") for c in (cal.get("top_candidates") or [])[:3] if c.get("broker_name"))
+                        cal_month = str(cal.get("month") or "")
+                        cal_ml = f"{cal_month[:4]}-{cal_month[4:6]}" if len(cal_month) == 6 else cal_month
+                        elite_html += f"""
+                        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #1d4ed8; border-radius:10px; padding:14px 16px; margin-top:14px;">
+                            <div style="font-size:14px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+                                🧭 本月神算名單校準報表已出爐（{cal_ml}）
+                            </div>
+                            <div style="font-size:12.5px; color:#334155; line-height:1.55; margin-bottom:10px;">
+                                正式名單判定：維持 <b>{cnt.get('KEEP', 0)}</b> ｜ 低頻休息 <b>{cnt.get('QUIET', 0)}</b> ｜ 黃牌 <b>{cnt.get('YELLOW_CARD', 0)}</b> ｜ 建議除名 <b>{cnt.get('DEMOTE', 0)}</b><br/>
+                                🌱 候補新秀 Top 3：{top_cands or '無'}
+                            </div>
+                            <a href="{cal_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:7px;">
+                                🔍 開啟月度校準報表
+                            </a>
+                        </div>"""
+            except Exception as exc:
+                logger.warning(f"嵌入神算月度校準摘要略過: {exc}")
+
         html_body = f"""
         <!DOCTYPE html>
         <html>

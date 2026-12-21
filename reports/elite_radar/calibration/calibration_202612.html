@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>神算名單月度校準報表（2026-12）</title>
+  <style>
+    :root {
+      --navy:#162238; --bg:#f3f5f9; --card:#fff; --border:#e5e7eb;
+      --text:#111827; --muted:#6b7280; --red:#d93025; --green:#059669;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+    header { background:linear-gradient(135deg,#162238 0%,#233a5e 100%); color:#fff; padding:18px 16px; }
+    .wrap { max-width:1180px; margin:0 auto; }
+    .htop { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+    h1 { margin:0; font-size:1.22rem; }
+    .back { color:#e2e8f0; text-decoration:none; font-size:0.82rem; border:1px solid rgba(255,255,255,.3); padding:4px 10px; border-radius:999px; }
+    .sub { font-size:0.8rem; color:#c5d4ec; margin-top:6px; }
+    main { padding:14px 12px 24px; }
+    .exec { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-bottom:14px; }
+    .ecard { background:var(--card); border:1px solid var(--border); border-left:4px solid var(--navy); border-radius:10px; padding:12px 14px; }
+    .ecard.warn { border-left-color:#d97706; }
+    .ecard.cand { border-left-color:var(--red); }
+    .ecard .k { font-size:0.75rem; color:var(--muted); font-weight:700; margin-bottom:4px; }
+    .ecard .v { font-size:0.98rem; font-weight:800; }
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:14px; overflow-x:auto; }
+    h2 { margin:0 0 10px; font-size:1rem; }
+    table { width:100%; border-collapse:collapse; font-size:0.8rem; min-width:760px; }
+    th, td { padding:8px 7px; border-bottom:1px solid #f1f5f9; text-align:left; vertical-align:top; }
+    th { background:#f8fafc; color:#475569; font-weight:700; white-space:nowrap; }
+    td.num, th.num { text-align:right; white-space:nowrap; }
+    .subcell { font-size:0.7rem; color:var(--muted); font-weight:400; margin-top:2px; }
+    .reason { font-size:0.75rem; color:#334155; max-width:260px; }
+    .badge { display:inline-block; font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+    .pill { display:inline-block; font-size:0.7rem; background:#f1f5f9; color:#334155; padding:2px 7px; border-radius:6px; white-space:nowrap; }
+    .pos { color:var(--red); font-weight:700; }
+    .neg { color:var(--green); font-weight:700; }
+    .empty { text-align:center; color:var(--muted); padding:16px; }
+    .kpi-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; font-size:0.78rem; }
+    .kpi-chip { background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:6px 10px; }
+    pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; overflow-x:auto; font-size:0.74rem; line-height:1.45; }
+    .notice { background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:10px 14px; font-size:0.78rem; color:#92400e; margin-bottom:14px; }
+    footer { text-align:center; color:var(--muted); font-size:0.74rem; padding:14px 0 26px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="htop">
+        <h1>🧭 神算名單月度校準報表（2026-12）</h1>
+        <a class="back" href="../../../index.html">← 回戰報總覽</a>
+      </div>
+      <div class="sub">交易基準日：2026-12-21｜滾動 60D/180D 健檢＋前瞻記分板＋候補試訓挖掘｜產出：2026-12-21 23:02 (TW)</div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="exec">
+      <div class="ecard">
+        <div class="k">🏆 3 秒總覽：正式名單（8 家）</div>
+        <div class="v">維持 7 ｜ 休息 0</div>
+      </div>
+      <div class="ecard warn">
+        <div class="k">⚠️ 黃牌／除名警戒（連 2 月才除名）</div>
+        <div class="v">黃牌 1 家 / 建議除名 0 家</div>
+      </div>
+      <div class="ecard cand">
+        <div class="k">🌱 本月候補新秀 Top 3</div>
+        <div class="v">富邦-敦南、群益金鼎-開元、群益金鼎-新莊</div>
+      </div>
+      <div class="ecard">
+        <div class="k">📊 前瞻記分板（零未來函數 T+1 Open）</div>
+        <div class="v">1 天快照 ｜ T+10 已結算 0 筆</div>
+      </div>
+    </div>
+
+    <div class="notice">
+      🔒 <b>人機把關聲明</b>：本報表僅產出升降級建議，<b>絕不自動改寫</b> <code>data/elite_brokers_registry.json</code>。所有正式晉升或除名須由你拍板確認後再更新。
+    </div>
+
+    <section class="panel">
+      <h2>一、8 大認證神算分點健檢（滾動 60D／180D ＋ 全市場 30D）</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>分點 / 角色</th><th>判定</th><th class="num">DB 60D 純度</th><th class="num">DB 180D 純度</th>
+            <th class="num">全市場 30D</th><th class="num">60D 買進(T+10)</th><th class="num">60D 賣頂避跌</th>
+            <th class="num">前瞻歸因(T+10)</th><th>判定依據</th>
+          </tr>
+        </thead>
+        <tbody><tr><td><b>元大-內湖</b><div class='subcell'>短打突襲狙擊手</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>59.8%<div class='subcell'>55日</div></td><td class='num'>70.0%<div class='subcell'>145日</div></td><td class='num'>25/79檔 (31.6%)<div class='subcell'>高純度≥70%</div></td><td class='num'>3次｜100.0% / +4.0%</td><td class='num'>6次｜20.0% / -4.7%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度59.8%；全市場30D高純度25/79檔</td></tr><tr><td><b>永豐金-匯立</b><div class='subcell'>頂級波段純囤主帥</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>87.0%<div class='subcell'>60日</div></td><td class='num'>87.5%<div class='subcell'>180日</div></td><td class='num'>70/100檔 (70.0%)<div class='subcell'>高純度≥70%</div></td><td class='num'>54次｜38.6% / -1.2%</td><td class='num'>37次｜60.6% / +1.5%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度87.0%；全市場30D高純度70/100檔；賣頂避險勝率61%抵銷</td></tr><tr><td><b>國泰-松江</b><div class='subcell'>神級波段轉折大師</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>54.5%<div class='subcell'>60日</div></td><td class='num'>52.6%<div class='subcell'>180日</div></td><td class='num'>14/77檔 (18.2%)<div class='subcell'>高純度≥70%</div></td><td class='num'>8次｜42.9% / -0.4%</td><td class='num'>10次｜60.0% / -0.1%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度54.5%；全市場30D高純度14/77檔；賣頂避險勝率60%抵銷</td></tr><tr><td><b>國泰-敦南</b><div class='subcell'>頂級箱型波段神手</div></td><td><span class='badge' style='background:#fffbeb;color:#b45309;border:1px solid #fde68a;'>🟡 黃牌觀察</span><div class='subcell'>連黃 1 月</div></td><td class='num'>26.0%<div class='subcell'>60日</div></td><td class='num'>28.3%<div class='subcell'>180日</div></td><td class='num'>3/65檔 (4.6%)<div class='subcell'>高純度≥70%</div></td><td class='num'>33次｜45.2% / -2.1%</td><td class='num'>53次｜51.0% / -0.2%</td><td class='num'>冷啟動累積中</td><td class='reason'>全市場30日高純度(≥70%)僅3/65檔(4.6%)且DB60D純度26.0%，疑似雜訊過高／轉為當沖</td></tr><tr><td><b>統一-桃園</b><div class='subcell'>認證波段價差神手</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>92.6%<div class='subcell'>32日</div></td><td class='num'>92.9%<div class='subcell'>85日</div></td><td class='num'>27/74檔 (36.5%)<div class='subcell'>高純度≥70%</div></td><td class='num'>—</td><td class='num'>7次｜20.0% / -6.5%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度92.6%；全市場30D高純度27/74檔</td></tr><tr><td><b>富邦-基隆</b><div class='subcell'>波段純囤貨實戶</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>59.8%<div class='subcell'>43日</div></td><td class='num'>72.3%<div class='subcell'>109日</div></td><td class='num'>7/44檔 (15.9%)<div class='subcell'>高純度≥70%</div></td><td class='num'>5次｜75.0% / +4.6%</td><td class='num'>2次｜100.0% / +9.9%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度59.8%；全市場30D高純度7/44檔</td></tr><tr><td><b>富邦-中壢</b><div class='subcell'>100%認證賣頂神手</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>86.4%<div class='subcell'>37日</div></td><td class='num'>83.8%<div class='subcell'>114日</div></td><td class='num'>16/75檔 (21.3%)<div class='subcell'>高純度≥70%</div></td><td class='num'>—</td><td class='num'>4次｜25.0% / -8.0%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度86.4%；全市場30D高純度16/75檔</td></tr><tr><td><b>元大-土城永寧</b><div class='subcell'>暗中鎖碼實戶</div></td><td><span class='badge' style='background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'>🏆 維持正式</span><div class='subcell'>連黃 0 月</div></td><td class='num'>52.8%<div class='subcell'>60日</div></td><td class='num'>55.5%<div class='subcell'>180日</div></td><td class='num'>22/79檔 (27.8%)<div class='subcell'>高純度≥70%</div></td><td class='num'>7次｜83.3% / +10.4%</td><td class='num'>7次｜0.0% / -8.3%</td><td class='num'>冷啟動累積中</td><td class='reason'>60日純度52.8%；全市場30D高純度22/79檔</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>二、策略三歷史選股「零未來函數」前瞻記分板</h2>
+      <div class="kpi-row">
+        <div class="kpi-chip">快照區間：<b>2026-12-21 ～ 2026-12-21</b></div>
+        <div class="kpi-chip">追蹤訊號：<b>37 筆</b>（5日去重）</div>
+        <div class="kpi-chip">T+5 勝率/均：<b>— / —</b></div>
+        <div class="kpi-chip">T+10 勝率/均：<b>— / —</b></div>
+        <div class="kpi-chip">T+20 勝率/均：<b>— / —</b></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>訊號日</th><th>類別</th><th>標的 / 參與分點</th><th class="num">T+1 Open</th>
+            <th class="num">T+5</th><th class="num">T+10</th><th class="num">T+20</th><th class="num">最新</th><th>狀態</th>
+          </tr>
+        </thead>
+        <tbody><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>3443 創意</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>6760.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>3653 健策</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>5425.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>5274 信驊</b><div class='subcell'>永豐金-匯立, 國泰-松江</div></td><td class='num'>11885.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>3661 世芯-KY</b><div class='subcell'>元大-土城永寧, 國泰-敦南</div></td><td class='num'>4585.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>4576 大銀微系統</b><div class='subcell'>永豐金-匯立, 國泰-松江</div></td><td class='num'>288.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>3665 貿聯-KY</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>1335.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>3491 昇達科</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>1600.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>4540 全球傳動</b><div class='subcell'>國泰-敦南, 富邦-基隆</div></td><td class='num'>63.1</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>6409 旭隼</b><div class='subcell'>永豐金-匯立</div></td><td class='num'>741.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>單日突襲買超</td><td><b>6274 台燿</b><div class='subcell'>永豐金-匯立, 元大-土城永寧</div></td><td class='num'>589.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>6223 旺矽</b><div class='subcell'>國泰-敦南, 永豐金-匯立</div></td><td class='num'>3465.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3665 貿聯-KY</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>1335.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>8299 群聯</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>1530.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3081 聯亞</b><div class='subcell'>國泰-敦南, 國泰-松江</div></td><td class='num'>1580.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3026 禾伸堂</b><div class='subcell'>國泰-敦南, 國泰-松江</div></td><td class='num'>349.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>6274 台燿</b><div class='subcell'>國泰-敦南, 元大-土城永寧</div></td><td class='num'>589.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3443 創意</b><div class='subcell'>永豐金-匯立, 國泰-松江</div></td><td class='num'>6760.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>5475 德宏</b><div class='subcell'>國泰-松江, 富邦-中壢</div></td><td class='num'>150.5</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3167 大量</b><div class='subcell'>國泰-敦南, 元大-內湖</div></td><td class='num'>537.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>8996 高力</b><div class='subcell'>永豐金-匯立, 元大-內湖</div></td><td class='num'>1360.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3305 昇貿</b><div class='subcell'>富邦-中壢</div></td><td class='num'>104.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3661 世芯-KY</b><div class='subcell'>永豐金-匯立</div></td><td class='num'>4585.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3653 健策</b><div class='subcell'>永豐金-匯立</div></td><td class='num'>5425.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3533 嘉澤</b><div class='subcell'>永豐金-匯立</div></td><td class='num'>1770.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>小股本10D重押</td><td><b>3293 鈊象</b><div class='subcell'>永豐金-匯立</div></td><td class='num'>839.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>3293 鈊象</b><div class='subcell'>國泰-敦南, 國泰-松江</div></td><td class='num'>839.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>3491 昇達科</b><div class='subcell'>永豐金-匯立, 元大-土城永寧</div></td><td class='num'>1600.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>2618 長榮航</b><div class='subcell'>統一-桃園, 富邦-中壢</div></td><td class='num'>45.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>9933 中鼎</b><div class='subcell'>統一-桃園, 元大-土城永寧</div></td><td class='num'>56.9</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>2603 長榮</b><div class='subcell'>富邦-基隆, 統一-桃園</div></td><td class='num'>251.5</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>2301 光寶科</b><div class='subcell'>國泰-敦南</div></td><td class='num'>211.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>6782 視陽</b><div class='subcell'>統一-桃園</div></td><td class='num'>346.5</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>2382 廣達</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>281.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>2345 智邦</b><div class='subcell'>國泰-敦南, 元大-內湖</div></td><td class='num'>1840.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>3260 威剛</b><div class='subcell'>國泰-敦南, 元大-內湖</div></td><td class='num'>329.5</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>3661 世芯-KY</b><div class='subcell'>元大-土城永寧, 國泰-敦南</div></td><td class='num'>4585.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr><tr><td>2026-12-21</td><td>賣超避險警示</td><td><b>3529 力旺</b><div class='subcell'>永豐金-匯立, 國泰-敦南</div></td><td class='num'>3815.0</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td class='num '>—</td><td><span class='pill'>待結算</span></td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>三、資料庫自動挖掘：Top 5 候補試訓分點池</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>分點 / 優勢</th><th class="num">涵蓋股數</th><th class="num">60D 純度</th><th class="num">180D 純度</th>
+            <th class="num">180D 買進(T+10)</th><th class="num">180D 賣頂避跌</th><th class="num">綜合分</th>
+          </tr>
+        </thead>
+        <tbody><tr><td><b>富邦-敦南</b><div class='subcell'>買進優勢／賣頂優勢／高純度鎖碼</div></td><td class='num'>1 檔<div class='subcell'>6782視陽</div><div class='subcell' style='color:#b45309;font-weight:700;'>⚠️ 單股樣本（建議先試訓1個月）</div></td><td class='num'>80.6%</td><td class='num'><b>81.9%</b></td><td class='num'>4次｜T10勝100.0%(+8.6%)</td><td class='num'>3次｜避跌100.0%(+3.3%)</td><td class='num'><b>148.1</b></td></tr><tr><td><b>群益金鼎-開元</b><div class='subcell'>買進優勢／高純度鎖碼</div></td><td class='num'>1 檔<div class='subcell'>6782視陽</div><div class='subcell' style='color:#b45309;font-weight:700;'>⚠️ 單股樣本（建議先試訓1個月）</div></td><td class='num'>55.7%</td><td class='num'><b>76.4%</b></td><td class='num'>3次｜T10勝100.0%(+9.1%)</td><td class='num'>3次｜避跌0.0%(-14.0%)</td><td class='num'><b>128.3</b></td></tr><tr><td><b>群益金鼎-新莊</b><div class='subcell'>買進優勢／高純度鎖碼</div></td><td class='num'>1 檔<div class='subcell'>6782視陽</div><div class='subcell' style='color:#b45309;font-weight:700;'>⚠️ 單股樣本（建議先試訓1個月）</div></td><td class='num'>79.2%</td><td class='num'><b>87.5%</b></td><td class='num'>4次｜T10勝75.0%(+4.4%)</td><td class='num'>2次｜避跌0.0%(-9.5%)</td><td class='num'><b>117.6</b></td></tr><tr><td><b>台新-西松</b><div class='subcell'>買進優勢／高純度鎖碼</div></td><td class='num'>1 檔<div class='subcell'>9933中鼎</div><div class='subcell' style='color:#b45309;font-weight:700;'>⚠️ 單股樣本（建議先試訓1個月）</div></td><td class='num'>85.3%</td><td class='num'><b>86.8%</b></td><td class='num'>12次｜T10勝58.3%(+2.3%)</td><td class='num'>9次｜避跌44.4%(-2.2%)</td><td class='num'><b>116.4</b></td></tr><tr><td><b>永豐金-信義</b><div class='subcell'>買進優勢</div></td><td class='num'>1 檔<div class='subcell'>3491昇達科</div><div class='subcell' style='color:#b45309;font-weight:700;'>⚠️ 單股樣本（建議先試訓1個月）</div></td><td class='num'>58.7%</td><td class='num'><b>71.0%</b></td><td class='num'>6次｜T10勝80.0%(+8.4%)</td><td class='num'>7次｜避跌57.1%(+4.5%)</td><td class='num'><b>104.3</b></td></tr></tbody>
+      </table>
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:#475569;">📋 展開候補名單 JSON 片段（拍板晉升用）</summary>
+        <pre>[
+  {
+    &quot;broker_name&quot;: &quot;富邦-敦南&quot;,
+    &quot;bhid&quot;: &quot;9600&quot;,
+    &quot;b_code&quot;: &quot;9663&quot;,
+    &quot;style&quot;: &quot;swing&quot;,
+    &quot;role&quot;: &quot;候補雙向波段高手&quot;,
+    &quot;tier&quot;: &quot;candidate&quot;,
+    &quot;added_at&quot;: &quot;2026-12-21&quot;,
+    &quot;proof&quot;: &quot;180D純度82%、6782視陽；買T10勝100.0%/賣避跌100.0%&quot;
+  },
+  {
+    &quot;broker_name&quot;: &quot;群益金鼎-開元&quot;,
+    &quot;bhid&quot;: &quot;9100&quot;,
+    &quot;b_code&quot;: &quot;9134&quot;,
+    &quot;style&quot;: &quot;swing&quot;,
+    &quot;role&quot;: &quot;候補低接波段新秀&quot;,
+    &quot;tier&quot;: &quot;candidate&quot;,
+    &quot;added_at&quot;: &quot;2026-12-21&quot;,
+    &quot;proof&quot;: &quot;180D純度76%、6782視陽；買T10勝100.0%/賣避跌0.0%&quot;
+  },
+  {
+    &quot;broker_name&quot;: &quot;群益金鼎-新莊&quot;,
+    &quot;bhid&quot;: &quot;9100&quot;,
+    &quot;b_code&quot;: &quot;0039003100380047&quot;,
+    &quot;style&quot;: &quot;swing&quot;,
+    &quot;role&quot;: &quot;候補低接波段新秀&quot;,
+    &quot;tier&quot;: &quot;candidate&quot;,
+    &quot;added_at&quot;: &quot;2026-12-21&quot;,
+    &quot;proof&quot;: &quot;180D純度88%、6782視陽；買T10勝75.0%/賣避跌0.0%&quot;
+  },
+  {
+    &quot;broker_name&quot;: &quot;台新-西松&quot;,
+    &quot;bhid&quot;: &quot;9B00&quot;,
+    &quot;b_code&quot;: &quot;003900420032006e&quot;,
+    &quot;style&quot;: &quot;swing&quot;,
+    &quot;role&quot;: &quot;候補低接波段新秀&quot;,
+    &quot;tier&quot;: &quot;candidate&quot;,
+    &quot;added_at&quot;: &quot;2026-12-21&quot;,
+    &quot;proof&quot;: &quot;180D純度87%、9933中鼎；買T10勝58.3%/賣避跌44.4%&quot;
+  },
+  {
+    &quot;broker_name&quot;: &quot;永豐金-信義&quot;,
+    &quot;bhid&quot;: &quot;9A00&quot;,
+    &quot;b_code&quot;: &quot;0039004100390052&quot;,
+    &quot;style&quot;: &quot;swing&quot;,
+    &quot;role&quot;: &quot;候補低接波段新秀&quot;,
+    &quot;tier&quot;: &quot;candidate&quot;,
+    &quot;added_at&quot;: &quot;2026-12-21&quot;,
+    &quot;proof&quot;: &quot;180D純度71%、3491昇達科；買T10勝80.0%/賣避跌57.1%&quot;
+  }
+]</pre>
+      </details>
+    </section>
+  </main>
+  <footer>TWSE Chip Strategy Agent ｜ 月度校準報表（2026-12）｜ 規則：低頻休息不誤殺、連續 2 個月黃牌才建議除名</footer>
+</body>
+</html>

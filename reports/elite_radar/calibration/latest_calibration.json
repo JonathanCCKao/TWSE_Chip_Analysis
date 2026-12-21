@@ -1,0 +1,351 @@
+{
+  "month": "202612",
+  "generated_date": "2026-12-21",
+  "anchor_date": "2026-12-21",
+  "report_href": "reports/elite_radar/calibration/calibration_202612.html",
+  "counts": {
+    "KEEP": 7,
+    "QUIET": 0,
+    "YELLOW_CARD": 1,
+    "DEMOTE": 0
+  },
+  "broker_audits": [
+    {
+      "broker_name": "元大-內湖",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度59.8%",
+        "全市場30D高純度25/79檔"
+      ],
+      "d60_purity": 59.8,
+      "d60_active_days": 55,
+      "d180_purity": 70.0,
+      "fubon_30d_purity": 14.7,
+      "fubon_30d_stocks": 79,
+      "fubon_30d_high_purity_cnt": 25,
+      "fubon_30d_sig_stocks": 79,
+      "fubon_30d_high_purity_share": 31.6
+    },
+    {
+      "broker_name": "永豐金-匯立",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度87.0%",
+        "全市場30D高純度70/100檔",
+        "賣頂避險勝率61%抵銷"
+      ],
+      "d60_purity": 87.0,
+      "d60_active_days": 60,
+      "d180_purity": 87.5,
+      "fubon_30d_purity": 32.5,
+      "fubon_30d_stocks": 100,
+      "fubon_30d_high_purity_cnt": 70,
+      "fubon_30d_sig_stocks": 100,
+      "fubon_30d_high_purity_share": 70.0
+    },
+    {
+      "broker_name": "國泰-松江",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度54.5%",
+        "全市場30D高純度14/77檔",
+        "賣頂避險勝率60%抵銷"
+      ],
+      "d60_purity": 54.5,
+      "d60_active_days": 60,
+      "d180_purity": 52.6,
+      "fubon_30d_purity": 6.7,
+      "fubon_30d_stocks": 77,
+      "fubon_30d_high_purity_cnt": 14,
+      "fubon_30d_sig_stocks": 77,
+      "fubon_30d_high_purity_share": 18.2
+    },
+    {
+      "broker_name": "國泰-敦南",
+      "action": "YELLOW_CARD",
+      "badge": "🟡 黃牌觀察",
+      "streak": 1,
+      "reasons": [
+        "全市場30日高純度(≥70%)僅3/65檔(4.6%)且DB60D純度26.0%，疑似雜訊過高／轉為當沖"
+      ],
+      "d60_purity": 26.0,
+      "d60_active_days": 60,
+      "d180_purity": 28.3,
+      "fubon_30d_purity": 3.2,
+      "fubon_30d_stocks": 65,
+      "fubon_30d_high_purity_cnt": 3,
+      "fubon_30d_sig_stocks": 65,
+      "fubon_30d_high_purity_share": 4.6
+    },
+    {
+      "broker_name": "統一-桃園",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度92.6%",
+        "全市場30D高純度27/74檔"
+      ],
+      "d60_purity": 92.6,
+      "d60_active_days": 32,
+      "d180_purity": 92.9,
+      "fubon_30d_purity": 14.3,
+      "fubon_30d_stocks": 82,
+      "fubon_30d_high_purity_cnt": 27,
+      "fubon_30d_sig_stocks": 74,
+      "fubon_30d_high_purity_share": 36.5
+    },
+    {
+      "broker_name": "富邦-基隆",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度59.8%",
+        "全市場30D高純度7/44檔"
+      ],
+      "d60_purity": 59.8,
+      "d60_active_days": 43,
+      "d180_purity": 72.3,
+      "fubon_30d_purity": 9.8,
+      "fubon_30d_stocks": 75,
+      "fubon_30d_high_purity_cnt": 7,
+      "fubon_30d_sig_stocks": 44,
+      "fubon_30d_high_purity_share": 15.9
+    },
+    {
+      "broker_name": "富邦-中壢",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度86.4%",
+        "全市場30D高純度16/75檔"
+      ],
+      "d60_purity": 86.4,
+      "d60_active_days": 37,
+      "d180_purity": 83.8,
+      "fubon_30d_purity": 8.7,
+      "fubon_30d_stocks": 75,
+      "fubon_30d_high_purity_cnt": 16,
+      "fubon_30d_sig_stocks": 75,
+      "fubon_30d_high_purity_share": 21.3
+    },
+    {
+      "broker_name": "元大-土城永寧",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度52.8%",
+        "全市場30D高純度22/79檔"
+      ],
+      "d60_purity": 52.8,
+      "d60_active_days": 60,
+      "d180_purity": 55.5,
+      "fubon_30d_purity": 21.5,
+      "fubon_30d_stocks": 83,
+      "fubon_30d_high_purity_cnt": 22,
+      "fubon_30d_sig_stocks": 79,
+      "fubon_30d_high_purity_share": 27.8
+    }
+  ],
+  "scoreboard_summary": {
+    "snapshot_count": 1,
+    "first_date": "2026-12-21",
+    "last_date": "2026-12-21",
+    "overall": {
+      "tracked": 37,
+      "settled_t5": 0,
+      "win5": null,
+      "avg5": null,
+      "settled_t10": 0,
+      "win10": null,
+      "avg10": null,
+      "settled_t20": 0,
+      "win20": null,
+      "avg20": null
+    },
+    "by_category": {
+      "smallcap_buys": {
+        "tracked": 15,
+        "settled_t5": 0,
+        "win5": null,
+        "avg5": null,
+        "settled_t10": 0,
+        "win10": null,
+        "avg10": null,
+        "settled_t20": 0,
+        "win20": null,
+        "avg20": null
+      },
+      "strike_1d_buys": {
+        "tracked": 10,
+        "settled_t5": 0,
+        "win5": null,
+        "avg5": null,
+        "settled_t10": 0,
+        "win10": null,
+        "avg10": null,
+        "settled_t20": 0,
+        "win20": null,
+        "avg20": null
+      },
+      "sell_warnings": {
+        "tracked": 12,
+        "settled_t5": 0,
+        "win5": null,
+        "avg5": null,
+        "settled_t10": 0,
+        "win10": null,
+        "avg10": null,
+        "settled_t20": 0,
+        "win20": null,
+        "avg20": null
+      }
+    }
+  },
+  "top_candidates": [
+    {
+      "broker_name": "富邦-敦南",
+      "bhid": "9600",
+      "b_code": "9663",
+      "style": "swing",
+      "role": "候補雙向波段高手",
+      "stocks_count": 1,
+      "active_days_180d": 47,
+      "proof_stocks": [
+        "6782視陽"
+      ],
+      "purity_60d": 80.6,
+      "purity_180d": 81.9,
+      "buy_events_180d": 4,
+      "buy_win10": 100.0,
+      "buy_avg10": 8.6,
+      "buy_win20": 100.0,
+      "buy_avg20": 15.7,
+      "sell_events_180d": 3,
+      "sell_avoid_win10": 100.0,
+      "sell_avoid_avg10": 3.3,
+      "edges": [
+        "買進優勢",
+        "賣頂優勢",
+        "高純度鎖碼"
+      ],
+      "score": 148.1
+    },
+    {
+      "broker_name": "群益金鼎-開元",
+      "bhid": "9100",
+      "b_code": "9134",
+      "style": "swing",
+      "role": "候補低接波段新秀",
+      "stocks_count": 1,
+      "active_days_180d": 38,
+      "proof_stocks": [
+        "6782視陽"
+      ],
+      "purity_60d": 55.7,
+      "purity_180d": 76.4,
+      "buy_events_180d": 3,
+      "buy_win10": 100.0,
+      "buy_avg10": 9.1,
+      "buy_win20": 100.0,
+      "buy_avg20": 19.9,
+      "sell_events_180d": 3,
+      "sell_avoid_win10": 0.0,
+      "sell_avoid_avg10": -14.0,
+      "edges": [
+        "買進優勢",
+        "高純度鎖碼"
+      ],
+      "score": 128.3
+    },
+    {
+      "broker_name": "群益金鼎-新莊",
+      "bhid": "9100",
+      "b_code": "0039003100380047",
+      "style": "swing",
+      "role": "候補低接波段新秀",
+      "stocks_count": 1,
+      "active_days_180d": 25,
+      "proof_stocks": [
+        "6782視陽"
+      ],
+      "purity_60d": 79.2,
+      "purity_180d": 87.5,
+      "buy_events_180d": 4,
+      "buy_win10": 75.0,
+      "buy_avg10": 4.4,
+      "buy_win20": 100.0,
+      "buy_avg20": 13.6,
+      "sell_events_180d": 2,
+      "sell_avoid_win10": 0.0,
+      "sell_avoid_avg10": -9.5,
+      "edges": [
+        "買進優勢",
+        "高純度鎖碼"
+      ],
+      "score": 117.6
+    },
+    {
+      "broker_name": "台新-西松",
+      "bhid": "9B00",
+      "b_code": "003900420032006e",
+      "style": "swing",
+      "role": "候補低接波段新秀",
+      "stocks_count": 1,
+      "active_days_180d": 88,
+      "proof_stocks": [
+        "9933中鼎"
+      ],
+      "purity_60d": 85.3,
+      "purity_180d": 86.8,
+      "buy_events_180d": 12,
+      "buy_win10": 58.3,
+      "buy_avg10": 2.3,
+      "buy_win20": 91.7,
+      "buy_avg20": 8.2,
+      "sell_events_180d": 9,
+      "sell_avoid_win10": 44.4,
+      "sell_avoid_avg10": -2.2,
+      "edges": [
+        "買進優勢",
+        "高純度鎖碼"
+      ],
+      "score": 116.4
+    },
+    {
+      "broker_name": "永豐金-信義",
+      "bhid": "9A00",
+      "b_code": "0039004100390052",
+      "style": "swing",
+      "role": "候補低接波段新秀",
+      "stocks_count": 1,
+      "active_days_180d": 101,
+      "proof_stocks": [
+        "3491昇達科"
+      ],
+      "purity_60d": 58.7,
+      "purity_180d": 71.0,
+      "buy_events_180d": 6,
+      "buy_win10": 80.0,
+      "buy_avg10": 8.4,
+      "buy_win20": 100.0,
+      "buy_avg20": 11.1,
+      "sell_events_180d": 7,
+      "sell_avoid_win10": 57.1,
+      "sell_avoid_avg10": 4.5,
+      "edges": [
+        "買進優勢"
+      ],
+      "score": 104.3
+    }
+  ]
+}

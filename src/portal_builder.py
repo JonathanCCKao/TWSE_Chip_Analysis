@@ -248,6 +248,23 @@ def _scan_elite_radar(root: Path) -> List[Dict[str, str]]:
     return out
 
 
+def _scan_elite_calibrations(root: Path) -> List[Dict[str, str]]:
+    """Scan `reports/elite_radar/calibration/calibration_*.html` newest first."""
+    d = root / "reports" / "elite_radar" / "calibration"
+    out: List[Dict[str, str]] = []
+    if not d.exists():
+        return out
+    month_re = re.compile(r"calibration_(\d{6})\.html$", re.IGNORECASE)
+    for p in d.glob("calibration_*.html"):
+        if not p.is_file():
+            continue
+        mm = month_re.search(p.name)
+        mstr = mm.group(1) if mm else "000000"
+        out.append({"month": mstr, "href": p.relative_to(root).as_posix(), "name": p.name})
+    out.sort(key=lambda x: (x["month"], x["href"]), reverse=True)
+    return out
+
+
 def build_portal_html(root: Path) -> str:
     """Build complete responsive HTML string for `index.html`."""
     wl_ids, wl_names = parse_watchlist(root / "watchlist.txt")
@@ -302,8 +319,17 @@ def build_portal_html(root: Path) -> str:
         screener_section = ""
 
     elite_reports = _scan_elite_radar(root)
+    elite_cals = _scan_elite_calibrations(root)
     if elite_reports:
         latest_er = elite_reports[0]
+        cal_btn_html = ""
+        if elite_cals:
+            lc = elite_cals[0]
+            ml = f"{lc['month'][:4]}-{lc['month'][4:6]}" if len(lc["month"]) == 6 else lc["month"]
+            cal_btn_html = (
+                f'<a class="btn btn-secondary" href="{html.escape(lc["href"])}" '
+                f'style="padding:10px 14px;white-space:nowrap;">🧭 月度校準 ({ml})</a>'
+            )
         past_er_items = "".join(
             f'<li><a href="{html.escape(e["href"])}"><span class="tag tag-screener">反向</span>'
             f'<span>{_fmt_date(e["date"])}</span><span class="arrow">›</span></a></li>'
@@ -323,7 +349,10 @@ def build_portal_html(root: Path) -> str:
               <h2>神算分點反向選股日報</h2>
               <div class="screener-meta">最新基準日：{_fmt_date(latest_er['date'])}（8 大認證分點｜已排除 ETF｜共收錄 {len(elite_reports)} 期）</div>
             </div>
-            <a class="btn btn-accent" href="{html.escape(latest_er['href'])}">立即閱讀 ➔</a>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              {cal_btn_html}
+              <a class="btn btn-accent" href="{html.escape(latest_er['href'])}">立即閱讀 ➔</a>
+            </div>
           </div>
           {past_er_html}
         </section>"""

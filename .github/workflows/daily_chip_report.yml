@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '執行模式 (daily: 每日戰報 / weekly: 集保週報 / both: 兩者皆產)'
+        description: '執行模式 (daily: 每日戰報 / weekly: 集保週報 / both: 兩者皆產 / calibrate: 神算月度校準)'
         required: true
         default: 'daily'
         type: choice
@@ -13,6 +13,7 @@ on:
           - daily
           - weekly
           - both
+          - calibrate
       stock:
         description: '指定單一股票代號 (留空則依據 watchlist.txt 全跑)'
         required: false
@@ -72,14 +73,20 @@ jobs:
             python run_elite_broker_radar.py || true
             python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
+            python run_elite_broker_calibration.py --monthly-auto || true
           elif [ "$RUN_MODE" = "weekly" ]; then
             echo "Running in mode: weekly $CMD_ARGS"
             python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
+            python run_elite_broker_calibration.py --monthly-auto || true
+          elif [ "$RUN_MODE" = "calibrate" ]; then
+            echo "Running monthly elite broker calibration..."
+            python run_elite_broker_calibration.py
           else
             echo "Running in mode: $RUN_MODE $CMD_ARGS"
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
             python run_elite_broker_radar.py || true
+            python run_elite_broker_calibration.py --monthly-auto || true
           fi
 
       - name: ☁️ Sync Reports & DB to Google Drive
@@ -127,7 +134,9 @@ jobs:
             CMD_ARGS="--stock $STOCK_ARG"
           fi
           
-          if [ "$RUN_MODE" = "both" ]; then
+          if [ "$RUN_MODE" = "calibrate" ]; then
+            echo "Calibrate-only mode: skipping daily/weekly email."
+          elif [ "$RUN_MODE" = "both" ]; then
             python src/mailer.py --date "$TARGET_DATE" --mode daily $CMD_ARGS
             python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS
           else

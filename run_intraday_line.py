@@ -263,7 +263,7 @@ def fetch_us_overnight_snapshot() -> List[Dict[str, Any]]:
 
 def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     """Best-effort TWSE MIS snapshot (short timeout; seamlessly degrades if unavailable)."""
-    channels = "|".join(f"tse_{sid}.tw" for sid in stock_ids)
+    channels = "|".join(f"tse_{sid}.tw|otc_{sid}.tw" for sid in stock_ids)
     url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch={channels}&json=1&delay=0"
     out: Dict[str, Dict[str, Any]] = {}
     try:
@@ -281,14 +281,19 @@ def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
                 except Exception:
                     return None
 
+            z_val, o_val, y_val = _num(item.get("z")), _num(item.get("o")), _num(item.get("y"))
+            if z_val is None and o_val is None and y_val is None:
+                continue
+            if code in out and out[code].get("z") is not None and z_val is None:
+                continue
             out[code] = {
                 "date": str(item.get("d", "")),
                 "time": str(item.get("t", "")),
-                "z": _num(item.get("z")),
-                "o": _num(item.get("o")),
+                "z": z_val,
+                "o": o_val,
                 "h": _num(item.get("h")),
                 "l": _num(item.get("l")),
-                "y": _num(item.get("y")),
+                "y": y_val,
                 "v": int(_num(item.get("v")) or 0),
             }
     except Exception as exc:
@@ -1447,7 +1452,7 @@ def main():
     stock_rows: List[Dict[str, Any]] = []
     for item in portfolio:
         sid = str(item["stock_id"]).strip()
-        yf_data = fetch_yahoo_quote_and_mas(f"{sid}.TW")
+        yf_data = fetch_yahoo_quote_and_mas(f"{sid}.TW") or fetch_yahoo_quote_and_mas(f"{sid}.TWO")
         if not yf_data:
             continue
         mis = mis_map.get(sid)

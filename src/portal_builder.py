@@ -232,6 +232,22 @@ def _render_stock_card(
       </article>"""
 
 
+def _scan_elite_radar(root: Path) -> List[Dict[str, str]]:
+    """Scan `reports/elite_radar/elite_broker_daily_*.html` newest first."""
+    d = root / "reports" / "elite_radar"
+    out: List[Dict[str, str]] = []
+    if not d.exists():
+        return out
+    for p in d.glob("elite_broker_daily_*.html"):
+        if not p.is_file():
+            continue
+        dm = _DATE_RE.search(p.name)
+        dstr = dm.group(1) if dm else "00000000"
+        out.append({"date": dstr, "href": p.relative_to(root).as_posix(), "name": p.name})
+    out.sort(key=lambda x: (x["date"], x["href"]), reverse=True)
+    return out
+
+
 def build_portal_html(root: Path) -> str:
     """Build complete responsive HTML string for `index.html`."""
     wl_ids, wl_names = parse_watchlist(root / "watchlist.txt")
@@ -284,6 +300,35 @@ def build_portal_html(root: Path) -> str:
         </section>"""
     else:
         screener_section = ""
+
+    elite_reports = _scan_elite_radar(root)
+    if elite_reports:
+        latest_er = elite_reports[0]
+        past_er_items = "".join(
+            f'<li><a href="{html.escape(e["href"])}"><span class="tag tag-screener">反向</span>'
+            f'<span>{_fmt_date(e["date"])}</span><span class="arrow">›</span></a></li>'
+            for e in elite_reports[1:9]
+        )
+        past_er_html = (
+            f'<details class="history"><summary>歷期策略三日報（近 {min(8, len(elite_reports)-1)} 期）</summary>'
+            f'<ul class="history-list">{past_er_items}</ul></details>'
+            if len(elite_reports) > 1
+            else ""
+        )
+        elite_section = f"""
+        <section class="screener-card" style="border-left:4px solid #d93025;">
+          <div class="screener-main">
+            <div>
+              <div class="screener-kicker" style="color:#d93025;">🕵️ 策略三：由人找股反向雷達（每日）</div>
+              <h2>神算分點反向選股日報</h2>
+              <div class="screener-meta">最新基準日：{_fmt_date(latest_er['date'])}（8 大認證分點｜已排除 ETF｜共收錄 {len(elite_reports)} 期）</div>
+            </div>
+            <a class="btn btn-accent" href="{html.escape(latest_er['href'])}">立即閱讀 ➔</a>
+          </div>
+          {past_er_html}
+        </section>"""
+    else:
+        elite_section = ""
 
     active_cards = []
     for sid in active_ids:
@@ -617,6 +662,7 @@ def build_portal_html(root: Path) -> str:
 
   <main class="wrap">
     {screener_section}
+    {elite_section}
 
     <div class="section-title">
       <span>🎯 目前自選追蹤標的（{len(active_cards)} 檔）</span>

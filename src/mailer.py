@@ -5,6 +5,7 @@ Sends rich HTML summary emails with full interactive HTML report attachments
 using Gmail SMTP (App Password) for daily盘後 and weekly集保 reports.
 """
 
+import json
 import os
 import sys
 import smtplib
@@ -188,6 +189,48 @@ class ChipReportMailer:
         total_count = len(stock_codes) + len(extra_codes)
         section_heading = "📊 第一部分：自選股追蹤戰況瀏覽：" if (extra_files and not is_weekly) else "📊 今日重點戰況快速瀏覽："
 
+        elite_html = ""
+        if not is_weekly:
+            try:
+                elite_json_path = Path(_PROJECT_ROOT) / "reports" / "elite_radar" / "latest_elite_radar.json"
+                if elite_json_path.exists():
+                    er = json.loads(elite_json_path.read_text(encoding="utf-8"))
+                    er_href = str(er.get("report_href") or "").lstrip("/")
+                    er_url = f"{pages_base}/{er_href}" if er_href else pages_base
+                    buys_li = ""
+                    for x in (er.get("top_smallcap_buys") or [])[:3]:
+                        amt = f"{x['net_wan']/10000:+.2f}億" if abs(x["net_wan"]) >= 10000 else f"{x['net_wan']:+.0f}萬"
+                        bnames = "、".join(b["name"] for b in (x.get("brokers") or [])[:2])
+                        buys_li += (
+                            f"<li style='margin:4px 0;'><b>{x['sid']} {x['name']}</b>（{x['cap_yi']:.0f}億｜{x.get('cb_label','')}）"
+                            f"：<span style='color:#d93025;font-weight:700;'>{amt}</span> / 純度{x['purity']:.0f}%（{bnames}）</li>"
+                        )
+                    sells_li = ""
+                    for x in (er.get("top_sells") or [])[:2]:
+                        amt = f"{x['net_wan']/10000:+.2f}億" if abs(x["net_wan"]) >= 10000 else f"{x['net_wan']:+.0f}萬"
+                        sells_li += (
+                            f"<li style='margin:4px 0;'><b>{x['sid']} {x['name']}</b>"
+                            f"{' [自選]' if x.get('in_watchlist') else ''}"
+                            f"：<span style='color:#059669;font-weight:700;'>{amt}</span> / 賣純度{x['purity']:.0f}%</li>"
+                        )
+                    elite_html = f"""
+                    <div style="background:#fff7ed; border:1px solid #fed7aa; border-left:4px solid #d93025; border-radius:10px; padding:14px 16px; margin-top:20px;">
+                        <div style="font-size:14.5px; font-weight:800; color:#9a3412; margin-bottom:6px;">
+                            🕵️ 策略三日報：8 大神算分點反向選股（{er.get('trade_date','')}）
+                        </div>
+                        <div style="font-size:12.5px; color:#334155; line-height:1.55;">
+                            <div style="font-weight:700; color:#b91c1c; margin-top:4px;">🔥 小股本(≤35億)近10日重押 Top 3</div>
+                            <ul style="margin:4px 0 8px 18px; padding:0;">{buys_li or '<li>無</li>'}</ul>
+                            <div style="font-weight:700; color:#047857;">🔴 認證神手賣超警戒 Top 2</div>
+                            <ul style="margin:4px 0 10px 18px; padding:0;">{sells_li or '<li>無</li>'}</ul>
+                        </div>
+                        <a href="{er_url}" target="_blank" style="display:inline-block; background:#162238; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:7px;">
+                            📊 開啟完整策略三日報
+                        </a>
+                    </div>"""
+            except Exception as exc:
+                logger.warning(f"嵌入策略三日報摘要略過: {exc}")
+
         html_body = f"""
         <!DOCTYPE html>
         <html>
@@ -218,6 +261,7 @@ class ChipReportMailer:
 
                     {stock_cards_html}
                     {part2_html}
+                    {elite_html}
 
                     <!-- Footer Tip -->
                     <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:14px 16px; font-size:13px; color:#166534; line-height:1.5; margin-top:20px;">

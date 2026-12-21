@@ -69,6 +69,7 @@ jobs:
           if [ "$RUN_MODE" = "both" ]; then
             echo "Running daily and weekly reports..."
             python run_agent.py --mode daily $CMD_ARGS
+            python run_elite_broker_radar.py || true
             python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
           elif [ "$RUN_MODE" = "weekly" ]; then
@@ -78,6 +79,7 @@ jobs:
           else
             echo "Running in mode: $RUN_MODE $CMD_ARGS"
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
+            python run_elite_broker_radar.py || true
           fi
 
       - name: ☁️ Sync Reports & DB to Google Drive

@@ -958,7 +958,7 @@ def build_calibration_html(
     </div>
 
     <section class="panel">
-      <h2>一、8 大認證神算分點健檢（滾動 60D／180D ＋ 全市場 30D）</h2>
+      <h2>一、{len(broker_audits)} 大認證神算分點健檢（滾動 60D／180D ＋ 全市場 30D）</h2>
       <table>
         <thead>
           <tr>

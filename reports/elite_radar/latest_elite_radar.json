@@ -1,7 +1,7 @@
 {
   "trade_date": "2026-12-21",
   "report_href": "reports/elite_radar/elite_broker_daily_20261221.html",
-  "broker_count": 8,
+  "broker_count": 9,
   "top_smallcap_buys": [
     {
       "sid": "6223",
@@ -49,7 +49,7 @@
       "net_wan": 28835.2,
       "net_yi": 2.88,
       "purity": 60.2,
-      "d1_net_wan": 5737.7,
+      "d1_net_wan": 4690.7,
       "score": 227.1
     },
     {
@@ -93,7 +93,7 @@
       "net_wan": 15003.1,
       "net_yi": 1.5,
       "purity": 54.7,
-      "d1_net_wan": 4699.1,
+      "d1_net_wan": 4960.8,
       "score": 216.6
     },
     {
@@ -137,7 +137,7 @@
       "net_wan": 30595.5,
       "net_yi": 3.06,
       "purity": 57.8,
-      "d1_net_wan": 12.7,
+      "d1_net_wan": -138.0,
       "score": 188.0
     },
     {
@@ -215,7 +215,7 @@
       "net_wan": 11350.2,
       "net_yi": 1.14,
       "purity": 52.2,
-      "d1_net_wan": 1717.8,
+      "d1_net_wan": 1787.4,
       "score": 181.6
     }
   ],
@@ -342,12 +342,17 @@
       "cb_label": "無CB",
       "cb_tone": "clean",
       "in_watchlist": false,
-      "broker_count": 3,
+      "broker_count": 4,
       "brokers": [
         {
           "name": "元大-土城永寧",
           "net_wan": 5193.8,
           "purity": 73.7
+        },
+        {
+          "name": "永豐金-信義",
+          "net_wan": 2849.7,
+          "purity": 87.1
         },
         {
           "name": "國泰-敦南",
@@ -360,11 +365,11 @@
           "purity": 67.5
         }
       ],
-      "net_wan": 8467.0,
-      "net_yi": 0.85,
-      "purity": 56.8,
-      "d1_net_wan": 7636.0,
-      "score": 151.1
+      "net_wan": 11316.7,
+      "net_yi": 1.13,
+      "purity": 58.5,
+      "d1_net_wan": 10485.7,
+      "score": 184.4
     },
     {
       "sid": "4576",
@@ -397,7 +402,7 @@
       "net_wan": 3510.3,
       "net_yi": 0.35,
       "purity": 57.3,
-      "d1_net_wan": 3510.3,
+      "d1_net_wan": 3356.6,
       "score": 143.4
     }
   ],
@@ -438,7 +443,7 @@
       "net_wan": -12281.7,
       "net_yi": -1.23,
       "purity": 59.7,
-      "d1_net_wan": -5954.1,
+      "d1_net_wan": -6223.3,
       "score": 176.5
     },
     {
@@ -496,7 +501,7 @@
       "net_wan": -6710.4,
       "net_yi": -0.67,
       "purity": 87.5,
-      "d1_net_wan": -7258.1,
+      "d1_net_wan": -7318.2,
       "score": 106.1
     },
     {
@@ -529,33 +534,33 @@
       "score": 99.0
     },
     {
-      "sid": "2603",
-      "name": "長榮",
+      "sid": "2301",
+      "name": "光寶科",
       "mkt": "市",
-      "cap_yi": 216.5,
-      "price": 251.5,
-      "vol_lots": 11652,
+      "cap_yi": 227.61,
+      "price": 211.0,
+      "vol_lots": 21426,
       "cb_label": "無CB",
       "cb_tone": "clean",
       "in_watchlist": true,
       "broker_count": 2,
       "brokers": [
         {
-          "name": "富邦-基隆",
-          "net_wan": -1531.7,
-          "purity": 83.1
+          "name": "國泰-敦南",
+          "net_wan": -2587.6,
+          "purity": 51.9
         },
         {
-          "name": "統一-桃園",
-          "net_wan": -581.1,
-          "purity": 55.4
+          "name": "永豐金-信義",
+          "net_wan": -969.3,
+          "purity": 65.1
         }
       ],
-      "net_wan": -2112.8,
-      "net_yi": -0.21,
-      "purity": 63.7,
-      "d1_net_wan": -52.3,
-      "score": 88.0
+      "net_wan": -3556.9,
+      "net_yi": -0.36,
+      "purity": 52.6,
+      "d1_net_wan": -85.2,
+      "score": 85.3
     }
   ],
   "top_1d_sells": [
@@ -590,7 +595,7 @@
       "net_wan": -5849.0,
       "net_yi": -0.58,
       "purity": 84.9,
-      "d1_net_wan": -5954.1,
+      "d1_net_wan": -6223.3,
       "score": 149.5
     },
     {
@@ -619,7 +624,7 @@
       "net_wan": -7185.9,
       "net_yi": -0.72,
       "purity": 89.3,
-      "d1_net_wan": -7258.1,
+      "d1_net_wan": -7318.2,
       "score": 107.7
     },
     {
@@ -648,7 +653,7 @@
       "net_wan": -2806.5,
       "net_yi": -0.28,
       "purity": 66.6,
-      "d1_net_wan": -52.3,
+      "d1_net_wan": -189.0,
       "score": 90.5
     },
     {
@@ -661,7 +666,7 @@
       "cb_label": "無CB",
       "cb_tone": "clean",
       "in_watchlist": false,
-      "broker_count": 8,
+      "broker_count": 9,
       "brokers": [
         {
           "name": "國泰-敦南",
@@ -694,6 +699,11 @@
           "purity": 89.1
         },
         {
+          "name": "永豐金-信義",
+          "net_wan": -1766.3,
+          "purity": 89.6
+        },
+        {
           "name": "統一-桃園",
           "net_wan": -1305.8,
           "purity": 94.2
@@ -704,11 +714,11 @@
           "purity": 96.3
         }
       ],
-      "net_wan": -78998.2,
-      "net_yi": -7.9,
-      "purity": 55.5,
-      "d1_net_wan": -78998.2,
-      "score": 281.0
+      "net_wan": -80764.5,
+      "net_yi": -8.08,
+      "purity": 55.6,
+      "d1_net_wan": -80764.5,
+      "score": 309.0
     },
     {
       "sid": "2454",
@@ -720,7 +730,7 @@
       "cb_label": "無CB",
       "cb_tone": "clean",
       "in_watchlist": false,
-      "broker_count": 6,
+      "broker_count": 7,
       "brokers": [
         {
           "name": "國泰-敦南",
@@ -751,13 +761,18 @@
           "name": "元大-土城永寧",
           "net_wan": -509.4,
           "purity": 69.3
+        },
+        {
+          "name": "永豐金-信義",
+          "net_wan": -507.6,
+          "purity": 56.0
         }
       ],
-      "net_wan": -46340.4,
-      "net_yi": -4.63,
-      "purity": 65.0,
-      "d1_net_wan": -27835.7,
-      "score": 229.3
+      "net_wan": -46848.0,
+      "net_yi": -4.68,
+      "purity": 64.8,
+      "d1_net_wan": -28343.3,
+      "score": 257.1
     }
   ]
 }

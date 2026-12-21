@@ -216,7 +216,7 @@ class ChipReportMailer:
                     elite_html = f"""
                     <div style="background:#fff7ed; border:1px solid #fed7aa; border-left:4px solid #d93025; border-radius:10px; padding:14px 16px; margin-top:20px;">
                         <div style="font-size:14.5px; font-weight:800; color:#9a3412; margin-bottom:6px;">
-                            🕵️ 策略三日報：8 大神算分點反向選股（{er.get('trade_date','')}）
+                            🕵️ 策略三日報：{er.get('broker_count', 9)} 大神算分點反向選股（{er.get('trade_date','')}）
                         </div>
                         <div style="font-size:12.5px; color:#334155; line-height:1.55;">
                             <div style="font-weight:700; color:#b91c1c; margin-top:4px;">🔥 小股本(≤35億)近10日重押 Top 3</div>

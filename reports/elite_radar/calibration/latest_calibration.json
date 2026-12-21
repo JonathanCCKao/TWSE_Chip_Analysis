@@ -4,7 +4,7 @@
   "anchor_date": "2026-12-21",
   "report_href": "reports/elite_radar/calibration/calibration_202612.html",
   "counts": {
-    "KEEP": 7,
+    "KEEP": 8,
     "QUIET": 0,
     "YELLOW_CARD": 1,
     "DEMOTE": 0
@@ -154,6 +154,25 @@
       "fubon_30d_high_purity_cnt": 22,
       "fubon_30d_sig_stocks": 79,
       "fubon_30d_high_purity_share": 27.8
+    },
+    {
+      "broker_name": "永豐金-信義",
+      "action": "KEEP",
+      "badge": "🏆 維持正式",
+      "streak": 0,
+      "reasons": [
+        "60日純度58.7%",
+        "全市場30D高純度37/87檔",
+        "賣頂避險勝率100%抵銷"
+      ],
+      "d60_purity": 58.7,
+      "d60_active_days": 39,
+      "d180_purity": 71.0,
+      "fubon_30d_purity": 17.4,
+      "fubon_30d_stocks": 87,
+      "fubon_30d_high_purity_cnt": 37,
+      "fubon_30d_sig_stocks": 87,
+      "fubon_30d_high_purity_share": 42.5
     }
   ],
   "scoreboard_summary": {
@@ -322,30 +341,31 @@
       "score": 116.4
     },
     {
-      "broker_name": "永豐金-信義",
-      "bhid": "9A00",
-      "b_code": "0039004100390052",
+      "broker_name": "富邦-青埔",
+      "bhid": "9600",
+      "b_code": "003900360031004e",
       "style": "swing",
       "role": "候補低接波段新秀",
       "stocks_count": 1,
-      "active_days_180d": 101,
+      "active_days_180d": 55,
       "proof_stocks": [
-        "3491昇達科"
+        "6235華孚"
       ],
-      "purity_60d": 58.7,
-      "purity_180d": 71.0,
-      "buy_events_180d": 6,
-      "buy_win10": 80.0,
-      "buy_avg10": 8.4,
-      "buy_win20": 100.0,
-      "buy_avg20": 11.1,
-      "sell_events_180d": 7,
-      "sell_avoid_win10": 57.1,
-      "sell_avoid_avg10": 4.5,
+      "purity_60d": 97.9,
+      "purity_180d": 92.5,
+      "buy_events_180d": 3,
+      "buy_win10": 100.0,
+      "buy_avg10": 5.7,
+      "buy_win20": 66.7,
+      "buy_avg20": 0.7,
+      "sell_events_180d": 5,
+      "sell_avoid_win10": 50.0,
+      "sell_avoid_avg10": 1.0,
       "edges": [
-        "買進優勢"
+        "買進優勢",
+        "高純度鎖碼"
       ],
-      "score": 104.3
+      "score": 102.5
     }
   ]
 }

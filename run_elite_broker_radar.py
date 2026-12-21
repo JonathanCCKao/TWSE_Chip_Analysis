@@ -520,7 +520,7 @@ def build_html_report(
     </details>
 
     <section class="panel">
-      <h2>🧩 六、8 大認證神算分點逐家明細</h2>
+      <h2>🧩 六、{len(brokers_meta)} 大認證神算分點逐家明細</h2>
       <div class="bgrid">{"".join(broker_cards)}</div>
     </section>
   </main>

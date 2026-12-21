@@ -9,6 +9,7 @@ clean, searchable dashboard linking to the latest daily, weekly, and screener re
 import argparse
 import datetime
 import html
+import json
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -341,13 +342,22 @@ def build_portal_html(root: Path) -> str:
             if len(elite_reports) > 1
             else ""
         )
+        elite_broker_label = "認證神算分點"
+        try:
+            reg_path = root / "data" / "elite_brokers_registry.json"
+            if reg_path.exists():
+                b_cnt = len(json.loads(reg_path.read_text(encoding="utf-8")).get("brokers") or [])
+                if b_cnt > 0:
+                    elite_broker_label = f"{b_cnt} 大認證分點"
+        except Exception:
+            pass
         elite_section = f"""
         <section class="screener-card" style="border-left:4px solid #d93025;">
           <div class="screener-main">
             <div>
               <div class="screener-kicker" style="color:#d93025;">🕵️ 策略三：由人找股反向雷達（每日）</div>
               <h2>神算分點反向選股日報</h2>
-              <div class="screener-meta">最新基準日：{_fmt_date(latest_er['date'])}（8 大認證分點｜已排除 ETF｜共收錄 {len(elite_reports)} 期）</div>
+              <div class="screener-meta">最新基準日：{_fmt_date(latest_er['date'])}（{elite_broker_label}｜已排除 ETF｜共收錄 {len(elite_reports)} 期）</div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               {cal_btn_html}

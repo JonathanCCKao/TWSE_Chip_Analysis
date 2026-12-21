@@ -208,7 +208,7 @@ class TestEliteCalibration(unittest.TestCase):
         )
         self.assertEqual(tone, "neutral")
 
-        # Sell side: above sell avg -> strong_sell with explicit reason
+        # Sell side: above sell avg (unknown MA20 -> backward-compatible strong_sell)
         lbl, tone, reason = derive_action_advice(
             {"cb_tone": "clean", "broker_count": 4, "purity": 65.0, "net_wan": -12000, "cost_gap_pct": 2.4, "buy_conflict_wan": 0},
             is_buy=False,
@@ -216,6 +216,24 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(tone, "strong_sell")
         self.assertIn("建議賣出", lbl)
         self.assertIn("高於賣均", reason)
+
+        # Sell side: still above 20MA (no CB warn) -> sell_warn (watch for rotation)
+        lbl, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 4, "purity": 65.0, "net_wan": -12000, "cost_gap_pct": 2.4, "buy_conflict_wan": 0, "ma20": 215.5, "above_ma20": True},
+            is_buy=False,
+        )
+        self.assertEqual(tone, "sell_warn")
+        self.assertIn("守20MA", lbl)
+        self.assertIn("215.5", reason)
+
+        # Sell side: broke below 20MA -> strong_sell with breakdown confirmation
+        lbl, tone, reason = derive_action_advice(
+            {"cb_tone": "clean", "broker_count": 4, "purity": 65.0, "net_wan": -12000, "cost_gap_pct": -1.5, "buy_conflict_wan": 0, "ma20": 220.0, "above_ma20": False},
+            is_buy=False,
+        )
+        self.assertEqual(tone, "strong_sell")
+        self.assertIn("已破月線", reason)
+        self.assertIn("220.0", reason)
 
     def test_aggregate_signals_vwap_cost_outlier_and_conflict(self) -> None:
         master = {

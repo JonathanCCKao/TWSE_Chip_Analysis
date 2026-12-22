@@ -339,7 +339,7 @@ function renderAll() {{
         series: [
             {{ name: '大戶', type: 'line', data: bigArr, itemStyle: {{ color: '#ea580c' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
             {{ name: '散戶', type: 'line', yAxisIndex: 1, data: smallArr, itemStyle: {{ color: '#06b6d4' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
-            {{ name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: {{ color: '#f59e0b' }}, lineStyle: {{ width: 2 }}, symbol: 'none' }}
+            {{ name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2, type: 'dashed', color: '#2563eb' }}, symbol: 'none' }}
         ]
     }}, true);
 }}

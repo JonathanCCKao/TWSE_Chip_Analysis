@@ -1152,6 +1152,32 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(first_t["entry_price"], 105.0)
         self.assertEqual(first_t["entry_date"], dates[sig_pos + 1].strftime("%Y-%m-%d"))
 
+    def test_strategy3_report_includes_histock_links(self) -> None:
+        from run_elite_broker_radar import build_html_report
+
+        sample_buy = {
+            "sid": "3293", "name": "鈊象", "mkt": "櫃", "cap_yi": 28.2, "price": 828.0,
+            "cb_label": "無CB", "cb_tone": "clean", "net_wan": 27900.0, "d1_net_wan": 0.0,
+            "purity": 100.0, "broker_count": 1, "in_watchlist": True, "score": 95.0,
+            "tdcc_tone": "solid", "tdcc_label": "🏆 鐵板保護", "o200_ratio": 67.4, "o200_pos": 100.0,
+            "u10_cnt_pos": 0.0, "u10_cnt_4w_pct": -2.7, "action_label": "⚖️ 多空對作觀望",
+            "action_tone": "neutral", "action_reason": "測試", "avg_cost": 790.4, "cost_source": "實測",
+            "cost_gap_pct": 4.8, "brokers": [{"name": "永豐金-匯立", "net_wan": 27900.0, "purity": 100.0, "cost": 790.4}],
+        }
+        sample_sell = {**sample_buy, "sid": "3005", "name": "神基", "net_wan": -5000.0, "brokers": [{"name": "國泰-敦南", "net_wan": -5000.0, "purity": 80.0, "cost": 120.0}]}
+        html_out = build_html_report(
+            "2026-12-22",
+            [{"broker_name": "永豐金-匯立", "role": "神算", "proof": "測試"}],
+            [sample_buy], [], [sample_sell], [], [],
+            {"永豐金-匯立": []},
+            {"永豐金-匯立": [{"sid": "3293", "net_wan": 27900.0, "buy_purity": 100.0, "sell_purity": 0.0}]},
+            {"3293": {"name": "鈊象", "cap_yi": 28.2}, "3005": {"name": "神基", "cap_yi": 60.0}},
+        )
+        # HiStock links appear in 3-sec summary cards, table rows, broker cards, and modal JS
+        self.assertGreaterEqual(html_out.count("https://histock.tw/stock/3293"), 3)
+        self.assertGreaterEqual(html_out.count("https://histock.tw/stock/3005"), 2)
+        self.assertIn("https://histock.tw/stock/' + encodeURIComponent(d.sid)", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()

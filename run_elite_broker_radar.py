@@ -943,6 +943,17 @@ def _render_tdcc_cell(x: Dict[str, Any], has_chart: bool) -> str:
     return f'<td class="tdcccol">{badge}{detail}{btn}</td>'
 
 
+def _histock_link(sid: str, name: str, show_arrow: bool = False) -> str:
+    """Render safe external link to HiStock stock homepage (e.g. https://histock.tw/stock/3005)."""
+    sid_e = html.escape(str(sid))
+    name_e = html.escape(str(name))
+    arrow = " ↗" if show_arrow else ""
+    return (
+        f'<a class="stk-link" href="https://histock.tw/stock/{sid_e}" '
+        f'target="_blank" rel="noopener noreferrer">{sid_e} {name_e}{arrow}</a>'
+    )
+
+
 def _render_table_rows(
     items: List[Dict[str, Any]],
     is_buy: bool,
@@ -976,7 +987,7 @@ def _render_table_rows(
         tdcc_tone = html.escape(str(x.get("tdcc_tone") or "unknown"))
         trs.append(
             f'<tr class="filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">'
-            f'<td><strong>{html.escape(x["sid"])} {html.escape(x["name"])}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}{src_badge}</td>'
+            f'<td><strong>{_histock_link(x["sid"], x["name"], show_arrow=True)}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}{src_badge}</td>'
             f'<td class="actcol">{act_html}</td>'
             f'{_render_cap_cell(cap_val)}'
             f'<td class="num">{x["price"]:,.1f}</td>'
@@ -1075,20 +1086,20 @@ def build_html_report(
 
     if champion_3c:
         hl_buy_title = "👑 3 秒結論：3C 黃金首選 Top 3（神算買進 × 鐵板保護／轉折吸籌）"
-        hl_buys = "、".join(
-            f'{x["sid"]} {x["name"]}({_fmt_amt(x["net_wan"])}/{x["broker_count"]}家・{x["signal_src"]})'
+        hl_buys_html = "、".join(
+            f'{_histock_link(x["sid"], x["name"])}({html.escape(_fmt_amt(x["net_wan"]))}/{x["broker_count"]}家・{html.escape(str(x["signal_src"]))})'
             for x in champion_3c[:3]
         )
     else:
         top3_sc = small_10d[:3]
         hl_buy_title = "🔥 3 秒結論：小股本（≤35 億）重押 Top 3（今日無 3C 黃金首選）"
-        hl_buys = "、".join(
-            f'{x["sid"]} {x["name"]}({_fmt_amt(x["net_wan"])}/{x["broker_count"]}家)'
+        hl_buys_html = "、".join(
+            f'{_histock_link(x["sid"], x["name"])}({html.escape(_fmt_amt(x["net_wan"]))}/{x["broker_count"]}家)'
             for x in top3_sc
         ) or "無符合小股本重押標的"
     top3_sells = [x for x in sells_10d if x["in_watchlist"]][:2] or sells_10d[:2]
-    hl_sells = "、".join(
-        f'{x["sid"]} {x["name"]}({_fmt_amt(x["net_wan"])})'
+    hl_sells_html = "、".join(
+        f'{_histock_link(x["sid"], x["name"])}({html.escape(_fmt_amt(x["net_wan"]))})'
         for x in top3_sells
     ) or "無明顯大賣警戒"
 
@@ -1102,7 +1113,7 @@ def build_html_report(
             info = master.get(r["sid"], {"name": r["sid"], "cap_yi": 0})
             c_cls = "buy" if r["net_wan"] > 0 else "sell"
             pur = r["buy_purity"] if r["net_wan"] > 0 else r["sell_purity"]
-            return f'<li><span class="cname">{r["sid"]} {html.escape(info["name"])} <small>({info["cap_yi"]:.0f}億)</small></span><span class="{c_cls}">{_fmt_amt(r["net_wan"])} / {pur:.0f}%</span></li>'
+            return f'<li><span class="cname">{_histock_link(r["sid"], info["name"])} <small>({info["cap_yi"]:.0f}億)</small></span><span class="{c_cls}">{_fmt_amt(r["net_wan"])} / {pur:.0f}%</span></li>'
         broker_cards.append(
             f'<div class="bcard">'
             f'<div class="bhead"><strong>{html.escape(bn)}</strong><span class="pill pill-role">{html.escape(bm["role"])}</span></div>'
@@ -1170,6 +1181,8 @@ def build_html_report(
     .chart-btn {{ margin-top:4px; border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:6px; padding:2px 7px; font-size:0.69rem; font-weight:700; cursor:pointer; }}
     .chart-btn:hover {{ background:#dbeafe; }}
     .mkt {{ font-size:0.72rem; color:var(--muted); margin-left:3px; }}
+    .stk-link {{ color:#0f172a; text-decoration:none; border-bottom:1px dashed #94a3b8; }}
+    .stk-link:hover {{ color:#1d4ed8; border-bottom-color:#1d4ed8; }}
     .brokers {{ font-size:0.77rem; color:#334155; }}
     .pill {{ display:inline-block; font-size:0.7rem; font-weight:700; padding:1px 6px; border-radius:999px; white-space:nowrap; }}
     .pill-wl {{ background:#dbeafe; color:#1e40af; margin-left:4px; }}
@@ -1233,11 +1246,11 @@ def build_html_report(
     <div class="exec">
       <div class="ecard">
         <div class="k">{html.escape(hl_buy_title)}</div>
-        <div class="v">{html.escape(hl_buys)}</div>
+        <div class="v">{hl_buys_html}</div>
       </div>
       <div class="ecard sell">
         <div class="k">⚠️ 3 秒警示：神算賣頂／調節焦點</div>
-        <div class="v">{html.escape(hl_sells)}</div>
+        <div class="v">{hl_sells_html}</div>
       </div>
     </div>
 
@@ -1393,7 +1406,16 @@ def build_html_report(
     function openTdccModal(sid) {{
       const d = TDCC_DATA[sid];
       if (!d) return;
-      document.getElementById('mTitle').textContent = d.sid + ' ' + d.name + '｜主力大戶(>200張) ✕ 散戶(<10張) 6個月趨勢';
+      const mTitleEl = document.getElementById('mTitle');
+      mTitleEl.textContent = '';
+      const mLink = document.createElement('a');
+      mLink.className = 'stk-link';
+      mLink.href = 'https://histock.tw/stock/' + encodeURIComponent(d.sid);
+      mLink.target = '_blank';
+      mLink.rel = 'noopener noreferrer';
+      mLink.textContent = d.sid + ' ' + d.name + ' ↗';
+      mTitleEl.appendChild(mLink);
+      mTitleEl.appendChild(document.createTextNode('｜主力大戶(>200張) ✕ 散戶(<10張) 6個月趨勢'));
       const costTxt = d.avg_cost ? ('｜神算均價 ' + d.avg_cost.toFixed(1) + '元') : '';
       document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt;
 

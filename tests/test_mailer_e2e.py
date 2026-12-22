@@ -366,6 +366,91 @@ class TestMailerE2E(unittest.TestCase):
             self.assertTrue(ok)
             mock_smtp.assert_not_called()
 
+    def test_elite_radar_dedicated_email_and_attachment(self) -> None:
+        import json
+
+        elite_dir = self.reports_dir / "elite_radar"
+        cal_dir = elite_dir / "calibration"
+        cal_dir.mkdir(parents=True, exist_ok=True)
+        (elite_dir / "elite_broker_daily_20261222.html").write_text("<html><body>Elite</body></html>", encoding="utf-8")
+        (cal_dir / "calibration_202612.html").write_text("<html><body>Cal</body></html>", encoding="utf-8")
+        (elite_dir / "latest_elite_radar.json").write_text(
+            json.dumps({
+                "trade_date": "2026-12-22",
+                "report_href": "reports/elite_radar/elite_broker_daily_20261222.html",
+                "broker_count": 9,
+                "market_regime_0050": {"available": True, "close": 90.45, "ma20": 91.93, "bias20": -1.61, "is_bull": False},
+                "champion_3c": [{"sid": "1476", "name": "儒鴻", "cap_yi": 27.4, "tdcc_label": "🏆 鐵板保護", "cb_label": "無CB", "avg_cost": 390.3, "action_label": "🔴 建議買入", "net_wan": 5200, "purity": 78.0, "brokers": [{"name": "永豐金-匯立"}]}],
+                "top_1d_buys": [{"sid": "3529", "name": "力旺", "cap_yi": 7.5, "tdcc_label": "➖ 籌碼中性", "cb_label": "無CB", "avg_cost": 4007.0, "action_label": "🔴 建議買入", "net_wan": 3100, "purity": 92.0, "brokers": [{"name": "統一-桃園"}]}],
+                "top_sells": [{"sid": "3491", "name": "昇達科", "cap_yi": 6.9, "in_watchlist": True, "tdcc_label": "⚠️ 散戶浮額重", "cb_label": "無CB", "avg_cost": 1534.8, "action_label": "🟢 高檔調節", "net_wan": -4200, "purity": 68.0, "brokers": [{"name": "國泰-敦南"}]}],
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (cal_dir / "latest_calibration.json").write_text(
+            json.dumps({
+                "month": "202612",
+                "generated_date": "2026-12-22",
+                "report_href": "reports/elite_radar/calibration/calibration_202612.html",
+                "counts": {"KEEP": 8, "QUIET": 0, "YELLOW_CARD": 1, "DEMOTE": 0},
+                "top_candidates": [{"broker_name": "群益金鼎-開元"}],
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_reports_email("20261222", mode="elite", reports_dir=self.reports_dir)
+            self.assertTrue(ok)
+            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+
+        import email.header
+        msg = email.message_from_string(raw_msg)
+        subj = str(email.header.make_header(email.header.decode_header(msg["Subject"])))
+        self.assertIn("策略三・神算分點日報", subj)
+        self.assertIn("3C首選 1 檔", subj)
+        self.assertIn("0050跌破月線警戒", subj)
+
+        html_body, attachments = _parse_mime(raw_msg)
+        self.assertIn("1476 儒鴻", html_body)
+        self.assertIn("https://histock.tw/stock/1476", html_body)
+        self.assertIn("單日突襲買超 1D Top 3", html_body)
+        self.assertIn("賣超警戒 Top 3", html_body)
+        self.assertIn("本月神算名單校準報表已出爐", html_body)
+        self.assertEqual(attachments, ["elite_broker_daily_20261222.html", "calibration_202612.html"])
+
+        # Stale date check
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok_stale = mailer.send_reports_email("20261223", mode="elite", reports_dir=self.reports_dir)
+            self.assertTrue(ok_stale)
+            raw_stale = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+        msg_stale = email.message_from_string(raw_stale)
+        subj_stale = str(email.header.make_header(email.header.decode_header(msg_stale["Subject"])))
+        self.assertIn("⚠️[非當日:2026-12-22]", subj_stale)
+
+        # Daily stock email must NOT duplicate Strategy 3 block anymore
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            mailer.send_reports_email("20261204", mode="daily", reports_dir=self.reports_dir, watchlist_path=str(self.watchlist_path), screener_picks_path=self.picks_path)
+            raw_daily = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+        daily_html, _ = _parse_mime(raw_daily)
+        self.assertNotIn("策略三日報：", daily_html)
+
+    def test_screener_email_fallback_older_date_uses_re_cleanly(self) -> None:
+        # Remove 20261204 screener and add only older 20261201 so fallback regex branch executes
+        sc_dir = self.reports_dir / "screener"
+        (sc_dir / "weekly_screener_20261204.html").unlink()
+        (sc_dir / "weekly_screener_20261201.html").write_text("<html><body>Old</body></html>", encoding="utf-8")
+
+        mailer = ChipReportMailer(sender_email="test@example.com", app_password="dummy", recipient_email="to@example.com")
+        with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+            ok = mailer.send_screener_email("20261204", reports_dir=self.reports_dir)
+            self.assertTrue(ok)
+            raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+
+        import email.header
+        msg = email.message_from_string(raw_msg)
+        subj = str(email.header.make_header(email.header.decode_header(msg["Subject"])))
+        self.assertIn("2026-12-01", subj)
+
 
 if __name__ == "__main__":
     unittest.main()

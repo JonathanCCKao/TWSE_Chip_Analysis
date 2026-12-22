@@ -68,17 +68,20 @@ jobs:
           fi
 
           if [ "$RUN_MODE" = "both" ]; then
-            echo "Running daily and weekly reports..."
+            echo "Running daily reports, Strategy 3 elite radar, and weekly screener..."
             python run_agent.py --mode daily $CMD_ARGS
             python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
-            python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
             python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
           elif [ "$RUN_MODE" = "weekly" ]; then
-            echo "Running in mode: weekly $CMD_ARGS"
-            python run_agent.py --mode weekly $CMD_ARGS
-            python run_screener.py
-            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
+            if [ -n "$STOCK_ARG" ]; then
+              echo "Running single-stock weekly report: $CMD_ARGS"
+              python run_agent.py --mode weekly $CMD_ARGS
+            else
+              echo "Running weekly potential-stock screener (redundant watchlist weekly reports consolidated into Friday daily)..."
+              python run_screener.py
+              python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
+            fi
           elif [ "$RUN_MODE" = "calibrate" ]; then
             echo "Running monthly elite broker calibration..."
             python run_elite_broker_calibration.py
@@ -138,9 +141,23 @@ jobs:
           if [ "$RUN_MODE" = "calibrate" ]; then
             echo "Calibrate-only mode: skipping daily/weekly email."
           elif [ "$RUN_MODE" = "both" ]; then
+            if [ -z "$STOCK_ARG" ]; then
+              python src/mailer.py --date "$TARGET_DATE" --mode elite
+            fi
             python src/mailer.py --date "$TARGET_DATE" --mode daily $CMD_ARGS
-            python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS
+            if [ -z "$STOCK_ARG" ]; then
+              python src/mailer.py --date "$TARGET_DATE" --mode screener
+            fi
+          elif [ "$RUN_MODE" = "weekly" ]; then
+            if [ -n "$STOCK_ARG" ]; then
+              python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS
+            else
+              python src/mailer.py --date "$TARGET_DATE" --mode screener
+            fi
           else
+            if [ -z "$STOCK_ARG" ]; then
+              python src/mailer.py --date "$TARGET_DATE" --mode elite
+            fi
             python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS
           fi
 

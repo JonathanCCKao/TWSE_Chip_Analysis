@@ -7,6 +7,7 @@ using Gmail SMTP (App Password) for daily盘後 and weekly集保 reports.
 
 import json
 import os
+import re
 import sys
 import smtplib
 import logging
@@ -16,7 +17,7 @@ from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.application import MIMEApplication
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from bs4 import BeautifulSoup
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -189,86 +190,6 @@ class ChipReportMailer:
         total_count = len(stock_codes) + len(extra_codes)
         section_heading = "📊 第一部分：自選股追蹤戰況瀏覽：" if (extra_files and not is_weekly) else "📊 今日重點戰況快速瀏覽："
 
-        elite_html = ""
-        if not is_weekly:
-            try:
-                elite_json_path = Path(_PROJECT_ROOT) / "reports" / "elite_radar" / "latest_elite_radar.json"
-                if elite_json_path.exists():
-                    er = json.loads(elite_json_path.read_text(encoding="utf-8"))
-                    er_date = str(er.get("trade_date") or "")
-                    er_ymd = er_date.replace("-", "")
-                    is_er_stale = bool(er_ymd and target_date_str and er_ymd != target_date_str)
-                    stale_badge = (
-                        f" <span style='background:#fef3c7;color:#92400e;font-size:11px;padding:2px 6px;border-radius:4px;font-weight:700;'>⚠️ 非當日資料（{er_date}），今日尚未產出</span>"
-                        if is_er_stale else ""
-                    )
-                    er_href = str(er.get("report_href") or "").lstrip("/")
-                    er_url = f"{pages_base}/{er_href}" if er_href else pages_base
-                    buys_li = ""
-                    buy_src = er.get("champion_3c") or er.get("top_smallcap_buys") or []
-                    buy_title = "👑 3C 黃金首選 Top 3（神算 × 鐵板保護）" if er.get("champion_3c") else "🔥 小股本(≤35億)近10日重押 Top 3"
-                    for x in buy_src[:3]:
-                        amt = f"{x['net_wan']/10000:+.2f}億" if abs(x["net_wan"]) >= 10000 else f"{x['net_wan']:+.0f}萬"
-                        bnames = "、".join(b["name"] for b in (x.get("brokers") or [])[:2])
-                        buys_li += (
-                            f"<li style='margin:4px 0;'><b>{x['sid']} {x['name']}</b>（{x['cap_yi']:.0f}億｜{x.get('cb_label','')}）"
-                            f"：<span style='color:#d93025;font-weight:700;'>{amt}</span> / 純度{x['purity']:.0f}%（{bnames}）</li>"
-                        )
-                    sells_li = ""
-                    for x in (er.get("top_sells") or [])[:2]:
-                        amt = f"{x['net_wan']/10000:+.2f}億" if abs(x["net_wan"]) >= 10000 else f"{x['net_wan']:+.0f}萬"
-                        sells_li += (
-                            f"<li style='margin:4px 0;'><b>{x['sid']} {x['name']}</b>"
-                            f"{' [自選]' if x.get('in_watchlist') else ''}"
-                            f"：<span style='color:#059669;font-weight:700;'>{amt}</span> / 賣純度{x['purity']:.0f}%</li>"
-                        )
-                    elite_html = f"""
-                    <div style="background:#fff7ed; border:1px solid #fed7aa; border-left:4px solid #d93025; border-radius:10px; padding:14px 16px; margin-top:20px;">
-                        <div style="font-size:14.5px; font-weight:800; color:#9a3412; margin-bottom:6px;">
-                            🕵️ 策略三日報：{er.get('broker_count', 9)} 大神算分點反向選股（{er_date}）{stale_badge}
-                        </div>
-                        <div style="font-size:12.5px; color:#334155; line-height:1.55;">
-                            <div style="font-weight:700; color:#b91c1c; margin-top:4px;">{buy_title}</div>
-                            <ul style="margin:4px 0 8px 18px; padding:0;">{buys_li or '<li>無</li>'}</ul>
-                            <div style="font-weight:700; color:#047857;">🔴 認證神手賣超警戒 Top 2</div>
-                            <ul style="margin:4px 0 10px 18px; padding:0;">{sells_li or '<li>無</li>'}</ul>
-                        </div>
-                        <a href="{er_url}" target="_blank" style="display:inline-block; background:#162238; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:7px;">
-                            📊 開啟完整策略三日報
-                        </a>
-                    </div>"""
-            except Exception as exc:
-                logger.warning(f"嵌入策略三日報摘要略過: {exc}")
-
-            # Append monthly calibration notice ONLY on the day it was generated
-            try:
-                cal_json_path = Path(_PROJECT_ROOT) / "reports" / "elite_radar" / "calibration" / "latest_calibration.json"
-                if cal_json_path.exists():
-                    cal = json.loads(cal_json_path.read_text(encoding="utf-8"))
-                    gen_ymd = str(cal.get("generated_date") or "").replace("-", "")
-                    if gen_ymd and gen_ymd == target_date_str:
-                        cnt = cal.get("counts") or {}
-                        cal_href = str(cal.get("report_href") or "").lstrip("/")
-                        cal_url = f"{pages_base}/{cal_href}" if cal_href else pages_base
-                        top_cands = "、".join(c.get("broker_name", "") for c in (cal.get("top_candidates") or [])[:3] if c.get("broker_name"))
-                        cal_month = str(cal.get("month") or "")
-                        cal_ml = f"{cal_month[:4]}-{cal_month[4:6]}" if len(cal_month) == 6 else cal_month
-                        elite_html += f"""
-                        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #1d4ed8; border-radius:10px; padding:14px 16px; margin-top:14px;">
-                            <div style="font-size:14px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
-                                🧭 本月神算名單校準報表已出爐（{cal_ml}）
-                            </div>
-                            <div style="font-size:12.5px; color:#334155; line-height:1.55; margin-bottom:10px;">
-                                正式名單判定：維持 <b>{cnt.get('KEEP', 0)}</b> ｜ 低頻休息 <b>{cnt.get('QUIET', 0)}</b> ｜ 黃牌 <b>{cnt.get('YELLOW_CARD', 0)}</b> ｜ 建議除名 <b>{cnt.get('DEMOTE', 0)}</b><br/>
-                                🌱 候補新秀 Top 3：{top_cands or '無'}
-                            </div>
-                            <a href="{cal_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:7px;">
-                                🔍 開啟月度校準報表
-                            </a>
-                        </div>"""
-            except Exception as exc:
-                logger.warning(f"嵌入神算月度校準摘要略過: {exc}")
-
         html_body = f"""
         <!DOCTYPE html>
         <html>
@@ -299,7 +220,6 @@ class ChipReportMailer:
 
                     {stock_cards_html}
                     {part2_html}
-                    {elite_html}
 
                     <!-- Footer Tip -->
                     <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:14px 16px; font-size:13px; color:#166534; line-height:1.5; margin-top:20px;">
@@ -318,7 +238,251 @@ class ChipReportMailer:
 
         return subject, html_body
 
-    def build_screener_email_content(self, target_date_str: str, screener_file: Path) -> tuple:
+    def _build_calibration_card_html(
+        self,
+        target_date_str: str,
+        pages_base: str,
+        reports_dir: Path,
+    ) -> Tuple[str, Optional[Path]]:
+        """Render monthly calibration notice card + optional HTML attachment ONLY on its generated date."""
+        try:
+            cal_json_path = reports_dir / "elite_radar" / "calibration" / "latest_calibration.json"
+            if not cal_json_path.exists():
+                return "", None
+            cal = json.loads(cal_json_path.read_text(encoding="utf-8"))
+            gen_ymd = str(cal.get("generated_date") or "").replace("-", "")
+            if not (gen_ymd and target_date_str and gen_ymd == target_date_str):
+                return "", None
+            cnt = cal.get("counts") or {}
+            cal_href = str(cal.get("report_href") or "").lstrip("/")
+            cal_url = f"{pages_base}/{cal_href}" if cal_href else pages_base
+            top_cands = "、".join(
+                c.get("broker_name", "") for c in (cal.get("top_candidates") or [])[:3] if c.get("broker_name")
+            )
+            cal_month = str(cal.get("month") or "")
+            cal_ml = f"{cal_month[:4]}-{cal_month[4:6]}" if len(cal_month) == 6 else cal_month
+            cal_file: Optional[Path] = None
+            if cal_href:
+                cand_file = reports_dir / "elite_radar" / "calibration" / Path(cal_href).name
+                if cand_file.exists():
+                    cal_file = cand_file
+            card_html = f"""
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #1d4ed8; border-radius:10px; padding:14px 16px; margin-top:16px;">
+                <div style="font-size:14px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+                    🧭 本月神算名單校準報表已出爐（{cal_ml}）
+                </div>
+                <div style="font-size:12.5px; color:#334155; line-height:1.55; margin-bottom:10px;">
+                    正式名單判定：維持 <b>{cnt.get('KEEP', 0)}</b> ｜ 低頻休息 <b>{cnt.get('QUIET', 0)}</b> ｜ 黃牌 <b>{cnt.get('YELLOW_CARD', 0)}</b> ｜ 建議除名 <b>{cnt.get('DEMOTE', 0)}</b><br/>
+                    🌱 候補新秀 Top 3：{top_cands or '無'}
+                </div>
+                <a href="{cal_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:7px;">
+                    🔍 開啟月度校準報表
+                </a>
+            </div>"""
+            return card_html, cal_file
+        except Exception as exc:
+            logger.warning(f"嵌入神算月度校準摘要略過: {exc}")
+            return "", None
+
+    def build_elite_radar_email_content(
+        self,
+        target_date_str: str,
+        er: Dict[str, Any],
+        elite_file: Optional[Path],
+        reports_dir: Path = Path("reports"),
+    ) -> Tuple[str, str, List[Path]]:
+        """Construct dedicated UX-first subject, HTML body, and attachments for Strategy 3 elite broker daily email."""
+        date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
+        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+
+        er_date = str(er.get("trade_date") or date_formatted)
+        er_ymd = er_date.replace("-", "")
+        is_er_stale = bool(er_ymd and target_date_str and er_ymd != target_date_str)
+        stale_prefix = f"⚠️[非當日:{er_date}] " if is_er_stale else ""
+        stale_banner = (
+            f"<div style='background:#fef3c7; border:1px solid #fcd34d; color:#92400e; padding:10px 14px; border-radius:8px; font-size:12.5px; font-weight:700; margin-bottom:14px;'>"
+            f"⚠️ 注意：此為 {er_date} 快照資料，{date_formatted} 當日尚未產出最新神算三報表。</div>"
+            if is_er_stale else ""
+        )
+
+        mr = er.get("market_regime_0050") or {}
+        if mr.get("available"):
+            if mr.get("is_bull"):
+                regime_lbl = "0050站月線"
+                regime_html = f"<div style='background:#f0fdf4; border:1px solid #86efac; color:#166534; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:700; margin-bottom:16px;'>🟢 大盤濾網：0050 收 {mr.get('close')} vs 20MA {mr.get('ma20')}（{float(mr.get('bias20') or 0):+.2f}%）— 站上月線偏多</div>"
+            else:
+                regime_lbl = "0050跌破月線警戒"
+                regime_html = f"<div style='background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:700; margin-bottom:16px;'>🔴 大盤濾網警戒：0050 收 {mr.get('close')} 低於 20MA {mr.get('ma20')}（{float(mr.get('bias20') or 0):+.2f}%）— 建議控管部位、勿追高</div>"
+        else:
+            regime_lbl = "0050濾網缺漏"
+            regime_html = "<div style='background:#fffbeb; border:1px solid #fcd34d; color:#92400e; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:700; margin-bottom:16px;'>⚠️ 大盤 0050 濾網資料暫缺，請人工確認位階。</div>"
+
+        champ = er.get("champion_3c") or []
+        buy_src = champ if champ else (er.get("top_smallcap_buys") or [])
+        buy_heading = "👑 3C 黃金首選 Top 5（神算 × 鐵板保護）" if champ else "🔥 小股本(≤35億)近 10 日重押 Top 5"
+        subject = f"{stale_prefix}【策略三・神算分點日報】 {er_date} ｜ 3C首選 {len(champ)} 檔（{regime_lbl}）"
+
+        def _fmt_amt(val: Any) -> str:
+            v = float(val or 0.0)
+            return f"{v / 10000:+.2f}億" if abs(v) >= 10000 else f"{v:+.0f}萬"
+
+        def _render_items(items: List[Dict[str, Any]], is_sell: bool = False) -> str:
+            if not items:
+                return "<div style='font-size:12.5px; color:#64748b; padding:6px 0;'>無符合訊號標的</div>"
+            rows_html = ""
+            amt_color = "#059669" if is_sell else "#d93025"
+            for x in items:
+                bnames = "、".join(b.get("name", "") for b in (x.get("brokers") or [])[:2] if b.get("name"))
+                cap_s = f"{float(x.get('cap_yi') or 0):.1f}億" if x.get("cap_yi") else ""
+                tdcc_s = str(x.get("tdcc_label") or "")
+                cb_s = str(x.get("cb_label") or "")
+                meta_parts = [p for p in (cap_s, tdcc_s, cb_s) if p]
+                cost_val = x.get("avg_cost")
+                cost_s = f"均 {cost_val}" if cost_val else ""
+                act_s = str(x.get("action_label") or "")
+                wl_tag = " <span style='background:#dbeafe;color:#1d4ed8;font-size:10.5px;padding:1px 5px;border-radius:4px;font-weight:700;'>自選</span>" if x.get("in_watchlist") else ""
+                sid_e = str(x.get("sid") or "")
+                name_e = str(x.get("name") or "")
+                stk_html = (
+                    f"<a href='https://histock.tw/stock/{sid_e}' target='_blank' rel='noopener noreferrer' "
+                    f"style='color:#0f172a;text-decoration:none;border-bottom:1px dashed #94a3b8;'>{sid_e} {name_e} ↗</a>"
+                    if sid_e else name_e
+                )
+                rows_html += f"""
+                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div style="font-size:14px; font-weight:800; color:#0f172a;">{stk_html}{wl_tag}</div>
+                        <div style="font-size:13px; font-weight:800; color:{amt_color}; white-space:nowrap;">{_fmt_amt(x.get('net_wan'))}（純度{float(x.get('purity') or 0):.0f}%）</div>
+                    </div>
+                    <div style="font-size:12px; color:#475569; margin-top:4px; line-height:1.45;">
+                        {' ｜ '.join(meta_parts)}{(' ｜ ' + cost_s) if cost_s else ''}<br/>
+                        {('<b>' + act_s + '</b>｜') if act_s else ''}分點：{bnames or '—'}
+                    </div>
+                </div>"""
+            return rows_html
+
+        champ_html = _render_items(buy_src[:5], is_sell=False)
+        strike_html = _render_items((er.get("top_1d_buys") or [])[:3], is_sell=False)
+        sells_html = _render_items((er.get("top_sells") or [])[:3], is_sell=True)
+
+        er_href = str(er.get("report_href") or "").lstrip("/")
+        if not er_href and elite_file is not None:
+            er_href = f"reports/elite_radar/{elite_file.name}"
+        er_url = f"{pages_base}/{er_href}" if er_href else pages_base
+
+        cal_html, cal_file = self._build_calibration_card_html(target_date_str, pages_base, reports_dir)
+        attach_list: List[Path] = []
+        if elite_file is not None and elite_file.exists():
+            attach_list.append(elite_file)
+        if cal_file is not None and cal_file.exists():
+            attach_list.append(cal_file)
+
+        attach_note = (
+            f"📎 亦附上離線備份檔：<b>{'、'.join(f.name for f in attach_list)}</b>"
+            if attach_list else "💡 本日無離線 HTML 附件，請直接點擊上方按鈕開啟線上戰報。"
+        )
+
+        html_body = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color:#f1f5f9; margin:0; padding:24px 16px; color:#0f172a;">
+            <div style="max-width:680px; margin:0 auto; background:#ffffff; border-radius:14px; overflow:hidden; border:1px solid #cbd5e1; box-shadow:0 4px 16px rgba(15,23,42,0.08);">
+                <div style="background:linear-gradient(135deg, #162238 0%, #1e2f4d 100%); padding:26px 24px; color:#ffffff;">
+                    <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; color:#fcd34d; font-weight:700; margin-bottom:6px;">
+                        TWSE Strategy 3 — Elite Broker Reverse Radar
+                    </div>
+                    <div style="font-size:22px; font-weight:800; line-height:1.3;">
+                        🕵️ 策略三・神算分點反向選股日報
+                    </div>
+                    <div style="font-size:13.5px; color:#cbd5e1; margin-top:8px;">
+                        📅 基準日：{er_date} ｜ 追蹤神算分點：{er.get('broker_count', 9)} 家
+                    </div>
+                </div>
+
+                <div style="padding:22px 20px; background:#f8fafc;">
+                    {stale_banner}
+                    {regime_html}
+
+                    <div style="margin-bottom:14px;">
+                        <a href="{er_url}" target="_blank" style="display:inline-block; background:#d93025; color:#ffffff; text-decoration:none; font-size:14px; font-weight:800; padding:11px 20px; border-radius:8px;">
+                            📊 一鍵線上看完整策略三日報（含互動大戶圖）
+                        </a>
+                    </div>
+
+                    <div style="font-size:15px; font-weight:800; color:#9a3412; margin:16px 0 8px;">{buy_heading}</div>
+                    {champ_html}
+
+                    <div style="font-size:14.5px; font-weight:800; color:#1e40af; margin:16px 0 8px;">⚡ 單日突襲買超 1D Top 3</div>
+                    {strike_html}
+
+                    <div style="font-size:14.5px; font-weight:800; color:#047857; margin:16px 0 8px;">🔴 認證神手賣超警戒 Top 3</div>
+                    {sells_html}
+
+                    {cal_html}
+
+                    <div style="font-size:12px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; padding:10px 12px; border-radius:8px; margin-top:16px;">
+                        {attach_note}
+                    </div>
+                </div>
+
+                <div style="background:#ffffff; border-top:1px solid #e2e8f0; padding:14px 20px; text-align:center; font-size:12px; color:#94a3b8;">
+                    此郵件獨立寄送，避免被自選股卡片截斷 ｜ TWSE Chip Agent
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return subject, html_body, attach_list
+
+    def send_elite_radar_email(
+        self,
+        target_date_str: str,
+        dry_run: bool = False,
+        reports_dir: Path = Path("reports"),
+    ) -> bool:
+        """Send the dedicated Strategy 3 elite broker daily radar email."""
+        if not dry_run and not self.app_password:
+            logger.error("❌ 未設定 Gmail 應用程式密碼 (GMAIL_APP_PASSWORD)，無法發信")
+            return False
+
+        elite_dir = reports_dir / "elite_radar"
+        latest_json = elite_dir / "latest_elite_radar.json"
+        if not latest_json.exists():
+            logger.warning(f"⚠️ 查無 {latest_json}，無法寄送策略三神算分點日報")
+            return False
+        try:
+            er = json.loads(latest_json.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.error(f"❌ 解析 {latest_json} 失敗: {exc}")
+            return False
+
+        er_ymd = str(er.get("trade_date") or "").replace("-", "")
+        elite_file: Optional[Path] = None
+        if er_ymd:
+            cand = elite_dir / f"elite_broker_daily_{er_ymd}.html"
+            if cand.exists():
+                elite_file = cand
+        if elite_file is None and er.get("report_href"):
+            cand = elite_dir / Path(str(er["report_href"])).name
+            if cand.exists():
+                elite_file = cand
+
+        logger.info(f"📬 準備寄送策略三神算分點日報 ({elite_file.name if elite_file else '無附件'}) 至: {self.recipient_email}...")
+        subject, html_body, attach_list = self.build_elite_radar_email_content(
+            target_date_str, er, elite_file, reports_dir=reports_dir
+        )
+        return self._deliver_email(subject, html_body, attach_list, dry_run=dry_run)
+
+    def build_screener_email_content(
+        self,
+        target_date_str: str,
+        screener_file: Path,
+        calibration_html: str = "",
+    ) -> tuple:
         """Constructs dedicated subject and HTML body for the weekly potential-stock screener email."""
         date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
         pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
@@ -366,6 +530,7 @@ class ChipReportMailer:
                             📎 亦附上離線備份檔：<b>{screener_file.name}</b>
                         </div>
                     </div>
+                    {calibration_html}
                 </div>
 
                 <div style="background:#ffffff; border-top:1px solid #e2e8f0; padding:16px 20px; text-align:center; font-size:12px; color:#94a3b8;">
@@ -451,8 +616,15 @@ class ChipReportMailer:
             logger.warning(f"⚠️ 查無 {target_date_str} 潛力股週報，改寄最新可用檔 {screener_file.name}（基準日如實標示為 {effective_date_str}）")
 
         logger.info(f"📬 準備寄送潛力股籌碼掃描週報 ({screener_file.name}) 至: {self.recipient_email}...")
-        subject, html_body = self.build_screener_email_content(effective_date_str, screener_file)
-        return self._deliver_email(subject, html_body, [screener_file], dry_run=dry_run)
+        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+        cal_html, cal_file = self._build_calibration_card_html(target_date_str, pages_base, reports_dir)
+        subject, html_body = self.build_screener_email_content(
+            effective_date_str, screener_file, calibration_html=cal_html
+        )
+        attach_list = [screener_file]
+        if cal_file is not None and cal_file.exists():
+            attach_list.append(cal_file)
+        return self._deliver_email(subject, html_body, attach_list, dry_run=dry_run)
 
     def send_reports_email(
         self,
@@ -467,6 +639,8 @@ class ChipReportMailer:
         """Collects reports, composes email(s) with attachments, and sends via Gmail SMTP."""
         if mode == "screener":
             return self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
+        if mode == "elite":
+            return self.send_elite_radar_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
 
         if not dry_run and not self.app_password:
             logger.error("❌ 未設定 Gmail 應用程式密碼 (GMAIL_APP_PASSWORD)，無法發信")
@@ -556,7 +730,7 @@ class ChipReportMailer:
 def main():
     parser = argparse.ArgumentParser(description="Send TWSE Chip Reports via Gmail")
     parser.add_argument("--date", type=str, required=True, help="Target date (YYYYMMDD)")
-    parser.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "screener"], help="Report mode")
+    parser.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "screener", "elite"], help="Report mode")
     parser.add_argument("--stock", type=str, help="Specific stock ID")
     parser.add_argument("--to", type=str, help="Recipient email override")
     parser.add_argument("--dry-run", action="store_true", help="Compose email and verify attachments without sending")

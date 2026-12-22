@@ -195,10 +195,19 @@ class ChipReportMailer:
                 elite_json_path = Path(_PROJECT_ROOT) / "reports" / "elite_radar" / "latest_elite_radar.json"
                 if elite_json_path.exists():
                     er = json.loads(elite_json_path.read_text(encoding="utf-8"))
+                    er_date = str(er.get("trade_date") or "")
+                    er_ymd = er_date.replace("-", "")
+                    is_er_stale = bool(er_ymd and target_date_str and er_ymd != target_date_str)
+                    stale_badge = (
+                        f" <span style='background:#fef3c7;color:#92400e;font-size:11px;padding:2px 6px;border-radius:4px;font-weight:700;'>⚠️ 非當日資料（{er_date}），今日尚未產出</span>"
+                        if is_er_stale else ""
+                    )
                     er_href = str(er.get("report_href") or "").lstrip("/")
                     er_url = f"{pages_base}/{er_href}" if er_href else pages_base
                     buys_li = ""
-                    for x in (er.get("top_smallcap_buys") or [])[:3]:
+                    buy_src = er.get("champion_3c") or er.get("top_smallcap_buys") or []
+                    buy_title = "👑 3C 黃金首選 Top 3（神算 × 鐵板保護）" if er.get("champion_3c") else "🔥 小股本(≤35億)近10日重押 Top 3"
+                    for x in buy_src[:3]:
                         amt = f"{x['net_wan']/10000:+.2f}億" if abs(x["net_wan"]) >= 10000 else f"{x['net_wan']:+.0f}萬"
                         bnames = "、".join(b["name"] for b in (x.get("brokers") or [])[:2])
                         buys_li += (
@@ -216,10 +225,10 @@ class ChipReportMailer:
                     elite_html = f"""
                     <div style="background:#fff7ed; border:1px solid #fed7aa; border-left:4px solid #d93025; border-radius:10px; padding:14px 16px; margin-top:20px;">
                         <div style="font-size:14.5px; font-weight:800; color:#9a3412; margin-bottom:6px;">
-                            🕵️ 策略三日報：{er.get('broker_count', 9)} 大神算分點反向選股（{er.get('trade_date','')}）
+                            🕵️ 策略三日報：{er.get('broker_count', 9)} 大神算分點反向選股（{er_date}）{stale_badge}
                         </div>
                         <div style="font-size:12.5px; color:#334155; line-height:1.55;">
-                            <div style="font-weight:700; color:#b91c1c; margin-top:4px;">🔥 小股本(≤35億)近10日重押 Top 3</div>
+                            <div style="font-weight:700; color:#b91c1c; margin-top:4px;">{buy_title}</div>
                             <ul style="margin:4px 0 8px 18px; padding:0;">{buys_li or '<li>無</li>'}</ul>
                             <div style="font-weight:700; color:#047857;">🔴 認證神手賣超警戒 Top 2</div>
                             <ul style="margin:4px 0 10px 18px; padding:0;">{sells_li or '<li>無</li>'}</ul>
@@ -314,7 +323,10 @@ class ChipReportMailer:
         date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
         pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
         screener_url = f"{pages_base}/reports/screener/{screener_file.name}"
-        subject = f"【潛力股籌碼掃描週報】 {date_formatted} ｜ 4 檔互補 ETF 精選 ＋ 歷史回測"
+        from src.etf_pool import DEFAULT_ETF_POOL
+        etf_cnt = len(DEFAULT_ETF_POOL)
+        etf_codes = "、".join(e["code"] for e in DEFAULT_ETF_POOL[:6]) + (" 等" if etf_cnt > 6 else "")
+        subject = f"【潛力股籌碼掃描週報】 {date_formatted} ｜ {etf_cnt} 檔精選 ETF ＋ 歷史回測"
 
         html_body = f"""
         <!DOCTYPE html>
@@ -333,7 +345,7 @@ class ChipReportMailer:
                         【潛力股籌碼掃描週報】
                     </div>
                     <div style="font-size:14px; color:#cbd5e1; margin-top:8px;">
-                        📅 資料基準日：{date_formatted} ｜ 4 檔互補 ETF 成分股籌碼掃描
+                        📅 資料基準日：{date_formatted} ｜ {etf_cnt} 檔精選主動＋動能 ETF 成分股籌碼掃描
                     </div>
                 </div>
 
@@ -343,7 +355,7 @@ class ChipReportMailer:
                             🔍 本週潛力股籌碼掃描週報（雙軌高勝率篩選 ＋ 歷史回測）
                         </div>
                         <div style="font-size:13.5px; color:#334155; line-height:1.6; margin-bottom:14px;">
-                            自動掃描 00984A、00944、00733、00981A 成分股，篩選「&gt;200張大戶連升 ＋ &lt;10張散戶連降 ＋ 低位階／初升段 ＋ 當沖過濾」潛力標的，內含富邦 App 同款 15 級距互動詳情頁。
+                            自動掃描 {etf_codes} 共 {etf_cnt} 檔 ETF 成分股，篩選「&gt;200張大戶連升 ＋ &lt;10張散戶連降 ＋ 低位階／初升段 ＋ 當沖過濾」潛力標的，內含富邦 App 同款 15 級距互動詳情頁。
                         </div>
                         <div style="margin-bottom:12px;">
                             <a href="{screener_url}" target="_blank" style="display:inline-block; background:#1e3a8a; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; padding:10px 18px; border-radius:8px;">
@@ -424,6 +436,7 @@ class ChipReportMailer:
             return False
 
         exact_sc = screener_dir / f"weekly_screener_{target_date_str}.html"
+        effective_date_str = target_date_str
         if exact_sc.exists():
             screener_file = exact_sc
         else:
@@ -432,9 +445,13 @@ class ChipReportMailer:
                 logger.warning("⚠️ 查無 weekly_screener_*.html 檔案，略過潛力股掃描週報寄送")
                 return False
             screener_file = all_sc[-1]
+            m_sc = re.search(r"(\d{8})", screener_file.name)
+            if m_sc:
+                effective_date_str = m_sc.group(1)
+            logger.warning(f"⚠️ 查無 {target_date_str} 潛力股週報，改寄最新可用檔 {screener_file.name}（基準日如實標示為 {effective_date_str}）")
 
         logger.info(f"📬 準備寄送潛力股籌碼掃描週報 ({screener_file.name}) 至: {self.recipient_email}...")
-        subject, html_body = self.build_screener_email_content(target_date_str, screener_file)
+        subject, html_body = self.build_screener_email_content(effective_date_str, screener_file)
         return self._deliver_email(subject, html_body, [screener_file], dry_run=dry_run)
 
     def send_reports_email(
@@ -465,7 +482,7 @@ class ChipReportMailer:
         query_pattern = f"*{prefix}*{target_date_str}*.html"
 
         for stock_folder in sorted(reports_dir.iterdir()):
-            if not stock_folder.is_dir() or stock_folder.name == "screener":
+            if not stock_folder.is_dir() or stock_folder.name in ("screener", "elite_radar"):
                 continue
             if stock_id and stock_folder.name != stock_id:
                 continue
@@ -478,11 +495,15 @@ class ChipReportMailer:
                     all_files.append(f)
 
         if not all_files:
-            # Fallback search any report matching date
+            # Fallback search any report matching date (strictly honoring stock_id filter)
             fallback_pattern = f"*{target_date_str}*.html"
             for f in sorted(reports_dir.glob(f"*/*/{fallback_pattern}")):
-                if f.parent.parent.name != "screener":
-                    all_files.append(f)
+                folder_name = f.parent.parent.name
+                if folder_name in ("screener", "elite_radar"):
+                    continue
+                if stock_id and folder_name != stock_id:
+                    continue
+                all_files.append(f)
 
         if not all_files:
             logger.warning(f"⚠️ 在 reports/ 查無符合日期 {target_date_str} (模式: {mode}) 的戰情報告檔案")
@@ -512,6 +533,9 @@ class ChipReportMailer:
                 part2_files = [f for f in all_files if f.parent.parent.name in pick_ids]
 
         all_attach_files = part1_files + part2_files
+        if not all_attach_files:
+            logger.warning(f"⚠️ 經 watchlist 篩選後無任何戰報檔案可寄送（date={target_date_str}, mode={mode}）")
+            return False
         logger.info(f"📬 準備寄送 {len(all_attach_files)} 份個股戰情報告至: {self.recipient_email}...")
         subject, html_body = self.build_email_content(
             target_date_str,
@@ -522,10 +546,11 @@ class ChipReportMailer:
         )
         sent_stock = self._deliver_email(subject, html_body, all_attach_files, dry_run=dry_run)
 
+        sent_screener = True
         if mode == "weekly" and not stock_id:
-            self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
+            sent_screener = self.send_screener_email(target_date_str, dry_run=dry_run, reports_dir=reports_dir)
 
-        return sent_stock
+        return bool(sent_stock and sent_screener)
 
 
 def main():
@@ -538,12 +563,14 @@ def main():
     args = parser.parse_args()
 
     mailer = ChipReportMailer(recipient_email=args.to)
-    mailer.send_reports_email(
+    ok = mailer.send_reports_email(
         target_date_str=args.date,
         mode=args.mode,
         stock_id=args.stock,
         dry_run=args.dry_run,
     )
+    if not ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

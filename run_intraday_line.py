@@ -81,8 +81,9 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
             if isinstance(data, list) and data:
                 return data
         except Exception as exc:
-            print(f"[WARN] 讀取 {DEFAULT_PORTFOLIO_PATH} 失敗: {exc}")
+            print(f"[ERROR] 讀取 {DEFAULT_PORTFOLIO_PATH} 失敗: {exc}")
 
+    print("[ERROR] ⚠️ 未載入有效 PORTFOLIO_JSON 或本地 portfolio_config.json，退回預設 4 檔觀察清單（不含真實持倉損益）！")
     return [
         {"stock_id": "9933", "name": "中鼎", "role": "watch_buy", "note": "觀察支撐與季線表現"},
         {"stock_id": "2618", "name": "長榮航", "role": "watch_buy", "note": "觀察月線與ETF調整期表現"},
@@ -399,6 +400,7 @@ def fetch_cnyes_realtime_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, A
                     "time": time_str,
                     "price": round(price, 2) if price is not None else None,
                     "prev_close": round(prev_close, 2) if prev_close is not None else None,
+                    "open": _parse_pos_float(item.get("19")),
                     "high": _parse_pos_float(item.get("12")),
                     "low": _parse_pos_float(item.get("13")),
                     "volume_lots": vol_lots,
@@ -418,11 +420,22 @@ def _recompute_mas(
     live_price: float,
     prev_close: float,
 ) -> Tuple[float, float, float]:
-    """Recompute 5/20/60MA from prior daily closes + healed prev_close + live_price."""
-    prior = [float(c) for d, c in hist_bars if d < today_iso and c is not None]
+    """Recompute 5/20/60MA from prior daily closes + live_price (avoiding ex-div double counting)."""
+    prior_dated = [(d, float(c)) for d, c in hist_bars if d < today_iso and c is not None]
+    prior = [c for _, c in prior_dated]
     if prev_close > 0:
-        if not prior or abs(prior[-1] - prev_close) / prev_close > 0.002:
+        if not prior_dated:
             prior.append(float(prev_close))
+        else:
+            last_d = prior_dated[-1][0]
+            try:
+                gap_days = (datetime.date.fromisoformat(today_iso) - datetime.date.fromisoformat(last_d)).days
+            except Exception:
+                gap_days = 1
+            # Only append prev_close when Yahoo actually dropped T-1 bar (gap >= 4 days incl. weekends),
+            # NOT on normal ex-dividend mornings where T-1 date is already present in prior_dated.
+            if gap_days >= 4:
+                prior.append(float(prev_close))
     calc = prior + [float(live_price)]
     ma5 = round(sum(calc[-5:]) / min(5, len(calc)), 2)
     ma20 = round(sum(calc[-20:]) / min(20, len(calc)), 2)
@@ -469,6 +482,8 @@ def apply_realtime_quote_to_stock(
 
         if mis_ok and mis_q.get("o") is not None:
             out["open"] = round(float(mis_q["o"]), 2)
+        elif cnyes_ok and cnyes_q.get("open") is not None:
+            out["open"] = round(float(cnyes_q["open"]), 2)
 
         if mis_ok and mis_q.get("h") is not None:
             out["high"] = round(float(mis_q["h"]), 2)
@@ -553,6 +568,8 @@ def apply_mis_to_twii(
 
         if mis_ok and mis_t00.get("o") is not None:
             out["open"] = round(float(mis_t00["o"]), 2)
+        elif cnyes_ok and cnyes_twii.get("open") is not None:
+            out["open"] = round(float(cnyes_twii["open"]), 2)
         if mis_ok and mis_t00.get("h") is not None:
             out["high"] = round(float(mis_t00["h"]), 2)
         elif cnyes_ok and cnyes_twii.get("high") is not None:
@@ -630,6 +647,10 @@ CTCI_BULLISH_KEYWORDS = (
     "漲停", "強漲", "大漲", "急拉", "噴", "主流股", "外資", "狂買", "買超",
     "AI", "資料中心", "核能", "核電", "獲利", "爆發", "目標價", "買進",
     "看好", "標案", "簽約", "得標", "激勵", "點火", "逆勢", "受惠", "展望佳", "法說",
+    "新高", "案量", "毛利", "公共工程",
+)
+_AUTH_MEDIA_SOURCES = (
+    "工商時報", "經濟日報", "鉅亨", "MoneyDJ", "中央社", "中時", "自由財經", "財訊", "Yahoo", "富聯網",
 )
 
 
@@ -657,7 +678,10 @@ def fetch_ctci_media_radar(now_tw: datetime.datetime) -> Optional[Dict[str, Any]
                 title = (item.findtext("title") or "").strip()
                 if not title or "單一券商歷史明細" in title:
                     continue
-                if "中鼎" not in title and "9933" not in title:
+                norm_title = re.sub(r"\s+", "", title)
+                in_title = ("中鼎" in norm_title) or ("9933" in norm_title)
+                is_auth_media = any(src in title for src in _AUTH_MEDIA_SOURCES)
+                if not in_title and not is_auth_media:
                     continue
                 pub_raw = (item.findtext("pubDate") or "").strip()
                 pub_hm = ""
@@ -674,10 +698,11 @@ def fetch_ctci_media_radar(now_tw: datetime.datetime) -> Optional[Dict[str, Any]
                 if not is_fresh:
                     continue
                 clean_title = re.sub(r"\s*-\s*[^-]+$", "", title).strip() or title
-                fresh_items.append((pub_hm, clean_title))
-                if any(kw in clean_title for kw in CTCI_BULLISH_KEYWORDS):
+                display_title = clean_title if in_title else f"[族群點名] {clean_title}"
+                fresh_items.append((pub_hm, display_title))
+                if any(kw in norm_title for kw in CTCI_BULLISH_KEYWORDS):
                     prefix = f"[{pub_hm}] " if pub_hm else ""
-                    bullish_items.append(f"{prefix}{clean_title}")
+                    bullish_items.append(f"{prefix}{display_title}")
                 else:
                     other_count += 1
     except Exception as exc:

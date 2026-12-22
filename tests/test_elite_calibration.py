@@ -740,6 +740,97 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(items[0]["sid"], "1111")
         self.assertEqual(items[1]["sid"], "2222")
 
+    def test_p1_portal_excludes_elite_radar_fake_stock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "watchlist.txt").write_text("9933 中鼎\n", encoding="utf-8")
+            cal_dir = root / "reports" / "elite_radar" / "calibration"
+            cal_dir.mkdir(parents=True, exist_ok=True)
+            (cal_dir / "calibration_202612.html").write_text("<html></html>", encoding="utf-8")
+            (root / "reports" / "elite_radar" / "elite_broker_daily_20261221.html").write_text("<html></html>", encoding="utf-8")
+            html_out = build_portal_html(root)
+            self.assertNotIn('data-stock="elite_radar', html_out)
+            self.assertNotIn('<span class="sid">elite_radar</span>', html_out)
+
+    def test_p1_reporter_news_schema_and_no_missing_fabrication(self) -> None:
+        from src.reporter import ChipReporter
+
+        rg = ChipReporter.__new__(ChipReporter)
+        news_items = [
+            {
+                "title": "外資大買台股創高",
+                "source": "鉅亨網",
+                "pub_date": "2026-12-22 09:00",
+                "url": "https://news.cnyes.com/1",
+                "scope": "🌐 台股總經",
+                "sentiment": "🔥 利多催化",
+                "sentiment_tone": "bull",
+                "score": 95.0,
+            }
+        ]
+        sec = rg._build_news_section(news_items, {"tone": "bull", "label": "共振", "desc": "同步偏多"}, mode="daily")
+        self.assertIn("news-badge-macro", sec)
+        self.assertIn("news-badge-bull", sec)
+        self.assertIn("news-res-bull", sec)
+        self.assertIn("🌐 台股總經", sec)
+
+        # Missing TDCC & POC must NOT fabricate bullish lockup or stop-loss 0.0
+        md = rg._generate_fallback_markdown(
+            {
+                "stock_id": "9999",
+                "stock_name": "測試股",
+                "trade_date": "2026-12-21",
+                "reference_price": 100.0,
+                "dispersion_summary": {},
+                "volume_profile": {},
+                "windows_metrics": {},
+                "smart_brokers": {},
+                "technical_signals": {"ma20": 95.0},
+            },
+            mode="weekly",
+        )
+        self.assertNotIn("大戶籌碼持續集中", md)
+        self.assertNotIn("**0.0 元**", md)
+        self.assertIn("資料暫缺", md)
+
+    def test_p1_line_flex_skips_fallback_on_429_and_401(self) -> None:
+        from unittest.mock import MagicMock
+        from src.line_notifier import send_line_flex
+
+        for code in (401, 429):
+            mock_resp = MagicMock(status_code=code, text="error")
+            with patch("src.line_notifier.requests.post", return_value=mock_resp) as mock_post:
+                res = send_line_flex("alt", {"type": "bubble"}, fallback_text="fb", token="t", user_id="u")
+                self.assertFalse(res["ok"])
+                self.assertEqual(res["status_code"], code)
+                self.assertEqual(mock_post.call_count, 1)  # NO blind fallback push!
+
+    def test_p1_ctci_media_catches_sector_and_spaced_headlines(self) -> None:
+        from unittest.mock import MagicMock
+        from run_intraday_line import fetch_ctci_media_radar
+
+        rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss><channel>
+          <item><title>公共工程旺營造廠案量新高- 日報 - 工商時報</title><pubDate>Tue, 22 Dec 2026 03:00:00 +0800</pubDate></item>
+          <item><title>《上市公司最具軋空條件個股2-1》美國50、中華電、中 鼎 - 富聯網</title><pubDate>Tue, 22 Dec 2026 07:36:00 +0800</pubDate></item>
+        </channel></rss>""".encode("utf-8")
+        mock_r = MagicMock(status_code=200, content=rss_xml)
+        now_tw = datetime.datetime(2026, 12, 22, 10, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
+        with patch("run_intraday_line.requests.get", return_value=mock_r):
+            res = fetch_ctci_media_radar(now_tw)
+        self.assertTrue(res["has_bullish"])
+        self.assertEqual(res["all_fresh_count"], 2)
+        self.assertTrue(any("族群點名" in h and "公共工程旺" in h for h in res["bullish_headlines"]))
+
+    def test_p1_cnyes_open_field_19_used_when_mis_missing(self) -> None:
+        tz = datetime.timezone(datetime.timedelta(hours=8))
+        now_tw = datetime.datetime(2026, 12, 22, 10, 30, tzinfo=tz)
+        yf_d = {"symbol": "9933.TW", "price": 59.0, "prev_close": 59.7, "open": 56.8, "trade_date": "2026-12-21", "_hist_bars": []}
+        cnyes_q = {"date": "2026-12-22", "time": "10:30", "price": 59.4, "prev_close": 59.7, "open": 59.3, "high": 59.9, "low": 58.8, "volume_lots": 2100}
+        res = apply_realtime_quote_to_stock(yf_d, cnyes_q, None, now_tw, "intraday")
+        self.assertEqual(res["open"], 59.3)
+        self.assertEqual(res["price"], 59.4)
+
 
 if __name__ == "__main__":
     unittest.main()

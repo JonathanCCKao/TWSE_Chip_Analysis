@@ -686,6 +686,11 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             border-color: #fcd34d;
             border-left: 6px solid #d97706;
         }}
+        .hero-decision.banner-danger {{
+            background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+            border-color: #f87171;
+            border-left: 6px solid #b91c1c;
+        }}
         .hero-title,
         .hero-decision-title {{
             font-size: 1.08rem;
@@ -1778,8 +1783,9 @@ class ChipReporter:
                             }}
                         }});
                         if (o200Val > 0 && u10Val > 0) {{
-                            var gap = (o200Val - u10Val).toFixed(2);
-                            html += '<div style="margin-top:5px;padding-top:4px;border-top:1px dashed #475569;color:#e2e8f0;font-size:11px;">主力散戶淨差: <b>+' + gap + '%</b></div>';
+                            var diff = o200Val - u10Val;
+                            var gap = diff.toFixed(2);
+                            html += '<div style="margin-top:5px;padding-top:4px;border-top:1px dashed #475569;color:#e2e8f0;font-size:11px;">主力散戶淨差: <b>' + (diff >= 0 ? '+' : '') + gap + '%</b></div>';
                         }}
                         return html;
                     }}
@@ -2108,21 +2114,21 @@ class ChipReporter:
 ---
 
 ### 一、集保大戶週趨勢與籌碼沉澱驗證
-* **集保戶股權分散動態**：最新一週籌碼集中度為 **{c_ratio:.2f}%** (週增減 **{c_diff:+.2f}%**)，千張大戶持股比高達 **{maj_ratio:.2f}%**。
-* **籌碼沉澱結構判讀**：{'大戶籌碼持續集中，籌碼向強手沉澱，中長線架構健康' if c_diff >= 0 else '大戶持股比例微幅下滑，需留意部分籌碼分散至散戶端'}。
+* **集保戶股權分散動態**：{(f"最新一週籌碼集中度為 **{c_ratio:.2f}%** (週增減 **{c_diff:+.2f}%**)，千張大戶持股比 **{maj_ratio:.2f}%**。" if (disp and (c_ratio > 0 or maj_ratio > 0)) else "⚠️ 本週集保股權分散資料暫缺，請待官方更新後再確認。")}
+* **籌碼沉澱結構判讀**：{(('大戶籌碼持續集中，籌碼向強手沉澱，中長線架構健康' if c_diff >= 0 else '大戶持股比例微幅下滑，需留意部分籌碼分散至散戶端') if (disp and (c_ratio > 0 or maj_ratio > 0)) else '⚠️ 資料暫缺，無法判定大戶集中趨勢')}。
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
-  * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計高達 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
+  * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
 * **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{cw_fb_line}
 
 ---
 
 ### 二、多週期主力成本帶與 60 日籌碼密集峰 (POC) 交叉盤整
-* **60 日籌碼密集換手箱型 (POC)**：核心成交價區間為 **{poc_l:.1f} ~ {poc_h:.1f} 元** (佔近 60 日成交量 {poc_ratio:.1f}%)。
+* **60 日籌碼密集換手箱型 (POC)**：{(f"核心成交價區間為 **{poc_l:.1f} ~ {poc_h:.1f} 元** (佔近 60 日成交量 {poc_ratio:.1f}%)。" if (poc_l > 0 and poc_h > 0) else "⚠️ 60 日籌碼密集峰 (POC) 資料暫缺，請改以 20MA / 60MA 作為防守基準。")}
 * **關鍵支撐位階**：
   * **波段第一道防線**：20 日主力加權成本 (VWAP) **{fmt_price(vwap_20)} 元**。
-  * **波段核心防守帶**：60 日籌碼密集箱型下緣 **{poc_l:.1f} 元** 與 60 日 VWAP **{fmt_price(vwap_60)} 元**。
-* **當前位階評判**：{'現價已站穩 60 日密集換手區之上，密集區全數轉化為強力防守支撐底座' if ref_price >= poc_h else ('現價低於密集換手箱型區，上方存在解套套牢賣壓' if ref_price <= poc_l else '現價正於 60 日密集換手箱型內部進行激烈洗盤換手')}。
+  * **波段核心防守帶**：{(f"60 日籌碼密集箱型下緣 **{poc_l:.1f} 元** 與 60 日 VWAP **{fmt_price(vwap_60)} 元**。" if poc_l > 0 else f"60 日均線/VWAP **{fmt_price(vwap_60)} 元**（POC 暫缺）。")}
+* **當前位階評判**：{('⚠️ POC 密集區資料暫缺，請先參考均線架構' if (poc_l <= 0 or poc_h <= 0) else ('現價已站穩 60 日密集換手區之上，密集區全數轉化為強力防守支撐底座' if ref_price >= poc_h else ('現價低於密集換手箱型區，上方存在解套套牢賣壓' if ref_price <= poc_l else '現價正於 60 日密集換手箱型內部進行激烈洗盤換手')))}。
 
 ---
 
@@ -2132,15 +2138,15 @@ class ChipReporter:
   * **🎯 波段神算高手**：{s_str}
 * **技術面與均線結構**：{derived['ma']['desc']}，成交量為 5 日均量之 {derived['volume']['text']}。{(derived.get('ignition') or {}).get('alert_text', '')}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
-* **本週五大權威財經焦點 (MoneyDJ ✕ 鉅亨網 Top 5)**：
+* **本週五大權威財經焦點 (MoneyDJ ✕ 鉅亨網 ✕ 工商/經濟 Top 5)**：
 {news_md_lines}
 
 ---
 
 ### 四、下週戰略操盤指引與關鍵防守點位
 * **波段多空態勢**：{derived['ma']['desc']}，結合籌碼密集峰位階進行攻守佈局。
-* **波段關鍵防守點 (破位停損點)**：**{poc_l:.1f} 元**。若週線收盤跌破此箱型下緣，波段多單宜啟動停損機制。
-* **突破加碼點**：帶量突破並站穩 **{poc_h:.1f} 元** (或前高)，為籌碼沉澱完畢、新一輪主升波啟動之加碼訊號。
+* **波段關鍵防守點 (破位停損點)**：{(f"**{poc_l:.1f} 元**。若週線收盤跌破此箱型下緣，波段多單宜啟動停損機制。" if poc_l > 0 else f"暫以 **20MA ({fmt_price((metrics.get('technical_signals') or {}).get('ma20'))} 元)** 為防守點（POC 資料暫缺）。")}
+* **突破加碼點**：{(f"帶量突破並站穩 **{poc_h:.1f} 元** (或前高)，為籌碼沉澱完畢、新一輪主升波啟動之加碼訊號。" if poc_h > 0 else "POC 資料暫缺，待帶量突破近 20 日高點再評估加碼。")}
 """
 
     def _build_smart_brokers_section(self, smart_brokers: Dict[str, Any]) -> str:
@@ -2346,22 +2352,24 @@ class ChipReporter:
                 pub_mmdd = raw_pub[:5]
             pub_display = pub_mmdd if pub_mmdd else "今日"
 
-            category = str(item.get("category", "stock"))
-            cat_label = html.escape(str(item.get("category_label", "🎯 個股焦點" if category == "stock" else "🌐 台股總經")))
-            cat_css = "news-badge-stock" if category == "stock" else "news-badge-macro"
+            scope_raw = str(item.get("scope") or item.get("category_label") or "")
+            is_macro = ("總經" in scope_raw) or (item.get("category") == "macro")
+            cat_label = html.escape(scope_raw or ("🌐 台股總經" if is_macro else "🎯 個股焦點"))
+            cat_css = "news-badge-macro" if is_macro else "news-badge-stock"
 
-            sentiment = str(item.get("sentiment", "neutral"))
-            sent_label = html.escape(str(item.get("sentiment_label", "📊 焦點動態")))
-            if sentiment == "bull":
+            sent_tone = str(item.get("sentiment_tone") or item.get("sentiment") or "neutral").lower()
+            sent_label_raw = str(item.get("sentiment_label") or item.get("sentiment") or "📊 焦點動態")
+            sent_label = html.escape(sent_label_raw)
+            if sent_tone == "bull" or "利多" in sent_label_raw:
                 sent_css = "news-badge-bull"
-            elif sentiment == "bear":
+            elif sent_tone == "bear" or "利空" in sent_label_raw:
                 sent_css = "news-badge-bear"
-            elif sentiment == "catalyst":
+            elif sent_tone in ("catalyst", "warn") or "催化" in sent_label_raw:
                 sent_css = "news-badge-catalyst"
             else:
                 sent_css = "news-badge-neutral"
 
-            rank_cls = "news-rank top3" if idx <= 3 else "news-rank"
+            rank_cls = f"news-rank top{idx}" if idx <= 2 else "news-rank"
             cards_html += f"""
                 <div class="news-card">
                     <div class="{rank_cls}">{idx}</div>
@@ -2383,7 +2391,7 @@ class ChipReporter:
                 📰 權威財經新聞與催化劑雷達 (Top 5)
                 <span style="font-size:0.84rem;color:var(--text-muted);font-weight:normal;margin-left:auto;">{mode_subtitle}</span>
             </h2>
-            <div class="news-resonance-banner {res_tone}">
+            <div class="news-resonance-banner news-res-{res_tone}">
                 <div>💡 <strong>消息 ✕ 籌碼共振檢驗：【{res_label}】</strong> — {res_desc}</div>
             </div>
             <div class="news-list">
@@ -3191,7 +3199,7 @@ class ChipReporter:
         res_summary = f"{resonance.get('label', '中性')}: {resonance.get('desc', '')}" if resonance else "中性觀察"
         news_summary = "；".join(
             [
-                f"({i+1})[{n.get('published_at','')[:10]}|{n.get('category_label','新聞')}|{n.get('sentiment_label','動態')}|{n.get('source','')}] {n.get('title','')}"
+                f"({i+1})[{(n.get('pub_date') or n.get('published_at') or '')[:10]}|{n.get('scope') or n.get('category_label') or '新聞'}|{n.get('sentiment') or n.get('sentiment_label') or '動態'}|{n.get('source','')}] {n.get('title','')}"
                 + (f" ({n.get('summary','')[:70]}...)" if n.get("summary") else "")
                 for i, n in enumerate(sorted_prompt_news[:5])
             ]
@@ -3368,6 +3376,7 @@ class ChipReporter:
             else:  # 'cached'
                 should_call_ai = True
 
+            ai_failed = False
             if should_call_ai and self.client:
                 prompt = self.build_prompt(metrics, mode=mode)
                 for attempt in range(1, 3):
@@ -3388,11 +3397,13 @@ class ChipReporter:
                         if attempt < 2:
                             time.sleep(2)
                         else:
-                            logger.info("自動切換為本地量化專業報告產生器。")
+                            ai_failed = True
+                            ai_source_label = "⚠️ 本地量化備援 (Gemini 暫時異常)"
+                            logger.warning("Gemini 兩次皆失敗，本次改用本地量化備援（不寫入快取以免毒化後續重跑）。")
 
         if not report_markdown:
             report_markdown = self._generate_fallback_markdown(metrics, mode=mode)
-            if self.db is not None and policy == "signal_only":
+            if self.db is not None and policy == "signal_only" and not ai_failed:
                 self.db.save_ai_report_cache(
                     stock_id, trade_date, mode, data_hash, ai_source_label, report_markdown
                 )

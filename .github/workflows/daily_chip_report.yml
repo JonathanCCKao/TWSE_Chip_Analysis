@@ -70,23 +70,23 @@ jobs:
           if [ "$RUN_MODE" = "both" ]; then
             echo "Running daily and weekly reports..."
             python run_agent.py --mode daily $CMD_ARGS
-            python run_elite_broker_radar.py || true
+            python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
             python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
-            python run_elite_broker_calibration.py --monthly-auto || true
+            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
           elif [ "$RUN_MODE" = "weekly" ]; then
             echo "Running in mode: weekly $CMD_ARGS"
             python run_agent.py --mode weekly $CMD_ARGS
             python run_screener.py
-            python run_elite_broker_calibration.py --monthly-auto || true
+            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
           elif [ "$RUN_MODE" = "calibrate" ]; then
             echo "Running monthly elite broker calibration..."
             python run_elite_broker_calibration.py
           else
             echo "Running in mode: $RUN_MODE $CMD_ARGS"
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
-            python run_elite_broker_radar.py || true
-            python run_elite_broker_calibration.py --monthly-auto || true
+            python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
+            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
           fi
 
       - name: ☁️ Sync Reports & DB to Google Drive
@@ -98,7 +98,7 @@ jobs:
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
         run: |
           TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
-          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(date +'%Y%m%d'); fi
+          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
           echo "Syncing reports for trade date: $TARGET_DATE to Google Drive..."
           python src/gdrive_sync.py --date "$TARGET_DATE" --backup-db
 
@@ -116,6 +116,7 @@ jobs:
             echo "No database changes to commit."
           else
             git commit -m "chore(auto): update chips.db and broker profiles [skip ci]"
+            git pull --rebase origin main || true
             git push
           fi
 
@@ -125,7 +126,7 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: |
           TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
-          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(date +'%Y%m%d'); fi
+          if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
           RUN_MODE="${{ steps.mode_step.outputs.mode }}"
           STOCK_ARG="${{ steps.mode_step.outputs.stock_arg }}"
           
@@ -144,7 +145,7 @@ jobs:
           fi
 
       - name: 🎯 Push 9933 CTCI Post-Market Margin & CB Radar to LINE
-        if: steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both'
+        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both') && (steps.mode_step.outputs.stock_arg == '' || steps.mode_step.outputs.stock_arg == '9933')
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}

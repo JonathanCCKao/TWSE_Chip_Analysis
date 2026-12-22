@@ -11,6 +11,7 @@ Credentials lookup order:
 import argparse
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import requests
@@ -38,8 +39,8 @@ def load_line_credentials(
                 resolved_token = str(cfg.get("channel_access_token", "") or "").strip()
             if not resolved_user:
                 resolved_user = str(cfg.get("user_id", "") or "").strip()
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[WARN] 讀取 LINE 設定檔 {config_path} 失敗: {exc}")
 
     return resolved_token, resolved_user
 
@@ -99,17 +100,28 @@ def send_line_push(
         "messages": [{"type": "text", "text": chunk} for chunk in chunks],
     }
 
-    try:
-        resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
-        if 200 <= resp.status_code < 300:
-            return {"ok": True, "status_code": resp.status_code, "chunks": len(chunks)}
-        return {
-            "ok": False,
-            "status_code": resp.status_code,
-            "error": f"LINE API HTTP {resp.status_code}: {resp.text[:300]}",
-        }
-    except Exception as exc:
-        return {"ok": False, "error": f"發送 LINE 推播失敗: {exc}"}
+    last_err = ""
+    last_status: Optional[int] = None
+    for attempt in range(2):
+        try:
+            resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
+            last_status = resp.status_code
+            if 200 <= resp.status_code < 300:
+                return {"ok": True, "status_code": resp.status_code, "chunks": len(chunks)}
+            last_err = f"LINE API HTTP {resp.status_code}: {resp.text[:300]}"
+            if resp.status_code >= 500 and attempt == 0:
+                time.sleep(1.0)
+                continue
+            return {"ok": False, "status_code": resp.status_code, "error": last_err}
+        except Exception as exc:
+            last_err = f"發送 LINE 推播失敗: {exc}"
+            if attempt == 0:
+                time.sleep(1.0)
+                continue
+    out: Dict[str, Any] = {"ok": False, "error": last_err}
+    if last_status is not None:
+        out["status_code"] = last_status
+    return out
 
 
 def send_line_flex(
@@ -157,16 +169,25 @@ def send_line_flex(
 
     err_msg = ""
     status_code: Optional[int] = None
-    try:
-        resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
-        status_code = resp.status_code
-        if 200 <= resp.status_code < 300:
-            return {"ok": True, "status_code": resp.status_code, "type": "flex"}
-        err_msg = f"LINE API HTTP {resp.status_code}: {resp.text[:300]}"
-    except Exception as exc:
-        err_msg = f"發送 LINE Flex 推播失敗: {exc}"
+    for attempt in range(2):
+        try:
+            resp = requests.post(LINE_PUSH_URL, headers=headers, json=payload, timeout=timeout)
+            status_code = resp.status_code
+            if 200 <= resp.status_code < 300:
+                return {"ok": True, "status_code": resp.status_code, "type": "flex"}
+            err_msg = f"LINE API HTTP {resp.status_code}: {resp.text[:300]}"
+            if resp.status_code >= 500 and attempt == 0:
+                time.sleep(1.0)
+                continue
+            break
+        except Exception as exc:
+            err_msg = f"發送 LINE Flex 推播失敗: {exc}"
+            if attempt == 0:
+                time.sleep(1.0)
+                continue
 
-    if fallback_text:
+    # 憑證失效 (401/403) 或推播額度耗盡 (429) 時不可盲目改發純文字備援
+    if fallback_text and status_code not in (401, 403, 429):
         print(f"[WARN] Flex 推播失敗，改用純文字備援: {err_msg}")
         fb_res = send_line_push(
             fallback_text,

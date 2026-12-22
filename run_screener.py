@@ -586,10 +586,15 @@ def main():
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
     out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
 
-    # 為所有入圍、觀察與近期回測樣本股票產出富邦 App 同款大戶籌碼互動詳情頁
+    # 為所有入圍、觀察、地板反彈警示、歷史健檢與近期回測樣本產出富邦 App 同款大戶籌碼互動詳情頁 (消除 404)
     detail_stocks = {}
-    for it in (strict_list + watch_list[:15]):
-        detail_stocks[it["stock_id"]] = {"name": it["stock_name"], "etfs": it["etfs"]}
+    for it in (strict_list + watch_list[:15] + floor_alerts[:10]):
+        detail_stocks[it["stock_id"]] = {"name": it["stock_name"], "etfs": it.get("etfs", [])}
+    for h in (history_health or []):
+        hs = str(h.get("stock_id") or "").strip()
+        if hs and hs not in detail_stocks:
+            meta = universe_info["stocks"].get(hs, {})
+            detail_stocks[hs] = {"name": h.get("stock_name", hs), "etfs": meta.get("etfs", [])}
     for t in backtest.get("recent_trades", [])[:15]:
         if t["stock_id"] not in detail_stocks:
             meta = universe_info["stocks"].get(t["stock_id"], {})

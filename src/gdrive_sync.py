@@ -105,8 +105,8 @@ class GoogleDriveSync:
                     break
 
         if not self.service_account_key:
-            logger.warning("⚠️ 未檢測到 Google 金鑰，進入 Dry-run 模擬模式")
-            self.dry_run = True
+            logger.error("❌ 未檢測到有效 Google Drive 金鑰（OAuth / 本地授權檔 / Service Account 皆不可用）")
+            self.service = None
             return
 
         try:
@@ -124,7 +124,6 @@ class GoogleDriveSync:
             logger.info("✅ 成功連線 Google Drive API (服務帳戶鑑權完成)")
         except Exception as e:
             logger.error(f"❌ 初始化 Google Drive 服務失敗: {e}")
-            raise
             raise
 
     def get_or_create_folder(self, folder_name: str, parent_id: Optional[str] = None) -> Optional[str]:
@@ -249,9 +248,14 @@ class GoogleDriveSync:
             logger.warning("⚠️ 本地 reports 資料夾不存在")
             return []
 
+        if not self.dry_run and not self.service:
+            logger.error("❌ Google Drive 未連線，無法同步戰情報告（未啟用假 Dry-run 掩蓋）")
+            return []
+
         uploaded_ids = []
         # Find HTML report files
         query_pattern = f"*{target_date_str}*.html" if target_date_str else "*.html"
+        ym_tag = target_date_str[:6] if (target_date_str and len(target_date_str) >= 6) else ""
 
         for stock_folder in reports_dir.iterdir():
             if not stock_folder.is_dir():
@@ -259,8 +263,27 @@ class GoogleDriveSync:
             if stock_id and stock_folder.name != stock_id:
                 continue
 
+            # 1) 同步 1 層特殊報表 (reports/screener/*.html, reports/elite_radar/*.html)
+            if not stock_id and stock_folder.name in ("screener", "elite_radar"):
+                for html_file in sorted(stock_folder.glob(query_pattern)):
+                    reports_root_id = self.get_or_create_folder("reports")
+                    sub_gdir_id = self.get_or_create_folder(stock_folder.name, parent_id=reports_root_id)
+                    fid = self.upload_file(html_file, parent_folder_id=sub_gdir_id, mime_type='text/html')
+                    if fid:
+                        uploaded_ids.append(fid)
+
             for month_folder in stock_folder.iterdir():
                 if not month_folder.is_dir():
+                    continue
+                if stock_folder.name == "elite_radar" and month_folder.name == "calibration":
+                    cal_pattern = f"calibration_*{ym_tag}*.html" if ym_tag else "calibration_*.html"
+                    for html_file in sorted(month_folder.glob(cal_pattern)):
+                        reports_root_id = self.get_or_create_folder("reports")
+                        er_id = self.get_or_create_folder("elite_radar", parent_id=reports_root_id)
+                        cal_id = self.get_or_create_folder("calibration", parent_id=er_id)
+                        fid = self.upload_file(html_file, parent_folder_id=cal_id, mime_type='text/html')
+                        if fid:
+                            uploaded_ids.append(fid)
                     continue
 
                 for html_file in month_folder.glob(query_pattern):
@@ -278,6 +301,9 @@ class GoogleDriveSync:
 
     def backup_database(self, db_path: Path = Path("data/chips.db")) -> Optional[str]:
         """Backs up the SQLite database file to Google Drive under 'db_backups' folder."""
+        if not self.dry_run and not self.service:
+            logger.error("❌ Google Drive 未連線，資料庫備份未執行（未啟用假 Dry-run 掩蓋）")
+            return None
         if not db_path.exists():
             logger.warning(f"⚠️ 資料庫檔案不存在: {db_path}")
             return None

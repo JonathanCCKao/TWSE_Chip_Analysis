@@ -1540,13 +1540,17 @@ def fetch_authoritative_financial_news(
     stock_time_filter = "when:7d" if mode == "daily" else "when:14d"
     macro_time_filter = "when:2d" if mode == "daily" else "when:7d"
 
-    # 1. 抓取個股專屬新聞 (第一優先：MoneyDJ 理財網 與 鉅亨網 Anue)
-    q_stock_primary = f"({name_part}) (site:moneydj.com OR site:cnyes.com) {stock_time_filter}"
-    raw_stock_news = _fetch_google_rss_news(q_stock_primary, max_items=20)
+    # 1. 抓取個股專屬新聞 (第一優先：MoneyDJ / 鉅亨網 / 工商時報 / 經濟日報，避免工商/經濟被公告壓過)
+    q_stock_primary = (
+        f"({name_part}) "
+        f"(site:moneydj.com OR site:cnyes.com OR site:ctee.com.tw OR site:money.udn.com) "
+        f"{stock_time_filter}"
+    )
+    raw_stock_news = _fetch_google_rss_news(q_stock_primary, max_items=24)
 
-    # 若該個股在雙核心媒體近期新聞少於 3 則，自動由經濟日報/工商時報/中央社白名單遞補
+    # 若仍少於 3 則，自動由中央社 / 自由財經遞補
     if len(raw_stock_news) < 3:
-        q_stock_fallback = f"({name_part}) (site:money.udn.com OR site:ctee.com.tw OR site:cna.com.tw) {stock_time_filter}"
+        q_stock_fallback = f"({name_part}) (site:cna.com.tw OR site:ec.ltn.com.tw) {stock_time_filter}"
         raw_stock_news.extend(_fetch_google_rss_news(q_stock_fallback, max_items=10))
 
     # 2. 抓取台股大盤與總經重磅新聞 (MoneyDJ 理財網 ✕ 鉅亨網 Anue)
@@ -1570,18 +1574,22 @@ def fetch_authoritative_financial_news(
         t = item["title"]
         if any(np_str in t for np_str in noise_patterns):
             continue
-        # 確保個股新聞確實與該個股或產業相關
-        if stock_name and stock_name not in t and stock_id not in t:
+        # 去除空白避免「中 鼎」誤殺；且精準引號查詢命中的權威媒體族群報導亦予保留（內文點名）
+        norm_t = re.sub(r"\s+", "", t)
+        in_title = (not stock_name) or (stock_name in norm_t) or (stock_id in norm_t)
+        is_auth_src = any(ms in str(item.get("source") or "") for ms in ("工商", "經濟", "鉅亨", "MoneyDJ", "中央社", "自由"))
+        if not in_title and not is_auth_src:
             continue
-        if _is_duplicate_title(t, seen_keys):
+        display_t = t if in_title else f"[族群點名] {t}"
+        if _is_duplicate_title(display_t, seen_keys):
             continue
-        seen_keys.append(_title_similarity_key(t))
+        seen_keys.append(_title_similarity_key(display_t))
 
         meta = _score_and_classify_news(
-            t, item["source"], item.get("pub_dt"), ref_dt, "stock", stock_id, stock_name, mode
+            display_t, item["source"], item.get("pub_dt"), ref_dt, "stock", stock_id, stock_name, mode
         )
         scored_stock.append({
-            "title": t,
+            "title": display_t,
             "source": item["source"],
             "pub_date": item["pub_date"],
             "url": item["url"],

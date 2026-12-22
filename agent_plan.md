@@ -1,3 +1,6 @@
+> [!NOTE]
+> **歷史早期規劃存檔（2026-10）**：本文件記錄系統 Phase 1–2 初期設計。現行完整架構、排程與四大策略請以 [README.md](README.md) 與 [docs/CLOUD_AUTOMATION_SUMMARY.md](docs/CLOUD_AUTOMATION_SUMMARY.md) 為準。
+
 # 台股籌碼主力意圖追蹤 Agent (TWSE Multi-Period Chip Agent)
 
 ## 專案定位

@@ -1,3 +1,6 @@
+> [!NOTE]
+> **歷史早期規劃存檔（2026-11）**：本文件為 GitHub Actions 與 Google Drive 初期建置清單（後續已改採 Google Apps Script 定時觸發與 OAuth 2.0 Refresh Token 備援 Service Account）。現行系統狀態請以 [docs/CLOUD_AUTOMATION_SUMMARY.md](docs/CLOUD_AUTOMATION_SUMMARY.md) 為準。
+
 # GitHub Actions 雲端自動排程與 Google 雲端硬碟同步架構規劃
 
 ## Goal

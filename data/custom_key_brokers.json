@@ -839,5 +839,108 @@
         "on_sell_tone": "warn"
       }
     ]
+  },
+  "6670": {
+    "stock_name": "復盛應用",
+    "dna_label": "低波慢牛(2.3%)・CB零券償・長線鎖碼型",
+    "summary_rule": "60D平均日內振幅僅2.24%~2.34%（低波動慢牛）；66702復盛二轉換價約270元但近半年券償為0、無套利壓盤，屬高控盤鎖碼股。爆量紅K易短線震盪（T+5勝率29%勿追高），融資暴增後隔日早盤高>收92%；屬低波動型，關鍵賣頂分點群體轉賣時宜果斷獲利了結70%~100%。",
+    "brokers": [
+      {
+        "broker_name": "摩根大通",
+        "category": "swing_accum",
+        "role": "長線外資波段囤貨大戶",
+        "stats": "1Y買7,116/賣5,715張（淨+1,401張，綜合波段勝率100%）",
+        "min_1d_lots": 40,
+        "min_5d_lots": 120,
+        "on_buy_action": "核心外資波段買方加碼（1Y綜合勝率100%），低波動慢牛具下檔支撐。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "長線外資囤貨席位轉賣，留意高檔整理與月線防守。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "大和國泰",
+        "category": "swing_accum",
+        "role": "高純度外資鎖碼主帥",
+        "stats": "近29D買3,808/賣280張（淨+3,528張，買258.8/賣274.3，波段勝率100%）",
+        "min_1d_lots": 50,
+        "min_5d_lots": 150,
+        "on_buy_action": "主力外資高純度吸籌，回測5MA/月線守穩具續攻動能。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "屬主升段左側逢高分批調節警訊（前次12-15@279調節），宜待破5MA確認再減碼。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "台新",
+        "category": "swing_accum",
+        "role": "認證代操鎖碼席位",
+        "stats": "近20D淨買+304張（純度93.2%，VWAP 282.4元）",
+        "min_1d_lots": 40,
+        "min_5d_lots": 120,
+        "on_buy_action": "認證代操高純度鎖碼續買（純度93.2%），籌碼穩定度高。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "高純度代操席位鬆動調節，嚴防低波慢牛進入箱型回檔。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "玉山證券",
+        "category": "swing_accum",
+        "role": "長線本土鎖碼實戶",
+        "stats": "240D鎖碼純度71.6%（買254.5/賣259.3，綜合勝率92%）",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "長線高純度本土實戶穩定吸籌，具籌碼保護墊。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "長線鎖碼實戶開始獲利了結，留意漲勢趨緩。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "港商野村",
+        "category": "swing_accum",
+        "role": "外資波段觀察指標",
+        "stats": "1Y買1,584/賣1,217張（淨+367張）",
+        "min_1d_lots": 30,
+        "min_5d_lots": 90,
+        "on_buy_action": "外資買盤同步回補，配合大和國泰／小摩偏多看待。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資轉調節賣超，短線高檔勿追價。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "富邦-內湖",
+        "category": "cb_counter",
+        "role": "認證波段賣頂神手",
+        "stats": "1Y淨賣-370張（買257.2/賣277.7，價差+7.9%，勝率100% 3/3）",
+        "min_1d_lots": 15,
+        "min_5d_lots": 45,
+        "on_buy_action": "賣頂贏家罕見轉買回補，具底部止穩參考價值。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "100%認證賣頂神手出貨，低波型標的建議趁早盤09:05~09:45果斷獲利了結70%~100%。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "台新-成功",
+        "category": "cb_counter",
+        "role": "歷史抄底與轉折贏家",
+        "stats": "買251.6/賣274.4（價差+9.1%，歷史5次驗證勝率100%）",
+        "min_1d_lots": 15,
+        "min_5d_lots": 45,
+        "on_buy_action": "高勝率轉折贏家進場布局，回測均線具切入參考價值。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "認證贏家逢高獲利了結，低波慢牛股宜提高警戒、分批鎖利。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "凱基",
+        "category": "cb_counter",
+        "role": "主要波段調節賣壓",
+        "stats": "1Y買2,339/賣3,563張（淨賣-1,224張）",
+        "min_1d_lots": 40,
+        "min_5d_lots": 120,
+        "on_buy_action": "波段大賣方止賣轉買，上檔供給壓力減輕。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "主要供給賣壓持續調節，若爆量紅K突破勿追高（T+5勝率僅29%）。",
+        "on_sell_tone": "warn"
+      }
+    ]
   }
 }

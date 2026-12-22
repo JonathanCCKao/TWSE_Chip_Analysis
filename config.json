@@ -1,6 +1,6 @@
 {
   "watchlist_path": "watchlist.txt",
-  "stock_list": ["6782", "2301", "1303", "3005"],
+  "stock_list": ["6782", "2301", "1303", "9933", "2618", "2474", "2603", "6235", "3293", "3491", "2404", "6670"],
   "windows": [1, 5, 20, 60, 120, 240],
   "db_path": "data/chips.db",
   "gemini_key_path": "C:/Users/jonathancc_kao/Vibe_Coding/Key_No_Release/gemini_key.txt",
@@ -10,7 +10,7 @@
     "6782": ["統一-桃園"]
   },
   "output_dir": "reports",
-  "model_name": "gemini-2.5-flash",
+  "model_name": "gemini-2.5-pro",
   "ai_policy": "cached",
   "backtest_ttl_days": 7,
   "cold_window_ttl_days": 5,
@@ -20,14 +20,19 @@
     "top_k": 5,
     "max_stock_news": 4,
     "min_macro_news": 1,
-    "primary_sources": ["MoneyDJ", "鉅亨網"],
+    "primary_sources": ["Google News TW", "鉅亨網", "MoneyDJ"],
     "fallback_sources": ["經濟日報", "工商時報", "中央社"]
   },
   "schedule": {
-    "weekly_report": {
-      "cron": "CRON_TZ=Asia/Taipei 0 22 * * 5",
-      "target_time": "每週五 22:00 ~ 22:30",
-      "description": "於全台各市場數據 (法人、分點、TDCC集保大戶、信用資券) 完整就緒後，產出自選股週末戰略週報"
+    "daily_report": {
+      "trigger": "Google Apps Script workflow_dispatch (mode=daily)",
+      "target_time": "週一至週五 21:45 (Asia/Taipei)",
+      "description": "產出自選股每日戰報、策略三神算分點反向選股日報與 9933 盤後資券×CB LINE 雷達，並寄送 elite / daily 專信"
+    },
+    "weekly_screener": {
+      "trigger": "Google Apps Script workflow_dispatch (mode=weekly)",
+      "target_time": "每週六 10:00 (Asia/Taipei)",
+      "description": "產出 12 檔 ETF 潛力股籌碼掃描週報與神算月度自動校準檢查（方案 A 已整併重複之自選股週報）"
     }
   },
   "thresholds": {

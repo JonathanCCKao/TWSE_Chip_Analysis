@@ -1380,6 +1380,47 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(mr["_trade_dates"][-1], "2026-12-22")
         self.assertFalse(mr["is_bull"])
 
+    def test_project_docs_and_configs_stay_consistent(self) -> None:
+        from src.portal_builder import FALLBACK_STOCK_NAMES
+        from src.stock_resolver import StockResolver, load_watchlist
+
+        # 1. All core JSON files parse cleanly as non-empty dicts
+        json_paths = [
+            PROJECT_ROOT / "config.json",
+            PROJECT_ROOT / "data" / "elite_brokers_registry.json",
+            PROJECT_ROOT / "data" / "ctci_9933_key_brokers.json",
+            PROJECT_ROOT / "data" / "custom_key_brokers.json",
+            PROJECT_ROOT / "data" / "cb_active_cache.json",
+            PROJECT_ROOT / "data" / "company_geo_map.json",
+        ]
+        loaded = {}
+        for jp in json_paths:
+            self.assertTrue(jp.exists(), f"Missing JSON: {jp}")
+            obj = json.loads(jp.read_text(encoding="utf-8"))
+            self.assertIsInstance(obj, dict)
+            self.assertGreater(len(obj), 0, f"Empty JSON: {jp}")
+            loaded[jp.name] = obj
+
+        # 2. watchlist.txt == config.json stock_list & portal FALLBACK_STOCK_NAMES coverage
+        wl_daily = load_watchlist(str(PROJECT_ROOT / "watchlist.txt"), mode="daily", resolver=StockResolver())
+        cfg = loaded["config.json"]
+        self.assertEqual(set(wl_daily), set(cfg["stock_list"]))
+        for sid in wl_daily:
+            self.assertIn(sid, FALLBACK_STOCK_NAMES, f"{sid} missing from portal_builder.FALLBACK_STOCK_NAMES")
+
+        # 3. 6670 key broker rules registered
+        self.assertIn("6670", loaded["custom_key_brokers.json"])
+
+        # 4. config.json model_name aligns with daily_chip_report.yml GEMINI_MODEL
+        yml_text = (PROJECT_ROOT / ".github" / "workflows" / "daily_chip_report.yml").read_text(encoding="utf-8")
+        self.assertIn(f"GEMINI_MODEL: '{cfg['model_name']}'", yml_text)
+
+        # 5. Authoritative docs exist and have no stale contradictions
+        for doc_rel in ("README.md", "docs/CLOUD_AUTOMATION_SUMMARY.md", "docs/潛力股籌碼掃描週報需求企劃書.md"):
+            txt = (PROJECT_ROOT / doc_rel).read_text(encoding="utf-8")
+            self.assertNotIn("4 檔互補型 ETF", txt, f"Stale 4-ETF spec found in {doc_rel}")
+            self.assertNotIn("每週五 22:00", txt, f"Stale Fri-22:00 schedule found in {doc_rel}")
+
 
 if __name__ == "__main__":
     unittest.main()

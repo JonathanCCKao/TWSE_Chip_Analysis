@@ -15,19 +15,22 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-CORE_PRIORITY_IDS = ["9933", "2618", "2301", "6782"]
+CORE_PRIORITY_IDS = ["9933", "2301", "2404", "6782", "3293", "3491", "6670"]
 FALLBACK_STOCK_NAMES: Dict[str, str] = {
     "1303": "南亞",
     "2301": "光寶科",
+    "2404": "漢唐",
     "2474": "可成",
     "2603": "長榮",
     "2618": "長榮航",
     "3005": "神基",
     "3105": "穩懋",
     "3293": "鈊象",
+    "3491": "昇達科",
     "3717": "聯嘉投控",
     "6235": "華孚",
     "6271": "同欣電",
+    "6670": "復盛應用",
     "6782": "視陽",
     "9933": "中鼎",
 }

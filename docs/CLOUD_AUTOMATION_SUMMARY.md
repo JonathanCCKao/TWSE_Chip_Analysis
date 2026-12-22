@@ -1,54 +1,61 @@
 # 台股籌碼戰情報告 — 雲端自動化系統成果總覽
 
-> **建置完成日期**：2026-11-28  
-> **GitHub 倉儲**：`https://github.com/JonathanCCKao/TWSE_Chip_Analysis`  
-> **線上戰報網頁 (GitHub Pages)**：`https://jonathancckao.github.io/TWSE_Chip_Analysis/`
+> **最後更新日期**：2026-12-23  
+> **GitHub 倉儲**：https://github.com/JonathanCCKao/TWSE_Chip_Analysis  
+> **線上戰報網頁 (GitHub Pages)**：https://jonathancckao.github.io/TWSE_Chip_Analysis/  
+> **系統總覽入口**：[README.md](../README.md)
 
 ---
 
 ## 1. 核心架構與自動化排程
 
-系統已全面遷移至 **GitHub Actions 雲端自動化執行**（免開電腦），並由 **Google Apps Script 雲端定時器**（`台股籌碼戰報定時觸發器`）準時觸發 `workflow_dispatch`，排程如下（台北時間 UTC+8）：
+系統已全面遷移至 **GitHub Actions 雲端自動化執行**（免開電腦），並由 **Google Apps Script 雲端定時器**準時觸發 `workflow_dispatch`（避免免費版原生 `cron` 延遲或漏跑），所有時間皆為台北時間（UTC+8）：
 
-| 任務類型 | 執行時間 (台北時間) | 觸發方式 | 執行內容 |
+| 任務類型 | 執行時間 (台北時間) | Workflow / 模式 | 執行內容與通知 |
 | :--- | :--- | :--- | :--- |
-| **每日盤後戰術快報** | 週一至週五 `21:45` | Google Apps Script (`triggerDailyReport`) | 抓取當日分點買賣超、三大法人、資券、借券賣出、當沖比、月營收、K線與籌碼分析，產出 `daily_report` |
-| **每週集保戰略週報** | **每週六 `10:00`** | Google Apps Script (`triggerWeeklyReport`) | 待台灣集保結算所釋出當週最新股權分散表後執行，產出 `weekly_report` |
-
-> **註**：亦支援隨時至 GitHub Actions 頁面手動觸發（`workflow_dispatch`），可自由選擇 `daily`、`weekly` 或 `both`，並可指定單一股票或全自選股（`watchlist.txt`）。
+| **盤前戰情通報** | 週一至週五 `08:30` | `intraday_line_alert.yml`（`slot=premarket`） | 美股隔夜／新聞重點推播至 LINE Flex |
+| **盤中整點戰情** | 週一至週五 `09:30~12:30` | `intraday_line_alert.yml`（`slot=intraday`） | 3 層即時報價（MIS → 鉅亨網 → 委託簿）與持倉損益 LINE Flex |
+| **收盤即時結算** | 週一至週五 `13:32` | `intraday_line_alert.yml`（`slot=postclose`） | 收盤漲跌、量比與明日觀察點 LINE Flex |
+| **每日盤後戰報＋策略三＋9933 雷達** | 週一至週五 `21:45` | `daily_chip_report.yml`（`mode=daily`） | 產出策略一日報、策略三神算反向日報、執行神算月度自動校準檢查、重建 `index.html`、寄送 `--mode elite` 與 `--mode daily` 兩封專信、推播 `9933 中鼎` 盤後 LINE Flex |
+| **每週潛力股掃描週報（方案 A 整併）** | **每週六 `10:00`** | `daily_chip_report.yml`（`mode=weekly`） | 待集保結算所釋出最新週資料後執行 `run_screener.py` 產出潛力股週報與月度校準檢查，寄送 `--mode screener` 專信（不再重複產寄自選股週報） |
+| **手動觸發 / 單股補跑 / 校準** | 隨時 | `daily_chip_report.yml`（`daily` / `weekly` / `both` / `calibrate`） | 可指定 `--stock` 補跑單股日報／週報，或獨立執行神算月度校準 |
 
 ---
 
-## 2. 四大整合功能成果
+## 2. 四大整合功能與防線
 
-1. **自動化雲端運算與資料庫持久化**
-   - Workflow：`.github/workflows/daily_chip_report.yml`
-   - 每次分析完成後，自動將最新報告（`reports/`）、資料庫（`data/chips.db`）與主力分點畫像（`brokers/`）提交並推送回 GitHub `main` 分支。
-   - 週六執行時會自動以最新交易日（如週五日期）作為比對基準，確保報告檔名、Google Drive 同步與 Email 寄送日期一致。
+1. **自動化雲端運算與資料持久化**
+   - Workflow：`.github/workflows/daily_chip_report.yml` 與 `.github/workflows/intraday_line_alert.yml`
+   - 每次盤後／週報完成後，自動提交並推送 `data/chips.db`、`data/cb_active_cache.json`、`brokers/`、`reports/` 與 `index.html` 至 GitHub `main` 分支。
+   - **資料品質防線**：
+     - CB 採 3 次重試＋`data/cb_active_cache.json` 快取備援，全失敗改標 `⚠️CB資料暫缺`（絕不偽裝「無CB」）。
+     - TWSE `STOCK_DAY_ALL` 落後時自動改用 `MI_INDEX` 補齊當日收盤；`0050` 大盤濾網改以官方 `STOCK_DAY` 為主。
+     - TDCC 集保 OpenData 在美國機房不通時，依 `expected_latest_week` 自動改由 `norway.twsthr.info` 回補最新週。
+     - 策略三內建 **`[DATA_GATE]` 出貨前資料品質閘門**，發現異常時寫入日誌並在 HTML 頂部掛出警示橫幅。
 
 2. **GitHub Pages 一鍵線上閱讀（電腦 / 手機通用）**
-   - 已啟用 GitHub Pages 靜態網頁託管（含 `.nojekyll`）。
-   - 手機或電腦點擊網址即可直接在瀏覽器開啟標準 HTTPS 網頁，**完全免下載附件、不被預覽沙盒封鎖、互動 K 線圖與集保趨勢圖 100% 正常顯示**。
-   - `src/reporter.py` 亦已加入 ECharts 雙 CDN 備援（`jsdelivr` + `cdnjs`）與沙盒環境友善提示。
+   - 已啟用 GitHub Pages 靜態網頁託管（含 `.nojekyll`），並由 `src/portal_builder.py` 自動重建首頁 `index.html`。
+   - 手機或電腦點擊網址即可開啟標準 HTTPS 互動報告（含 ECharts 雙 CDN 備援），免下載附件。
 
-3. **Gmail 自動寄送通知與報告**
+3. **Gmail 分信通知與報告附件**
    - 模組：`src/mailer.py`
-   - 收件信箱：`iamjonathan.tw@gmail.com`
-   - 郵件內容包含：
-     - 每檔自選股的摘要卡片。
-     - **「📱 一鍵線上看完整戰報（含互動 K 線圖）」** 藍色按鈕（直連 GitHub Pages）。
-     - 夾帶完整 `.html` 報告作為離線備份附件（將信件轉寄給親友時，對方同樣可直接點開按鈕或看摘要）。
+   - 平日 `21:45` 寄出 2 封獨立專信：
+     - **`--mode elite`**：策略三神算分點反向選股日報（附 HTML 附件與 HiStock 連結）。
+     - **`--mode daily`**：自選股每日戰術快報（Part 1 自選股＋Part 2 不重疊潛力股精選）。
+   - 週六 `10:00` 寄出 1 封專信：
+     - **`--mode screener`**：12 檔精選 ETF 潛力股掃描週報＋回測（手動指定 `--stock` 時才另外產寄單股 `--mode weekly` 專信）。
 
 4. **Google Drive 雲端同步備份**
    - 模組：`src/gdrive_sync.py`
-   - 採用個人帳號 **OAuth 2.0 Refresh Token**（已於 Google Cloud「目標對象」完成設定，不受 7 天過期限制）。
-   - 自動同步每日/每週報告與 `chips.db` 至 Google Drive 資料夾 `台股籌碼戰情報告`（Folder ID：`1ab3Sd9Lh38dBe2_WtukJMXR50oS_lSK3`）。
+   - 採用個人帳號 **OAuth 2.0 Refresh Token**（備援 Service Account），自動同步每日／每週報告與 `chips.db` 至指定 Google Drive 目錄（目錄 ID 存於 GitHub Secret `GDRIVE_FOLDER_ID`）。
 
 ---
 
 ## 3. 追蹤標的與安全管理
 
-- **自選股清單**：維護於專案根目錄 `watchlist.txt`。
-- **機密金鑰管理**：
-  - 雲端執行所需金鑰（`GEMINI_API_KEY`、`GDRIVE_*`、`GMAIL_*`）全部加密存放於 **GitHub Secrets**，未包含於程式碼內。
-  - 本機備份憑證存放於工作區外的 `Key_No_Release/` 目錄（已受 `.gitignore` 保護）。
+- **自選股清單**：維護於專案根目錄 [watchlist.txt](../watchlist.txt)（目前 12 檔）。
+- **認證神算分點名單**：維護於 `data/elite_brokers_registry.json`（目前 9 家核心分點）。
+- **GitHub Repository Secrets（加密管理，絕不寫入程式碼）**：
+  - AI / 通知：`GEMINI_API_KEY`、`GMAIL_USER`、`GMAIL_APP_PASSWORD`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID`
+  - 持倉與備份：`PORTFOLIO_JSON`、`GDRIVE_REFRESH_TOKEN`、`GDRIVE_CLIENT_ID`、`GDRIVE_CLIENT_SECRET`、`GDRIVE_SERVICE_ACCOUNT_KEY`、`GDRIVE_FOLDER_ID`
+- 本機備份憑證存放於工作區外的 `Key_No_Release/` 目錄（已受 `.gitignore` 保護）。

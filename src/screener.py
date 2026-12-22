@@ -138,13 +138,16 @@ def _needs_tdcc_backfill(
     hist: List[Dict[str, Any]],
     min_weeks: int,
     ref_weeks: List[str],
+    expected_latest_week: str = "",
 ) -> bool:
-    """判定個股是否需要補齊集保週歷史：不足週數、缺少同儕已有之中間週、或最新兩筆間隔 > 10 天"""
+    """判定個股是否需要補齊集保週歷史：不足週數、缺少同儕已有之中間週、最新週落後應發布週、或最新兩筆間隔 > 10 天"""
     if len(hist) < min_weeks:
         return True
     have_dates = {str(h.get("week_date", "")) for h in hist if h.get("week_date")}
     first_d = str(hist[0].get("week_date", ""))
     last_d = str(hist[-1].get("week_date", ""))
+    if expected_latest_week and last_d < expected_latest_week:
+        return True
     for rw in ref_weeks:
         if first_d < rw < last_d and rw not in have_dates:
             return True
@@ -170,10 +173,18 @@ def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 1
         logger.info(f"📥 [TDCC OpenData] 已批次更新 {len(latest_rows)} 檔最新週集保資料 ({latest_week})")
 
     ref_weeks = db.get_recent_tdcc_weeks(limit=6) if hasattr(db, "get_recent_tdcc_weeks") else []
+    expected_week = latest_week or (
+        db.get_expected_tdcc_release_date() if hasattr(db, "get_expected_tdcc_release_date") else ""
+    )
     need_backfill = [
         sid
         for sid in stock_ids
-        if _needs_tdcc_backfill(db.get_tdcc_weekly_history(sid, limit=30), min_weeks, ref_weeks)
+        if _needs_tdcc_backfill(
+            db.get_tdcc_weekly_history(sid, limit=30),
+            min_weeks,
+            ref_weeks,
+            expected_latest_week=expected_week,
+        )
     ]
     if need_backfill:
         logger.info(f"🔄 [TDCC Backfill] 正在為 {len(need_backfill)} 檔成分股補齊近半年集保週歷史...")
@@ -187,6 +198,10 @@ def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 1
         if batch_all:
             db.save_tdcc_weekly_batch(batch_all)
             logger.info(f"💾 [TDCC Backfill] 已寫入 {len(batch_all)} 筆歷週集保紀錄至 chips.db")
+            if not latest_week:
+                cand_dates = [r["week_date"] for r in batch_all if r.get("week_date")]
+                if cand_dates:
+                    latest_week = max(cand_dates)
 
     if not latest_week and stock_ids:
         hist = db.get_tdcc_weekly_history(stock_ids[0], limit=1)

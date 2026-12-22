@@ -1178,6 +1178,187 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertGreaterEqual(html_out.count("https://histock.tw/stock/3005"), 2)
         self.assertIn("https://histock.tw/stock/' + encodeURIComponent(d.sid)", html_out)
 
+    def test_cloud_cb_cache_fallback_and_no_fake_clean_badge(self) -> None:
+        from run_elite_broker_radar import _cb_pill, classify_cb_badge
+        from src.cb_tracker import fetch_active_cb_map_with_status
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_file = Path(tmp) / "cb_active_cache.json"
+            fake_rows = [
+                {
+                    "IssuerCode": "9933",
+                    "IssuerName": "中鼎",
+                    "BondCode": "99332",
+                    "ShortName": "中鼎二",
+                    "Currency": "1",
+                    "ListingStatus": "1",
+                    "IssueAmount": "4500000000",
+                    "OutstandingAmount": "4100000000",
+                    "Conversion/ExchangePriceAtIssuance": "47.0",
+                    "Conversion/ExchangePeriodStartDate": "20240101",
+                    "IssueDate": "20231001",
+                    "PutOptionDate": "20261001",
+                    "MaturityDate": "20291001",
+                }
+            ]
+
+            class _Resp:
+                status_code = 200
+                def json(self):
+                    return fake_rows
+
+            with patch("src.cb_tracker.requests.get", return_value=_Resp()):
+                cb_map, meta = fetch_active_cb_map_with_status(
+                    force_refresh=True, retries=1, cache_path=cache_file
+                )
+            self.assertTrue(meta["available"])
+            self.assertEqual(meta["source"], "live")
+            self.assertIn("9933", cb_map)
+            self.assertTrue(cache_file.exists())
+
+            # Simulate cloud timeout -> falls back to local cache
+            with patch("src.cb_tracker.requests.get", side_effect=TimeoutError("timed out")):
+                cb_map2, meta2 = fetch_active_cb_map_with_status(
+                    force_refresh=True, retries=1, cache_path=cache_file
+                )
+            self.assertTrue(meta2["available"])
+            self.assertEqual(meta2["source"], "cache")
+            self.assertEqual(cb_map2["9933"][0]["bond_code"], "99332")
+
+            # Simulate missing cache + timeout -> unavailable (MUST NOT silently render "無CB")
+            missing_cache = Path(tmp) / "missing_cache.json"
+            with patch("src.cb_tracker.requests.get", side_effect=TimeoutError("timed out")):
+                cb_map3, meta3 = fetch_active_cb_map_with_status(
+                    force_refresh=True, retries=1, cache_path=missing_cache
+                )
+            self.assertFalse(meta3["available"])
+            self.assertEqual(meta3["source"], "unavailable")
+            self.assertEqual(cb_map3, {})
+
+            label, tone = classify_cb_badge({"cb_available": False, "cbs": [], "price": 58.8})
+            self.assertEqual((label, tone), ("⚠️CB資料暫缺", "unknown"))
+            self.assertIn("#fef3c7", _cb_pill(label, tone))
+
+    def test_cloud_twse_stale_openapi_falls_back_to_mi_index(self) -> None:
+        from run_elite_broker_radar import _roc7_to_iso, fetch_market_master
+
+        self.assertEqual(_roc7_to_iso("1151221"), "2026-12-21")
+        self.assertEqual(_roc7_to_iso("115/12/22"), "2026-12-22")
+
+        def _fake_fetch(url: str, timeout: int = 20):
+            if "t187ap03_L" in url:
+                return [{"公司代號": "9933", "公司簡稱": "中鼎", "實收資本額": "9620000000"}]
+            if "t187ap03_O" in url:
+                return []
+            if "STOCK_DAY_ALL" in url:
+                return [{"Date": "1151221", "Code": "9933", "ClosingPrice": "59.70", "TradeVolume": "3000000"}]
+            if "MI_INDEX" in url:
+                return {
+                    "stat": "OK",
+                    "tables": [
+                        {
+                            "title": "115年12月22日 每日收盤行情(全部)",
+                            "fields": ["證券代號", "證券名稱", "成交股數", "收盤價"],
+                            "data": [["9933", "中鼎", "4,486,695", "58.80"]],
+                        }
+                    ],
+                }
+            if "tpex_mainboard_daily_close_quotes" in url:
+                return []
+            raise AssertionError(f"unexpected url: {url}")
+
+        with (
+            patch("run_elite_broker_radar._fetch_json", side_effect=_fake_fetch),
+            patch(
+                "src.cb_tracker.fetch_active_cb_map_with_status",
+                return_value=({}, {"available": True, "source": "live", "date": "2026-12-22"}),
+            ),
+        ):
+            master = fetch_market_master(anchor_date="2026-12-22")
+
+        self.assertEqual(master["9933"]["price"], 58.8)
+        self.assertEqual(master["9933"]["vol_lots"], 4486)
+        self.assertTrue(master["9933"]["cb_available"])
+
+    def test_cloud_tdcc_stale_week_triggers_norway_backfill(self) -> None:
+        from src.screener import _needs_tdcc_backfill, sync_tdcc_history
+
+        base_fri = datetime.date(2026, 12, 4)
+        hist_12 = [
+            {"week_date": (base_fri - datetime.timedelta(days=7 * (11 - i))).isoformat()}
+            for i in range(12)
+        ]
+        # Without expected_latest_week -> appears up-to-date
+        self.assertFalse(_needs_tdcc_backfill(hist_12, min_weeks=10, ref_weeks=[]))
+        # With expected_latest_week newer than last_d -> triggers backfill!
+        self.assertTrue(
+            _needs_tdcc_backfill(hist_12, min_weeks=10, ref_weeks=[], expected_latest_week="2026-12-18")
+        )
+
+        saved_batches = []
+
+        class _FakeTDCCDB:
+            def save_tdcc_weekly_batch(self, rows):
+                saved_batches.extend(rows)
+
+            def get_recent_tdcc_weeks(self, limit=6):
+                return ["2026-12-04"]
+
+            def get_expected_tdcc_release_date(self):
+                return "2026-12-18"
+
+            def get_tdcc_weekly_history(self, sid, limit=30):
+                return hist_12
+
+        norway_rows = [{"stock_id": "9933", "week_date": "2026-12-18"}]
+        with (
+            patch("src.screener._fetch_latest_tdcc_opendata", return_value=[]),
+            patch("src.screener._fetch_norway_tdcc_history", return_value=norway_rows) as mock_norway,
+        ):
+            latest_w = sync_tdcc_history(_FakeTDCCDB(), ["9933"], min_weeks=10)
+
+        mock_norway.assert_called_once_with("9933")
+        self.assertEqual(latest_w, "2026-12-18")
+        self.assertEqual(saved_batches, norway_rows)
+
+    def test_data_quality_gate_detects_stale_price_cb_and_tdcc(self) -> None:
+        from run_elite_broker_radar import build_html_report, inspect_report_data_quality
+
+        # Dirty case: stale price date, unavailable CB, stale TDCC week
+        dirty_master = {
+            "9933": {"name": "中鼎", "cap_yi": 96.2, "price": 59.7, "price_date": "2026-12-21", "cb_available": False, "cb_source": "unavailable", "cbs": []},
+        }
+        dirty_items = [{"sid": "9933", "price": 59.7, "tdcc_week": "2026-12-04"}]
+        dq_dirty = inspect_report_data_quality(
+            "2026-12-22", dirty_master, dirty_items, expected_tdcc_week="2026-12-18"
+        )
+        self.assertFalse(dq_dirty["ok"])
+        self.assertEqual(len(dq_dirty["warnings"]), 3)
+
+        html_dirty = build_html_report(
+            "2026-12-22",
+            [{"broker_name": "永豐金-匯立", "role": "神算", "proof": "測試"}],
+            [], [], [], [], [],
+            {"永豐金-匯立": []}, {"永豐金-匯立": []},
+            dirty_master,
+            data_quality=dq_dirty,
+        )
+        self.assertIn("dq-banner warn", html_dirty)
+        self.assertIn("資料品質警示", html_dirty)
+        self.assertIn("CB 資料暫缺", html_dirty)
+
+        # Clean case
+        clean_master = {
+            "9933": {"name": "中鼎", "cap_yi": 96.2, "price": 58.8, "price_date": "2026-12-22", "cb_available": True, "cb_source": "live", "cbs": [{"bond_code": "99332"}]},
+        }
+        clean_items = [{"sid": "9933", "price": 58.8, "tdcc_week": "2026-12-18"}]
+        dq_clean = inspect_report_data_quality(
+            "2026-12-22", clean_master, clean_items, expected_tdcc_week="2026-12-18"
+        )
+        self.assertTrue(dq_clean["ok"])
+        self.assertEqual(dq_clean["warnings"], [])
+        self.assertEqual(dq_clean["notices"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

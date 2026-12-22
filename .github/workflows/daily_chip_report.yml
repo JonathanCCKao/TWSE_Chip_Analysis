@@ -115,6 +115,7 @@ jobs:
 
           # 將有變動的資料庫與戰報先推上 GitHub，確保 GitHub Pages 網頁連結可立即存取
           git add data/chips.db brokers/ reports/ index.html
+          if [ -f data/cb_active_cache.json ]; then git add data/cb_active_cache.json; fi
           if git diff --staged --quiet; then
             echo "No database changes to commit."
           else

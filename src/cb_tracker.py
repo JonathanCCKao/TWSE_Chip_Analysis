@@ -13,17 +13,20 @@ short-repay (`券償`) metrics to surface 3 actionable chip states:
 import datetime
 import json
 import logging
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 logger = logging.getLogger(__name__)
 
 TPEX_CB_OPENAPI_URL = "https://www.tpex.org.tw/openapi/v1/bond_ISSBD5_data"
+CB_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "cb_active_cache.json"
 _UA_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 _TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
 _CB_MAP_CACHE: Optional[Dict[str, List[Dict[str, Any]]]] = None
+_CB_META_CACHE: Optional[Dict[str, Any]] = None
 
 
 def load_adjusted_conv_overrides() -> Dict[str, float]:
@@ -59,28 +62,88 @@ def _fmt_iso_yyyymmdd(val: Any) -> str:
     return ""
 
 
-def fetch_active_cb_map(
-    force_refresh: bool = False, timeout: int = 12
+def _calc_age_days(issue_date_iso: str, today_dt: datetime.date) -> int:
+    if issue_date_iso and len(issue_date_iso) >= 10:
+        try:
+            iss_d = datetime.date.fromisoformat(issue_date_iso[:10])
+            return max(0, (today_dt - iss_d).days)
+        except Exception:
+            pass
+    return 9999
+
+
+def _refresh_cached_cb_map(
+    raw_map: Dict[str, List[Dict[str, Any]]],
+    today_dt: datetime.date,
+    adj_overrides: Dict[str, float],
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Fetch and cache active domestic convertible bonds grouped by IssuerCode."""
-    global _CB_MAP_CACHE
-    if _CB_MAP_CACHE is not None and not force_refresh:
-        return _CB_MAP_CACHE
+    """Re-evaluate expiry, lockup, age_days, and adjusted conv overrides on cached CB rows."""
+    today_iso = today_dt.isoformat()
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for sid, items in raw_map.items():
+        if not isinstance(items, list):
+            continue
+        cleaned: List[Dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            mat_iso = str(item.get("maturity_date") or "").strip()
+            if mat_iso and len(mat_iso) >= 10 and mat_iso[:10] < today_iso:
+                continue
+            bc = str(item.get("bond_code") or "").strip()
+            conv_start_iso = str(item.get("conv_start_date") or "").strip()
+            is_locked = bool(conv_start_iso and len(conv_start_iso) >= 10 and conv_start_iso[:10] > today_iso)
+            init_conv = _safe_float(item.get("init_conv_price"), 0.0)
+            eff_conv = adj_overrides.get(bc, init_conv)
+            row = dict(item)
+            row["is_locked"] = is_locked
+            row["age_days"] = _calc_age_days(str(item.get("issue_date") or ""), today_dt)
+            row["effective_conv_price"] = round(eff_conv, 2)
+            row["conv_price_is_adjusted"] = bc in adj_overrides
+            cleaned.append(row)
+        if cleaned:
+            cleaned.sort(key=lambda x: float(x.get("outstanding_yi") or 0.0), reverse=True)
+            out[sid] = cleaned
+    return out
 
-    today_yyyymmdd = datetime.datetime.now(_TW_TZ).strftime("%Y%m%d")
-    cb_map: Dict[str, List[Dict[str, Any]]] = {}
 
-    try:
-        resp = requests.get(TPEX_CB_OPENAPI_URL, headers=_UA_HEADERS, timeout=timeout)
-        if resp.status_code != 200:
-            logger.warning(f"TPEx CB OpenAPI HTTP {resp.status_code}，略過可轉債檢測")
-            return {}
-        rows = resp.json()
-        if not isinstance(rows, list):
-            logger.warning("TPEx CB OpenAPI 回傳非陣列格式，略過可轉債檢測")
-            return {}
+def fetch_active_cb_map_with_status(
+    force_refresh: bool = False,
+    timeout: int = 25,
+    retries: int = 3,
+    cache_path: Path = CB_CACHE_PATH,
+) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, Any]]:
+    """Fetch active domestic CBs with retries, local cache fallback, and explicit availability status."""
+    global _CB_MAP_CACHE, _CB_META_CACHE
+    use_global = Path(cache_path) == CB_CACHE_PATH
+    if use_global and _CB_MAP_CACHE is not None and _CB_META_CACHE is not None and not force_refresh:
+        return _CB_MAP_CACHE, _CB_META_CACHE
 
-        adj_overrides = load_adjusted_conv_overrides()
+    today_dt = datetime.datetime.now(_TW_TZ).date()
+    today_iso = today_dt.isoformat()
+    today_yyyymmdd = today_dt.strftime("%Y%m%d")
+    adj_overrides = load_adjusted_conv_overrides()
+
+    last_exc: Optional[Exception] = None
+    rows: Any = None
+    max_attempts = max(1, int(retries))
+    for attempt in range(max_attempts):
+        try:
+            resp = requests.get(TPEX_CB_OPENAPI_URL, headers=_UA_HEADERS, timeout=timeout)
+            if resp.status_code != 200:
+                raise RuntimeError(f"HTTP {resp.status_code}")
+            payload = resp.json()
+            if not isinstance(payload, list):
+                raise RuntimeError("回傳非陣列格式")
+            rows = payload
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 < max_attempts:
+                time.sleep(1.5)
+
+    if rows is not None:
+        cb_map: Dict[str, List[Dict[str, Any]]] = {}
         for row in rows:
             if not isinstance(row, dict):
                 continue
@@ -106,6 +169,8 @@ def fetch_active_cb_map(
             is_locked = bool(
                 len(conv_start_raw) == 8 and conv_start_raw.isdigit() and conv_start_raw > today_yyyymmdd
             )
+            issue_date_iso = _fmt_iso_yyyymmdd(row.get("IssueDate"))
+            age_days = _calc_age_days(issue_date_iso, today_dt)
 
             issue_yi = round(issue_amt / 1e8, 2)
             outstanding_yi = round(out_amt / 1e8, 2)
@@ -128,6 +193,8 @@ def fetch_active_cb_map(
                     "init_conv_price": round(init_conv_price, 2),
                     "effective_conv_price": round(eff_conv_price, 2),
                     "conv_price_is_adjusted": is_adj,
+                    "issue_date": issue_date_iso,
+                    "age_days": age_days,
                     "conv_start_date": _fmt_iso_yyyymmdd(conv_start_raw),
                     "is_locked": is_locked,
                     "put_date": _fmt_iso_yyyymmdd(row.get("PutOptionDate")),
@@ -139,11 +206,60 @@ def fetch_active_cb_map(
         for sid in cb_map:
             cb_map[sid].sort(key=lambda x: x["outstanding_yi"], reverse=True)
 
-        _CB_MAP_CACHE = cb_map
-        return cb_map
-    except Exception as exc:
-        logger.warning(f"抓取 TPEx CB OpenAPI 失敗，略過可轉債檢測: {exc}")
-        return {}
+        meta = {"available": True, "source": "live", "date": today_iso}
+        try:
+            cp = Path(cache_path)
+            cp.parent.mkdir(parents=True, exist_ok=True)
+            cp.write_text(
+                json.dumps(
+                    {"updated_at": today_iso, "source": "tpex_openapi", "cb_map": cb_map},
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except Exception as cache_err:
+            logger.warning(f"寫入 CB 本地快取失敗 ({cache_path}): {cache_err}")
+
+        if use_global:
+            _CB_MAP_CACHE = cb_map
+            _CB_META_CACHE = meta
+        return cb_map, meta
+
+    # Live fetch failed -> try local cache fallback before declaring unavailable
+    cp = Path(cache_path)
+    if cp.exists():
+        try:
+            raw = json.loads(cp.read_text(encoding="utf-8"))
+            raw_map = raw.get("cb_map") if isinstance(raw, dict) else None
+            cached_date = str(raw.get("updated_at") or "").strip() if isinstance(raw, dict) else ""
+            if isinstance(raw_map, dict):
+                cached_map = _refresh_cached_cb_map(raw_map, today_dt, adj_overrides)
+                meta = {"available": True, "source": "cache", "date": cached_date}
+                logger.warning(
+                    f"[WARN] TPEx CB OpenAPI 連線失敗 ({last_exc})，降級使用本地快取 (基準日: {cached_date or '未知'})"
+                )
+                if use_global:
+                    _CB_MAP_CACHE = cached_map
+                    _CB_META_CACHE = meta
+                return cached_map, meta
+        except Exception as read_err:
+            logger.warning(f"讀取 CB 本地快取失敗 ({cp}): {read_err}")
+
+    logger.warning(f"抓取 TPEx CB OpenAPI 失敗且無可用本地快取，標記為 CB資料暫缺: {last_exc}")
+    meta = {"available": False, "source": "unavailable", "date": ""}
+    if use_global:
+        _CB_MAP_CACHE = {}
+        _CB_META_CACHE = meta
+    return {}, meta
+
+
+def fetch_active_cb_map(
+    force_refresh: bool = False, timeout: int = 25
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Fetch and cache active domestic convertible bonds grouped by IssuerCode."""
+    cb_map, _ = fetch_active_cb_map_with_status(force_refresh=force_refresh, timeout=timeout)
+    return cb_map
 
 
 def evaluate_cb_context(
@@ -155,7 +271,23 @@ def evaluate_cb_context(
 ) -> Dict[str, Any]:
     """Evaluate active CB chip status and arbitrage / put-option catalyst signals."""
     sid = str(stock_id or "").strip()
-    resolved_map = cb_map if cb_map is not None else fetch_active_cb_map()
+    if cb_map is not None:
+        resolved_map = cb_map
+        cb_meta = {"available": True, "source": "provided", "date": ""}
+    else:
+        resolved_map, cb_meta = fetch_active_cb_map_with_status()
+        if not cb_meta.get("available"):
+            return {
+                "has_active_cb": False,
+                "cb_available": False,
+                "status_code": "unavailable",
+                "tag": "⚠️ CB資料暫缺",
+                "short_tag": "⚠️CB資料暫缺",
+                "tone": "unknown",
+                "summary_text": "TPEx 可轉債官方資料與本地快取皆暫時無法取得，請勿視為無CB。",
+                "detail_compact": "CB資料暫缺",
+                "cbs": [],
+            }
     cbs = resolved_map.get(sid, []) if isinstance(resolved_map, dict) else []
 
     if not cbs:

@@ -61,9 +61,71 @@ def load_watchlist_ids() -> set:
     return ids
 
 
-def fetch_market_master() -> Dict[str, Dict[str, Any]]:
+def _roc7_to_iso(roc_s: str) -> str:
+    """Convert ROC date string like '1151221' or '115/12/21' to 'YYYY-MM-DD'."""
+    s = str(roc_s or "").strip().replace("/", "").replace("-", "")
+    if len(s) == 7 and s.isdigit():
+        return f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    return ""
+
+
+def _fetch_twse_mi_index_closes(anchor_date: str) -> Dict[str, Tuple[float, int]]:
+    """Fetch same-day TWSE close prices & volume (lots) from RWD MI_INDEX."""
+    ymd = str(anchor_date or "").strip().replace("-", "")
+    if len(ymd) != 8 or not ymd.isdigit():
+        return {}
+    url = f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={ymd}&type=ALLBUT0999&response=json"
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            payload = _fetch_json(url, timeout=20)
+            if not isinstance(payload, dict) or payload.get("stat") != "OK":
+                return {}
+            target_table = None
+            for tbl in payload.get("tables") or []:
+                if isinstance(tbl, dict) and "每日收盤行情" in str(tbl.get("title") or ""):
+                    target_table = tbl
+                    break
+            if not target_table:
+                return {}
+            fields = [str(f).strip() for f in (target_table.get("fields") or [])]
+            idx_code = fields.index("證券代號") if "證券代號" in fields else 0
+            idx_vol = fields.index("成交股數") if "成交股數" in fields else 2
+            idx_close = fields.index("收盤價") if "收盤價" in fields else 8
+            out: Dict[str, Tuple[float, int]] = {}
+            for row in target_table.get("data") or []:
+                if not isinstance(row, list) or len(row) <= max(idx_code, idx_vol, idx_close):
+                    continue
+                sid = str(row[idx_code]).strip()
+                if not _STOCK_CODE_RE.match(sid):
+                    continue
+                close_s = str(row[idx_close]).strip()
+                if not close_s or close_s in ("--", "-", "除權息", "除息", "除權"):
+                    continue
+                price = _fnum(close_s)
+                if price <= 0:
+                    continue
+                vol_lots = int(_fnum(row[idx_vol]) // 1000)
+                out[sid] = (price, vol_lots)
+            return out
+        except Exception as e:
+            last_exc = e
+            if attempt == 0:
+                time.sleep(1.0)
+    print(f"[WARN] TWSE MI_INDEX ({ymd}) 失敗: {last_exc}")
+    return {}
+
+
+def fetch_market_master(anchor_date: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
     """Fetch TWSE + TPEx regular stock master: name, market, capital_yi, close, vol_lots, CB badge."""
     master: Dict[str, Dict[str, Any]] = {}
+    target_d = str(anchor_date or "").strip()
+    if len(target_d) == 8 and target_d.isdigit():
+        target_d = f"{target_d[:4]}-{target_d[4:6]}-{target_d[6:8]}"
+    elif len(target_d) >= 10:
+        target_d = target_d[:10]
 
     # 1. Capital & Name
     try:
@@ -77,6 +139,7 @@ def fetch_market_master() -> Dict[str, Dict[str, Any]]:
                 "mkt": "市",
                 "cap_yi": round(_fnum(row.get("實收資本額")) / 1e8, 2),
                 "price": 0.0,
+                "price_date": "",
                 "vol_lots": 0,
                 "cbs": [],
             }
@@ -94,6 +157,7 @@ def fetch_market_master() -> Dict[str, Dict[str, Any]]:
                 "mkt": "櫃",
                 "cap_yi": round(_fnum(row.get("Paidin.Capital.NTDollars")) / 1e8, 2),
                 "price": 0.0,
+                "price_date": "",
                 "vol_lots": 0,
                 "cbs": [],
             }
@@ -101,77 +165,95 @@ def fetch_market_master() -> Dict[str, Dict[str, Any]]:
         print(f"[WARN] TPEx mopsfin_t187ap03_O 失敗: {e}")
 
     # 2. Latest close price & volume
+    openapi_date = ""
     try:
         for row in _fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"):
+            if not openapi_date and row.get("Date"):
+                openapi_date = _roc7_to_iso(str(row.get("Date")))
             sid = str(row.get("Code", "")).strip()
             if sid in master:
                 master[sid]["price"] = _fnum(row.get("ClosingPrice"))
+                master[sid]["price_date"] = openapi_date
                 master[sid]["vol_lots"] = int(_fnum(row.get("TradeVolume")) // 1000)
     except Exception as e:
         print(f"[WARN] TWSE STOCK_DAY_ALL 失敗: {e}")
 
+    if target_d and (not openapi_date or openapi_date < target_d):
+        mi_closes = _fetch_twse_mi_index_closes(target_d)
+        if mi_closes:
+            updated = 0
+            for sid, (price, vol_lots) in mi_closes.items():
+                if sid in master:
+                    master[sid]["price"] = price
+                    master[sid]["price_date"] = target_d
+                    master[sid]["vol_lots"] = vol_lots
+                    updated += 1
+            print(
+                f"[INFO] TWSE STOCK_DAY_ALL 基準日 ({openapi_date or '無'}) 落後目標日 ({target_d})，"
+                f"已改用 MI_INDEX 補齊 {updated} 檔當日收盤價"
+            )
+        else:
+            print(
+                f"[WARN] TWSE STOCK_DAY_ALL 基準日 ({openapi_date or '無'}) 落後目標日 ({target_d})，"
+                "且 MI_INDEX 無法取得當日收盤價"
+            )
+
+    tpex_date = ""
     try:
         for row in _fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"):
+            if not tpex_date and row.get("Date"):
+                tpex_date = _roc7_to_iso(str(row.get("Date")))
             sid = str(row.get("SecuritiesCompanyCode", "")).strip()
             if sid in master:
                 master[sid]["price"] = _fnum(row.get("Close"))
+                master[sid]["price_date"] = tpex_date
                 master[sid]["vol_lots"] = int(_fnum(row.get("TradingShares")) // 1000)
     except Exception as e:
         print(f"[WARN] TPEx daily_close_quotes 失敗: {e}")
 
-    # 3. Active CBs (1 call covers TWSE + TPEx)
+    # 3. Active CBs (with retries + local cache fallback + explicit availability status)
+    cb_map: Dict[str, List[Dict[str, Any]]] = {}
+    cb_meta: Dict[str, Any] = {"available": False, "source": "unavailable", "date": ""}
     try:
-        from src.cb_tracker import load_adjusted_conv_overrides
-        adj_overrides = load_adjusted_conv_overrides()
-        today_dt = datetime.datetime.now(TW_TZ).date()
-        today_ymd = today_dt.strftime("%Y%m%d")
-        for row in _fetch_json("https://www.tpex.org.tw/openapi/v1/bond_ISSBD5_data"):
-            sid = str(row.get("IssuerCode", "")).strip()
-            if sid not in master:
-                continue
-            currency = str(row.get("Currency") or "1").strip()
-            listing_status = str(row.get("ListingStatus") or "").strip()
-            bond_code = str(row.get("BondCode") or "").strip()
-            if currency != "1" or listing_status == "5" or not bond_code:
-                continue
-            out_amt = _fnum(row.get("OutstandingAmount"))
-            iss_amt = _fnum(row.get("IssueAmount"))
-            if out_amt <= 0:
-                continue
-            mat_raw = str(row.get("MaturityDate", "")).strip()
-            if len(mat_raw) == 8 and mat_raw.isdigit():
-                mat_d = datetime.date(int(mat_raw[:4]), int(mat_raw[4:6]), int(mat_raw[6:8]))
-                if mat_d < today_dt:
-                    continue
-            conv_start_raw = str(row.get("Conversion/ExchangePeriodStartDate", "")).strip()
-            is_locked = bool(
-                len(conv_start_raw) == 8 and conv_start_raw.isdigit() and conv_start_raw > today_ymd
-            )
-            iss_raw = str(row.get("IssueDate", "")).strip()
-            age_days = 9999
-            if len(iss_raw) == 8 and iss_raw.isdigit():
-                iss_d = datetime.date(int(iss_raw[:4]), int(iss_raw[4:6]), int(iss_raw[6:8]))
-                age_days = (today_dt - iss_d).days
-            init_conv = _fnum(row.get("Conversion/ExchangePriceAtIssuance"))
-            eff_conv = adj_overrides.get(bond_code, init_conv)
-            master[sid]["cbs"].append({
-                "bond_code": bond_code,
-                "name": str(row.get("ShortName", "")).strip(),
-                "out_yi": round(out_amt / 1e8, 1),
-                "rem_pct": round(out_amt / iss_amt * 100.0, 1) if iss_amt else 0.0,
-                "init_conv": init_conv,
-                "eff_conv": eff_conv,
-                "is_locked": is_locked,
-                "age_days": age_days,
-            })
+        from src.cb_tracker import fetch_active_cb_map_with_status
+        cb_map, cb_meta = fetch_active_cb_map_with_status()
     except Exception as e:
-        print(f"[WARN] TPEx CB bond_ISSBD5_data 失敗: {e}")
+        print(f"[WARN] 載入 CB 資料失敗: {e}")
+
+    cb_available = bool(cb_meta.get("available"))
+    cb_source = str(cb_meta.get("source") or "unavailable")
+    cb_cache_date = str(cb_meta.get("date") or "")
+    if cb_source == "cache":
+        print(f"[WARN] TPEx CB OpenAPI 連線異常，降級使用本地快取 (基準日: {cb_cache_date})")
+    elif not cb_available:
+        print("[WARN] TPEx CB OpenAPI 與本地快取皆無法取得，將如實標示為 ⚠️CB資料暫缺")
+
+    for sid, info in master.items():
+        info["cb_available"] = cb_available
+        info["cb_source"] = cb_source
+        info["cb_cache_date"] = cb_cache_date
+        raw_cbs = cb_map.get(sid) or []
+        info["cbs"] = [
+            {
+                "bond_code": c.get("bond_code", ""),
+                "name": c.get("short_name", ""),
+                "out_yi": round(float(c.get("outstanding_yi") or 0.0), 1),
+                "rem_pct": float(c.get("remaining_ratio") or 0.0),
+                "init_conv": float(c.get("init_conv_price") or 0.0),
+                "eff_conv": float(c.get("effective_conv_price") or c.get("init_conv_price") or 0.0),
+                "is_locked": bool(c.get("is_locked")),
+                "age_days": int(c.get("age_days") if c.get("age_days") is not None else 9999),
+            }
+            for c in raw_cbs
+        ]
 
     return master
 
 
 def classify_cb_badge(info: Dict[str, Any]) -> Tuple[str, str]:
     """Return (label, tone) for CB status per twse-chip-forensics v1.3."""
+    if info.get("cb_available") is False:
+        return "⚠️CB資料暫缺", "unknown"
     cbs = info.get("cbs") or []
     if not cbs:
         return "無CB", "clean"
@@ -349,6 +431,7 @@ def fetch_market_regime_0050(anchor_date: str) -> Dict[str, Any]:
         bias_v = round((close_v / ma20_v - 1.0) * 100.0, 2) if ma20_v > 0 else 0.0
         out = {
             "available": True,
+            "date": cs.index[-1].strftime("%Y-%m-%d"),
             "close": close_v,
             "ma20": ma20_v,
             "bias20": bias_v,
@@ -853,6 +936,7 @@ def _cb_pill(label: str, tone: str) -> str:
         "bull": ("#fef3c7", "#92400e"),
         "warn": ("#fff7ed", "#c2410c"),
         "danger": ("#fef2f2", "#b91c1c"),
+        "unknown": ("#fef3c7", "#92400e"),
         "neutral": ("#f3f4f6", "#4b5563"),
     }
     bg, fg = colors.get(tone, ("#f3f4f6", "#4b5563"))
@@ -1042,6 +1126,80 @@ def build_champion_3c(
     return out
 
 
+def inspect_report_data_quality(
+    anchor_date: str,
+    master: Dict[str, Dict[str, Any]],
+    displayed_items: List[Dict[str, Any]],
+    expected_tdcc_week: str = "",
+) -> Dict[str, Any]:
+    """Pre-publish Data Quality Gate: detect stale prices, CB outage/fallback, and stale TDCC weeks."""
+    warnings: List[str] = []
+    notices: List[str] = []
+
+    uniq_items: Dict[str, Dict[str, Any]] = {}
+    for x in displayed_items or []:
+        sid = str(x.get("sid") or "").strip()
+        if sid and sid not in uniq_items:
+            uniq_items[sid] = x
+
+    # 1. Price freshness & non-zero guard
+    stale_price_sids: List[str] = []
+    missing_price_sids: List[str] = []
+    for sid, it in uniq_items.items():
+        info = master.get(sid) or {}
+        price = float(info.get("price") or it.get("price") or 0.0)
+        p_date = str(info.get("price_date") or "").strip()
+        if price <= 0:
+            missing_price_sids.append(sid)
+        elif p_date and anchor_date and p_date < anchor_date:
+            stale_price_sids.append(sid)
+    if missing_price_sids:
+        warnings.append(f"{len(missing_price_sids)} 檔顯示標的缺少收盤價（{','.join(sorted(missing_price_sids)[:5])}）")
+    if stale_price_sids:
+        warnings.append(
+            f"{len(stale_price_sids)} 檔顯示標的收盤價基準日落後 {anchor_date}（{','.join(sorted(stale_price_sids)[:5])}）"
+        )
+
+    # 2. CB coverage & source transparency
+    cb_issuer_cnt = sum(1 for info in master.values() if info.get("cbs"))
+    sample_info = next(iter(master.values()), {})
+    cb_available = bool(sample_info.get("cb_available", cb_issuer_cnt > 0))
+    cb_source = str(sample_info.get("cb_source") or ("live" if cb_issuer_cnt > 0 else "unavailable"))
+    cb_cache_date = str(sample_info.get("cb_cache_date") or "")
+    if not cb_available or (master and cb_issuer_cnt == 0):
+        warnings.append("CB 資料暫缺，已標示為 ⚠️CB資料暫缺，絕不偽裝為無CB")
+    elif cb_source == "cache":
+        notices.append(f"CB 資料採本地快取降級，基準日 {cb_cache_date or '未知'}")
+
+    # 3. TDCC freshness guard
+    stale_tdcc_weeks: List[str] = []
+    if expected_tdcc_week:
+        for sid, it in uniq_items.items():
+            wk = str(it.get("tdcc_week") or "").strip()
+            if wk and wk < expected_tdcc_week:
+                stale_tdcc_weeks.append(wk)
+        if stale_tdcc_weeks:
+            min_wk = min(stale_tdcc_weeks)
+            warnings.append(
+                f"{len(stale_tdcc_weeks)} 檔顯示標的集保資料落後最新應發布週 {expected_tdcc_week}，最舊 {min_wk}"
+            )
+
+    return {
+        "ok": len(warnings) == 0,
+        "warnings": warnings,
+        "notices": notices,
+        "stats": {
+            "displayed_unique": len(uniq_items),
+            "stale_price_cnt": len(stale_price_sids),
+            "missing_price_cnt": len(missing_price_sids),
+            "stale_tdcc_cnt": len(stale_tdcc_weeks),
+            "cb_source": cb_source,
+            "cb_issuer_cnt": cb_issuer_cnt,
+            "expected_tdcc_week": expected_tdcc_week,
+        },
+    }
+
+
 def build_html_report(
     anchor_date: str,
     brokers_meta: List[Dict[str, Any]],
@@ -1055,6 +1213,7 @@ def build_html_report(
     master: Dict[str, Dict[str, Any]],
     tdcc_chart_payload: Optional[Dict[str, Dict[str, Any]]] = None,
     market_regime: Optional[Dict[str, Any]] = None,
+    data_quality: Optional[Dict[str, Any]] = None,
 ) -> str:
     tw_now = datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M")
     chart_map = tdcc_chart_payload or {}
@@ -1083,6 +1242,29 @@ def build_html_report(
             )
     else:
         regime_html = ""
+
+    dq = data_quality or {}
+    dq_warnings = dq.get("warnings") or []
+    dq_notices = dq.get("notices") or []
+    if dq_warnings:
+        dq_badge_txt = f"資料品質：⚠️ {len(dq_warnings)}項警示"
+        li_html = "".join(f"<li>{html.escape(w)}</li>" for w in dq_warnings + dq_notices)
+        dq_banner_html = (
+            f'<div class="dq-banner warn">'
+            f'<strong>⚠️ 資料品質警示（已主動揭露，禁止靜默掩蓋）</strong>'
+            f'<ul>{li_html}</ul></div>'
+        )
+    elif dq_notices:
+        dq_badge_txt = "資料品質：ℹ️ CB快取備援"
+        li_html = "".join(f"<li>{html.escape(n)}</li>" for n in dq_notices)
+        dq_banner_html = (
+            f'<div class="dq-banner info">'
+            f'<strong>ℹ️ 資料降級備援提示</strong>'
+            f'<ul>{li_html}</ul></div>'
+        )
+    else:
+        dq_badge_txt = "資料品質：✅ 價/CB/集保皆最新"
+        dq_banner_html = ""
 
     if champion_3c:
         hl_buy_title = "👑 3 秒結論：3C 黃金首選 Top 3（神算買進 × 鐵板保護／轉折吸籌）"
@@ -1158,6 +1340,10 @@ def build_html_report(
     .fbtn.active {{ background:#162238; color:#fff; border-color:#162238; }}
     .fbtn.tdcc-toggle.active {{ background:#b91c1c; border-color:#b91c1c; color:#fff; }}
     .fcount {{ margin-left:auto; font-size:0.76rem; color:var(--muted); font-weight:600; }}
+    .dq-banner {{ border-radius:10px; padding:10px 14px; margin:8px 0 10px; font-size:0.82rem; line-height:1.5; }}
+    .dq-banner.warn {{ background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }}
+    .dq-banner.info {{ background:#fffbeb; border:1px solid #fcd34d; color:#92400e; }}
+    .dq-banner ul {{ margin:4px 0 0 18px; padding:0; }}
     section.panel {{ background:var(--card); border-radius:12px; padding:14px; margin:12px 0; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow-x:auto; }}
     section.panel h2 {{ margin:0 0 10px; font-size:1.02rem; display:flex; align-items:center; gap:6px; }}
     table {{ width:100%; border-collapse:collapse; font-size:0.82rem; min-width:1080px; }}
@@ -1239,7 +1425,7 @@ def build_html_report(
         <h1>🕵️ 策略三：神算分點反向選股日報（由人找股）</h1>
         <a class="back" href="../../index.html">← 回戰報總覽</a>
       </div>
-      <div class="sub">交易基準日：{html.escape(anchor_date)}｜監控 {len(brokers_meta)} 家認證神算分點｜已排除 ETF｜含股本篩選與 TDCC 大戶/散戶趨勢｜產出時間：{tw_now}</div>
+      <div class="sub">交易基準日：{html.escape(anchor_date)}｜監控 {len(brokers_meta)} 家認證神算分點｜已排除 ETF｜含股本篩選與 TDCC 大戶/散戶趨勢｜{html.escape(dq_badge_txt)}｜產出時間：{tw_now}</div>
     </div>
   </header>
   <main class="wrap">
@@ -1255,6 +1441,7 @@ def build_html_report(
     </div>
 
     {regime_html}
+    {dq_banner_html}
 
     <div class="filterbar" id="filterBar">
       <span class="flbl">📏 股本篩選：</span>
@@ -1538,7 +1725,7 @@ def main():
     watchlist_ids = load_watchlist_ids()
     print(f"[INFO] 策略三反向掃描開始｜基準日={anchor}｜區間10D={start_10d}..{anchor}｜分點數={len(brokers_meta)}")
 
-    master = fetch_market_master()
+    master = fetch_market_master(anchor_date=anchor)
     print(f"[INFO] 已載入上市櫃一般股主檔：{len(master)} 檔")
 
     per_broker_1d: Dict[str, List[Dict[str, Any]]] = {}
@@ -1618,6 +1805,24 @@ def main():
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
 
+    expected_tdcc_week = ""
+    try:
+        from src.db import ChipDatabase
+        expected_tdcc_week = ChipDatabase.get_expected_tdcc_release_date()
+    except Exception:
+        pass
+    rendered_items = champion_3c + small_10d[:18] + small_1d[:12] + sells_10d[:15] + sells_1d[:10] + large_10d[:15]
+    data_quality = inspect_report_data_quality(
+        anchor, master, rendered_items, expected_tdcc_week=expected_tdcc_week
+    )
+    if data_quality["ok"] and not data_quality["notices"]:
+        print(f"[DATA_GATE] PASS｜顯示標的 {data_quality['stats']['displayed_unique']} 檔｜CB來源={data_quality['stats']['cb_source']}({data_quality['stats']['cb_issuer_cnt']}家)｜集保應發布週={expected_tdcc_week or '未定'}")
+    else:
+        for msg in data_quality["warnings"]:
+            print(f"[DATA_GATE] WARN: {msg}")
+        for msg in data_quality["notices"]:
+            print(f"[DATA_GATE] INFO: {msg}")
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ymd = anchor.replace("-", "")
     html_name = f"elite_broker_daily_{ymd}.html"
@@ -1627,6 +1832,7 @@ def main():
         per_broker_1d, per_broker_10d, master,
         tdcc_chart_payload=tdcc_chart_payload,
         market_regime=market_regime_public,
+        data_quality=data_quality,
     )
     html_path.write_text(html_content, encoding="utf-8")
 
@@ -1635,6 +1841,7 @@ def main():
         "report_href": f"reports/elite_radar/{html_name}",
         "broker_count": len(brokers_meta),
         "market_regime_0050": market_regime_public,
+        "data_quality": data_quality,
         "champion_3c": champion_3c[:8],
         "top_smallcap_buys": small_10d[:5],
         "top_1d_buys": small_1d[:5],

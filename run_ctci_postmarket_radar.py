@@ -94,17 +94,42 @@ def fetch_ctci_price_snapshot() -> Dict[str, Any]:
     ts_list = res.get("timestamp", [])
     q = res["indicators"]["quote"][0]
 
-    bars = []
+    bars_by_date: Dict[str, Dict[str, Any]] = {}
     for i, t in enumerate(ts_list):
         c = q.get("close", [None])[i]
         if c is None:
             continue
         dt = datetime.datetime.fromtimestamp(int(t), tz=TW_TZ).strftime("%Y-%m-%d")
         vol = int((q.get("volume", [0])[i] or 0) // 1000)
-        bars.append({"date": dt, "close": float(c), "vol_lots": vol})
+        bars_by_date[dt] = {"date": dt, "close": float(c), "vol_lots": vol}
 
+    # Cross-check & override recent closes with official TWSE STOCK_DAY to prevent Yahoo dropped bars
+    today_tw = datetime.datetime.now(TW_TZ).date()
+    check_months = [today_tw.strftime("%Y%m01")]
+    if today_tw.day <= 5:
+        prev_m = today_tw.replace(day=1) - datetime.timedelta(days=1)
+        check_months.insert(0, prev_m.strftime("%Y%m01"))
+    for ym01 in check_months:
+        try:
+            rj = requests.get(
+                f"https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={ym01}&stockNo={STOCK_ID}&response=json",
+                headers=HEADERS,
+                timeout=10,
+            ).json()
+            for row in rj.get("data", []):
+                if not row or len(row) < 7:
+                    continue
+                iso_d = roc_to_iso(str(row[0]).strip())
+                c_val = _clean_number(str(row[6]))
+                v_lots = int(_clean_number(str(row[1])) // 1000)
+                if iso_d and c_val > 0:
+                    bars_by_date[iso_d] = {"date": iso_d, "close": float(c_val), "vol_lots": v_lots}
+        except Exception as exc:
+            print(f"[WARN] TWSE STOCK_DAY 校準 {ym01} 略過: {exc}")
+
+    bars = [bars_by_date[d] for d in sorted(bars_by_date.keys())]
     if not bars:
-        raise RuntimeError("Yahoo Finance 未回傳 9933.TW 收盤資料")
+        raise RuntimeError("Yahoo Finance 與 TWSE 皆未回傳 9933 收盤資料")
 
     closes = [b["close"] for b in bars]
     last = bars[-1]

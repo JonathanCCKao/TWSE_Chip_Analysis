@@ -22,7 +22,11 @@ from run_elite_broker_calibration import (  # noqa: E402
     save_streak_state,
 )
 from run_elite_broker_radar import aggregate_signals, derive_action_advice, evaluate_tdcc_protection  # noqa: E402
-from run_intraday_line import apply_mis_to_twii  # noqa: E402
+from run_intraday_line import (  # noqa: E402
+    apply_mis_to_twii,
+    apply_realtime_quote_to_stock,
+    build_fallback_card_insights,
+)
 from src.portal_builder import build_portal_html  # noqa: E402
 
 
@@ -483,6 +487,85 @@ class TestEliteCalibration(unittest.TestCase):
         res_pre = apply_mis_to_twii(stale_pre, mis_t00, now_tw, "premarket")
         self.assertEqual(res_pre["price"], 39520.69)
         self.assertEqual(res_pre["prev_close"], 38437.38)
+
+    def test_intraday_3tier_quote_handles_mis_dash_and_recomputes_ma(self) -> None:
+        tz = datetime.timezone(datetime.timedelta(hours=8))
+        now_tw = datetime.datetime(2026, 12, 22, 10, 30, tzinfo=tz)
+        hist = [
+            ("2026-12-16", 53.0),
+            ("2026-12-17", 55.4),
+            ("2026-12-18", 56.9),
+            ("2026-12-21", 59.7),
+            ("2026-12-22", 59.8),
+        ]
+        yf_delayed = {
+            "symbol": "9933.TW",
+            "price": 59.8,
+            "prev_close": 59.7,
+            "open": 59.3,
+            "high": 59.9,
+            "low": 59.3,
+            "volume_lots": 1000,
+            "ma5": 56.96,
+            "ma20": 56.96,
+            "ma60": 56.96,
+            "trade_date": "2026-12-22",
+            "trade_time": "10:10",
+            "_hist_bars": hist,
+        }
+        mis_dash = {
+            "date": "20261222",
+            "time": "10:30:05",
+            "z": None,
+            "o": 59.3,
+            "h": 59.9,
+            "l": 58.8,
+            "y": 59.7,
+            "b1": 59.2,
+            "a1": 59.4,
+            "v": 2101,
+        }
+        cnyes_live = {
+            "date": "2026-12-22",
+            "time": "10:29",
+            "price": 59.4,
+            "prev_close": 59.7,
+            "high": 59.9,
+            "low": 58.8,
+            "volume_lots": 2102,
+        }
+
+        # Tier 1: MIS z is '-', cnyes takes over cleanly & recomputes MA5 using 59.4 (not 59.8)
+        r1 = apply_realtime_quote_to_stock(yf_delayed, cnyes_live, mis_dash, now_tw, "intraday")
+        self.assertEqual(r1["price"], 59.4)
+        self.assertEqual(r1["prev_close"], 59.7)
+        self.assertEqual(r1["open"], 59.3)
+        self.assertEqual(r1["volume_lots"], 2102)
+        self.assertEqual(r1["quote_source"], "cnyes")
+        self.assertFalse(r1["is_stale"])
+        self.assertEqual(r1["ma5"], round((53.0 + 55.4 + 56.9 + 59.7 + 59.4) / 5.0, 2))
+
+        # Tier 2: cnyes unavailable & MIS z is '-' -> uses MIS best bid (59.2), NOT delayed Yahoo (59.8)
+        r2 = apply_realtime_quote_to_stock(yf_delayed, None, mis_dash, now_tw, "intraday")
+        self.assertEqual(r2["price"], 59.2)
+        self.assertEqual(r2["quote_source"], "mis_orderbook")
+        self.assertFalse(r2["is_stale"])
+
+        # Tier 3: both live sources down -> flags is_stale=True
+        r3 = apply_realtime_quote_to_stock(yf_delayed, None, None, now_tw, "intraday")
+        self.assertTrue(r3["is_stale"])
+        self.assertEqual(r3["quote_source"], "yahoo_delayed")
+
+        # Fallback insight truncation keeps stop-loss price "58.5" intact (no mid-number chop)
+        row = {
+            **r1,
+            "stock_id": "9933",
+            "name": "中鼎",
+            "role": "hold",
+            "note": "已先出14張@59.5；剩6張趁60.8~62.5分批收割，跌破58.5全清",
+        }
+        fb = build_fallback_card_insights(now_tw, "intraday", None, [row], [], [])
+        self.assertIn("58.5", fb["stocks"]["9933"]["action"])
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -223,6 +224,12 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
             if meta_prev is not None and float(meta_prev) > 0:
                 prev_bar_close = float(meta_prev)
         prev_day_pct = round((closes[-2] - closes[-3]) / closes[-3] * 100, 2) if len(closes) >= 3 and closes[-3] else 0.0
+        dated_bars: List[Tuple[str, float]] = []
+        for t, c in zip(ts_list, raw_closes):
+            if c is None:
+                continue
+            bar_dt = datetime.datetime.fromtimestamp(int(t), tz=TW_TZ).strftime("%Y-%m-%d")
+            dated_bars.append((bar_dt, float(c)))
 
         return {
             "symbol": symbol,
@@ -239,6 +246,7 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
             "ma60": round(ma60, 2),
             "trade_date": last_dt.strftime("%Y-%m-%d") if last_dt else "",
             "trade_time": last_dt.strftime("%H:%M") if last_dt else "",
+            "_hist_bars": dated_bars[-65:],
         }
     except Exception as exc:
         print(f"[WARN] Yahoo Finance {symbol} 失敗: {exc}")
@@ -266,8 +274,26 @@ def fetch_us_overnight_snapshot() -> List[Dict[str, Any]]:
     return out
 
 
+def _parse_pos_float(val: Any) -> Optional[float]:
+    try:
+        v = float(str(val).replace(",", "").strip())
+        return v if v > 0 else None
+    except Exception:
+        return None
+
+
+def _first_book_price(raw: Any) -> Optional[float]:
+    if not raw or not isinstance(raw, str):
+        return None
+    for part in raw.split("_"):
+        v = _parse_pos_float(part)
+        if v is not None:
+            return v
+    return None
+
+
 def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
-    """Best-effort TWSE MIS snapshot (short timeout; seamlessly degrades if unavailable)."""
+    """Best-effort TWSE MIS snapshot with 1 retry and best bid/ask fallback parsing."""
     ch_parts: List[str] = []
     for sid in stock_ids:
         if sid == "t00":
@@ -278,38 +304,213 @@ def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     channels = "|".join(ch_parts)
     url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch={channels}&json=1&delay=0"
     out: Dict[str, Dict[str, Any]] = {}
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=5)
-        if r.status_code != 200:
+    for attempt in range(2):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=6)
+            if r.status_code != 200:
+                if attempt == 0:
+                    time.sleep(0.4)
+                    continue
+                return out
+            for item in r.json().get("msgArray", []):
+                code = str(item.get("c", "")).strip()
+                if not code:
+                    continue
+
+                def _num(val: Any) -> Optional[float]:
+                    try:
+                        return float(str(val).replace(",", "")) if val not in (None, "", "-") else None
+                    except Exception:
+                        return None
+
+                z_val, o_val, y_val = _num(item.get("z")), _num(item.get("o")), _num(item.get("y"))
+                b1_val = _first_book_price(item.get("b"))
+                a1_val = _first_book_price(item.get("a"))
+                if z_val is None and o_val is None and y_val is None and b1_val is None and a1_val is None:
+                    continue
+                prev = out.get(code)
+                if prev is not None:
+                    prev_score = (2 if prev.get("z") is not None else 0) + (1 if (prev.get("b1") or prev.get("y")) else 0)
+                    curr_score = (2 if z_val is not None else 0) + (1 if (b1_val or y_val) else 0)
+                    if curr_score < prev_score:
+                        continue
+                out[code] = {
+                    "date": str(item.get("d", "")),
+                    "time": str(item.get("t", "")),
+                    "z": z_val,
+                    "o": o_val,
+                    "h": _num(item.get("h")),
+                    "l": _num(item.get("l")),
+                    "y": y_val,
+                    "b1": b1_val,
+                    "a1": a1_val,
+                    "v": int(_num(item.get("v")) or 0),
+                }
             return out
-        for item in r.json().get("msgArray", []):
-            code = str(item.get("c", "")).strip()
-            if not code:
+        except Exception as exc:
+            if attempt == 0:
+                time.sleep(0.4)
                 continue
+            print(f"[INFO] TWSE MIS 略過 ({exc})")
+    return out
 
-            def _num(val: Any) -> Optional[float]:
-                try:
-                    return float(str(val).replace(",", "")) if val not in (None, "", "-") else None
-                except Exception:
-                    return None
 
-            z_val, o_val, y_val = _num(item.get("z")), _num(item.get("o")), _num(item.get("y"))
-            if z_val is None and o_val is None and y_val is None:
+def fetch_cnyes_realtime_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Fetch zero-delay real-time TWSE/TPEx index & stock quotes from Anue (cnyes) API."""
+    codes = ["TWS:TSE01:INDEX"] + [f"TWS:{sid}:STOCK" for sid in stock_ids if sid and sid != "t00"]
+    url = "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/" + ",".join(codes)
+    out: Dict[str, Dict[str, Any]] = {}
+    for attempt in range(2):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=6)
+            if r.status_code != 200:
+                if attempt == 0:
+                    time.sleep(0.4)
+                    continue
+                return out
+            for item in r.json().get("data", []):
+                raw_code = str(item.get("200010") or "").strip()
+                if not raw_code:
+                    continue
+                key = "t00" if raw_code == "TSE01" else raw_code
+                price = _parse_pos_float(item.get("6"))
+                prev_close = _parse_pos_float(item.get("21"))
+                if price is None and prev_close is None:
+                    continue
+                ts_val = item.get("200007")
+                date_str = ""
+                time_str = ""
+                if ts_val:
+                    try:
+                        dt = datetime.datetime.fromtimestamp(int(ts_val), tz=TW_TZ)
+                        date_str = dt.strftime("%Y-%m-%d")
+                        time_str = dt.strftime("%H:%M")
+                    except Exception:
+                        pass
+                vol_lots = 0
+                if key != "t00":
+                    raw_vol = item.get("800001")
+                    try:
+                        vol_lots = int(float(str(raw_vol or 0).replace(",", "")))
+                    except Exception:
+                        vol_lots = 0
+                out[key] = {
+                    "date": date_str,
+                    "time": time_str,
+                    "price": round(price, 2) if price is not None else None,
+                    "prev_close": round(prev_close, 2) if prev_close is not None else None,
+                    "high": _parse_pos_float(item.get("12")),
+                    "low": _parse_pos_float(item.get("13")),
+                    "volume_lots": vol_lots,
+                }
+            return out
+        except Exception as exc:
+            if attempt == 0:
+                time.sleep(0.4)
                 continue
-            if code in out and out[code].get("z") is not None and z_val is None:
-                continue
-            out[code] = {
-                "date": str(item.get("d", "")),
-                "time": str(item.get("t", "")),
-                "z": z_val,
-                "o": o_val,
-                "h": _num(item.get("h")),
-                "l": _num(item.get("l")),
-                "y": y_val,
-                "v": int(_num(item.get("v")) or 0),
-            }
-    except Exception as exc:
-        print(f"[INFO] TWSE MIS 略過 ({exc})")
+            print(f"[INFO] 鉅亨即時報價略過 ({exc})")
+    return out
+
+
+def _recompute_mas(
+    hist_bars: List[Tuple[str, float]],
+    today_iso: str,
+    live_price: float,
+    prev_close: float,
+) -> Tuple[float, float, float]:
+    """Recompute 5/20/60MA from prior daily closes + healed prev_close + live_price."""
+    prior = [float(c) for d, c in hist_bars if d < today_iso and c is not None]
+    if prev_close > 0:
+        if not prior or abs(prior[-1] - prev_close) / prev_close > 0.002:
+            prior.append(float(prev_close))
+    calc = prior + [float(live_price)]
+    ma5 = round(sum(calc[-5:]) / min(5, len(calc)), 2)
+    ma20 = round(sum(calc[-20:]) / min(20, len(calc)), 2)
+    ma60 = round(sum(calc[-60:]) / min(60, len(calc)), 2)
+    return ma5, ma20, ma60
+
+
+def apply_realtime_quote_to_stock(
+    yf_data: Dict[str, Any],
+    cnyes_q: Optional[Dict[str, Any]],
+    mis_q: Optional[Dict[str, Any]],
+    now_tw: datetime.datetime,
+    slot: str,
+) -> Dict[str, Any]:
+    """Merge 3-tier quotes (MIS z -> cnyes -> MIS b1/a1 -> Yahoo delayed) & recompute MAs."""
+    today_compact = now_tw.strftime("%Y%m%d")
+    today_iso = now_tw.strftime("%Y-%m-%d")
+    out = dict(yf_data)
+    out["is_stale"] = False
+    out["quote_source"] = "yahoo"
+
+    mis_ok = bool(mis_q and mis_q.get("date") == today_compact)
+    cnyes_ok = bool(cnyes_q and cnyes_q.get("date") == today_iso and (cnyes_q.get("price") or 0) > 0)
+
+    if slot != "premarket":
+        if mis_ok and mis_q.get("z") is not None:
+            out["price"] = round(float(mis_q["z"]), 2)
+            out["quote_source"] = "mis_z"
+        elif cnyes_ok:
+            out["price"] = round(float(cnyes_q["price"]), 2)
+            out["quote_source"] = "cnyes"
+        elif mis_ok and (mis_q.get("b1") is not None or mis_q.get("a1") is not None):
+            fallback_book = mis_q["b1"] if mis_q.get("b1") is not None else mis_q["a1"]
+            out["price"] = round(float(fallback_book), 2)
+            out["quote_source"] = "mis_orderbook"
+        else:
+            out["quote_source"] = "yahoo_delayed"
+            out["is_stale"] = True
+
+        if mis_ok and mis_q.get("y") is not None:
+            out["prev_close"] = round(float(mis_q["y"]), 2)
+        elif cnyes_ok and cnyes_q.get("prev_close") is not None:
+            out["prev_close"] = round(float(cnyes_q["prev_close"]), 2)
+
+        if mis_ok and mis_q.get("o") is not None:
+            out["open"] = round(float(mis_q["o"]), 2)
+
+        if mis_ok and mis_q.get("h") is not None:
+            out["high"] = round(float(mis_q["h"]), 2)
+        elif cnyes_ok and cnyes_q.get("high") is not None:
+            out["high"] = round(float(cnyes_q["high"]), 2)
+
+        if mis_ok and mis_q.get("l") is not None:
+            out["low"] = round(float(mis_q["l"]), 2)
+        elif cnyes_ok and cnyes_q.get("low") is not None:
+            out["low"] = round(float(cnyes_q["low"]), 2)
+
+        mis_v = int(mis_q.get("v") or 0) if mis_ok else 0
+        cnyes_v = int(cnyes_q.get("volume_lots") or 0) if cnyes_ok else 0
+        if max(mis_v, cnyes_v) > 0:
+            out["volume_lots"] = max(mis_v, cnyes_v)
+
+        if mis_ok or cnyes_ok:
+            out["trade_date"] = today_iso
+            if out["quote_source"] == "cnyes" and cnyes_q.get("time"):
+                out["trade_time"] = str(cnyes_q["time"])[:5]
+            elif mis_ok and mis_q.get("time"):
+                out["trade_time"] = str(mis_q["time"])[:5]
+
+        hist_bars = out.get("_hist_bars") or []
+        if hist_bars:
+            ma5, ma20, ma60 = _recompute_mas(hist_bars, today_iso, float(out["price"]), float(out["prev_close"]))
+            out["ma5"], out["ma20"], out["ma60"] = ma5, ma20, ma60
+    else:
+        ref_y = None
+        if mis_ok and mis_q.get("y") is not None:
+            ref_y = round(float(mis_q["y"]), 2)
+        elif cnyes_ok and cnyes_q.get("prev_close") is not None:
+            ref_y = round(float(cnyes_q["prev_close"]), 2)
+        if ref_y and ref_y > 0 and out.get("trade_date", "") < today_iso and abs(float(out.get("price") or 0) - ref_y) > 0.05:
+            out["prev_close"] = round(float(out["price"]), 2)
+            out["price"] = ref_y
+            out["quote_source"] = "official_y"
+            hist_bars = out.get("_hist_bars") or []
+            if hist_bars:
+                ma5, ma20, ma60 = _recompute_mas(hist_bars, today_iso, float(out["price"]), float(out["prev_close"]))
+                out["ma5"], out["ma20"], out["ma60"] = ma5, ma20, ma60
+
     return out
 
 
@@ -318,14 +519,15 @@ def apply_mis_to_twii(
     mis_t00: Optional[Dict[str, Any]],
     now_tw: datetime.datetime,
     slot: str,
+    cnyes_twii: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Override Yahoo ^TWII with official TWSE MIS t00 quote to prevent stale/missing prev_close."""
-    if not mis_t00:
-        return twii
+    """Override Yahoo ^TWII with official TWSE MIS t00 / cnyes real-time index to prevent stale/missing prev_close."""
     today_compact = now_tw.strftime("%Y%m%d")
     today_iso = now_tw.strftime("%Y-%m-%d")
+    mis_ok = bool(mis_t00 and mis_t00.get("date") == today_compact)
+    cnyes_ok = bool(cnyes_twii and cnyes_twii.get("date") == today_iso and (cnyes_twii.get("price") or 0) > 0)
 
-    if slot != "premarket" and mis_t00.get("date") == today_compact:
+    if slot != "premarket" and (mis_ok or cnyes_ok):
         out = dict(twii) if twii else {
             "symbol": "^TWII",
             "price": 0.0,
@@ -333,37 +535,70 @@ def apply_mis_to_twii(
             "trade_date": today_iso,
             "trade_time": "",
         }
-        if mis_t00.get("z") is not None:
+        out["is_stale"] = False
+        if mis_ok and mis_t00.get("z") is not None:
             out["price"] = round(float(mis_t00["z"]), 2)
-        if mis_t00.get("y") is not None:
+            out["quote_source"] = "mis_z"
+        elif cnyes_ok:
+            out["price"] = round(float(cnyes_twii["price"]), 2)
+            out["quote_source"] = "cnyes"
+        else:
+            out["quote_source"] = "yahoo_delayed"
+            out["is_stale"] = True
+
+        if mis_ok and mis_t00.get("y") is not None:
             out["prev_close"] = round(float(mis_t00["y"]), 2)
-        if mis_t00.get("o") is not None:
+        elif cnyes_ok and cnyes_twii.get("prev_close") is not None:
+            out["prev_close"] = round(float(cnyes_twii["prev_close"]), 2)
+
+        if mis_ok and mis_t00.get("o") is not None:
             out["open"] = round(float(mis_t00["o"]), 2)
-        if mis_t00.get("h") is not None:
+        if mis_ok and mis_t00.get("h") is not None:
             out["high"] = round(float(mis_t00["h"]), 2)
-        if mis_t00.get("l") is not None:
+        elif cnyes_ok and cnyes_twii.get("high") is not None:
+            out["high"] = round(float(cnyes_twii["high"]), 2)
+        if mis_ok and mis_t00.get("l") is not None:
             out["low"] = round(float(mis_t00["l"]), 2)
+        elif cnyes_ok and cnyes_twii.get("low") is not None:
+            out["low"] = round(float(cnyes_twii["low"]), 2)
+
         out["trade_date"] = today_iso
-        if mis_t00.get("time"):
+        if out.get("quote_source") == "cnyes" and cnyes_twii.get("time"):
+            out["trade_time"] = str(cnyes_twii["time"])[:5]
+        elif mis_ok and mis_t00.get("time"):
             out["trade_time"] = str(mis_t00["time"])[:5]
         return out
 
-    if slot == "premarket" and mis_t00.get("date") == today_compact and mis_t00.get("y") is not None:
-        ref_y = round(float(mis_t00["y"]), 2)
-        if twii is None:
-            return {
-                "symbol": "^TWII",
-                "price": ref_y,
-                "prev_close": ref_y,
-                "trade_date": today_iso,
-                "trade_time": "",
-            }
-        if twii.get("trade_date", "") < today_iso and abs(float(twii.get("price") or 0.0) - ref_y) > 1.0:
-            out = dict(twii)
-            out["prev_close"] = round(float(twii["price"]), 2)
-            out["price"] = ref_y
-            return out
+    if slot == "premarket":
+        ref_y = None
+        if mis_ok and mis_t00.get("y") is not None:
+            ref_y = round(float(mis_t00["y"]), 2)
+        elif cnyes_ok and cnyes_twii.get("prev_close") is not None:
+            ref_y = round(float(cnyes_twii["prev_close"]), 2)
+        if ref_y is not None:
+            if twii is None:
+                return {
+                    "symbol": "^TWII",
+                    "price": ref_y,
+                    "prev_close": ref_y,
+                    "trade_date": today_iso,
+                    "trade_time": "",
+                    "is_stale": False,
+                    "quote_source": "official_y",
+                }
+            if twii.get("trade_date", "") < today_iso and abs(float(twii.get("price") or 0.0) - ref_y) > 1.0:
+                out = dict(twii)
+                out["prev_close"] = round(float(twii["price"]), 2)
+                out["price"] = ref_y
+                out["is_stale"] = False
+                out["quote_source"] = "official_y"
+                return out
 
+    if twii is not None and slot != "premarket":
+        out = dict(twii)
+        out["is_stale"] = True
+        out["quote_source"] = "yahoo_delayed"
+        return out
     return twii
 
 
@@ -467,6 +702,7 @@ def is_twse_trading_day(
     today_tw: datetime.date,
     twii: Optional[Dict[str, Any]],
     mis_map: Dict[str, Dict[str, Any]],
+    cnyes_map: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> bool:
     """Check whether today (TW time) has active market data."""
     today_iso = today_tw.strftime("%Y-%m-%d")
@@ -477,6 +713,10 @@ def is_twse_trading_day(
     for info in mis_map.values():
         if info.get("date") == today_compact and info.get("o") is not None:
             return True
+    if cnyes_map:
+        for info in cnyes_map.values():
+            if info.get("date") == today_iso and (info.get("price") or 0) > 0:
+                return True
     return False
 
 
@@ -828,7 +1068,14 @@ def build_fallback_card_insights(
 
         raw_note = (s.get("note") or "").strip()
         if raw_note:
-            action = raw_note if len(raw_note) <= 34 else raw_note[:33] + "…"
+            if len(raw_note) <= 56:
+                action = raw_note
+            else:
+                cut_idx = max(raw_note.rfind("；", 0, 56), raw_note.rfind("，", 0, 56))
+                if cut_idx >= 24:
+                    action = raw_note[:cut_idx]
+                else:
+                    action = raw_note[:55] + "…"
         elif s.get("role") == "watch_buy":
             action = f"觀察5MA({s.get('ma5')})與月線({s.get('ma20')})支撐"
         else:
@@ -943,11 +1190,22 @@ def generate_ai_card_insights(
   "footer_note": "1句最重要的個股新聞或盤後籌碼提醒（<=42字，無則回傳 \"\"）"
 }}"""
 
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config={"response_mime_type": "application/json"},
-        )
+        resp = None
+        last_ai_exc: Optional[Exception] = None
+        for ai_attempt in range(2):
+            try:
+                resp = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+                break
+            except Exception as ai_exc:
+                last_ai_exc = ai_exc
+                if ai_attempt == 0:
+                    time.sleep(1.0)
+        if resp is None:
+            raise last_ai_exc if last_ai_exc else RuntimeError("Gemini empty response")
         raw = (resp.text or "").strip()
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
         parsed = json.loads(raw)
@@ -1078,6 +1336,11 @@ def build_flex_dashboard(
     movers = sorted(enriched, key=lambda x: abs(x["_pct"]), reverse=True)
     movers_str = " ".join(f"{m['name']}{m['_pct']:+.1f}%" for m in movers)
     alt_text = f"{slot_icon} {'｜'.join(alt_parts)}"
+    has_stale_quote = bool(
+        (twii and twii.get("is_stale")) or any(s.get("is_stale") for s in enriched)
+    )
+    if has_stale_quote:
+        alt_text = f"{alt_text} ⚠️部分報價延遲"
     if ctci_media and ctci_media.get("active") and ctci_media.get("has_bullish"):
         alt_text = f"{alt_text}｜🚨中鼎出現利多新聞"
     if movers_str:
@@ -1187,6 +1450,8 @@ def build_flex_dashboard(
             )
 
     market_summary = (insights.get("market_summary") or "").strip() or "盤中即時追蹤中"
+    if has_stale_quote and "報價" not in market_summary:
+        market_summary = f"⚠️ 部分報價來源延遲｜{market_summary}"
     header_contents.append(
         {
             "type": "text",
@@ -1508,11 +1773,17 @@ def main():
 
     twii = fetch_yahoo_quote_and_mas("^TWII")
     mis_map = fetch_twse_mis_snapshot(["t00"] + stock_ids + ["0050"])
-    twii = apply_mis_to_twii(twii, mis_map.get("t00"), now_tw, slot)
+    cnyes_map = fetch_cnyes_realtime_snapshot(stock_ids)
+    twii = apply_mis_to_twii(twii, mis_map.get("t00"), now_tw, slot, cnyes_twii=cnyes_map.get("t00"))
 
-    if slot != "premarket" and not args.force and not is_twse_trading_day(now_tw.date(), twii, mis_map):
+    if slot != "premarket" and not args.force and not is_twse_trading_day(now_tw.date(), twii, mis_map, cnyes_map=cnyes_map):
         print(f"⏸️ 今日 ({now_tw.strftime('%Y-%m-%d')}) 非台股交易日或尚未開盤，自動略過 LINE 推播。")
         return
+
+    if twii:
+        t_chg = float(twii["price"]) - float(twii["prev_close"])
+        t_pct = (t_chg / float(twii["prev_close"]) * 100.0) if twii.get("prev_close") else 0.0
+        print(f"[QUOTE] t00 加權 src={twii.get('quote_source','yahoo')} price={twii['price']:.2f} prev={twii['prev_close']:.2f} ({t_chg:+.2f}/{t_pct:+.2f}%) t={twii.get('trade_time','')}")
 
     us_overnight = fetch_us_overnight_snapshot() if slot == "premarket" else None
 
@@ -1522,18 +1793,15 @@ def main():
         yf_data = fetch_yahoo_quote_and_mas(f"{sid}.TW") or fetch_yahoo_quote_and_mas(f"{sid}.TWO")
         if not yf_data:
             continue
-        mis = mis_map.get(sid)
-        if slot != "premarket" and mis and mis.get("date") == now_tw.strftime("%Y%m%d"):
-            if mis.get("z") is not None:
-                yf_data["price"] = round(mis["z"], 2)
-            if mis.get("y") is not None:
-                yf_data["prev_close"] = round(mis["y"], 2)
-            if mis.get("h") is not None:
-                yf_data["high"] = round(mis["h"], 2)
-            if mis.get("l") is not None:
-                yf_data["low"] = round(mis["l"], 2)
-            if mis.get("v"):
-                yf_data["volume_lots"] = int(mis["v"])
+        yf_data = apply_realtime_quote_to_stock(
+            yf_data, cnyes_map.get(sid), mis_map.get(sid), now_tw, slot
+        )
+        print(
+            f"[QUOTE] {sid} {item.get('name','')} src={yf_data.get('quote_source')} "
+            f"price={yf_data['price']:.2f} prev={yf_data['prev_close']:.2f} "
+            f"open={yf_data.get('open')} vol={yf_data.get('volume_lots')} "
+            f"ma5={yf_data.get('ma5')} ma20={yf_data.get('ma20')} t={yf_data.get('trade_time','')}"
+        )
         row = {**item, **yf_data}
         row["intraday_ignition"] = evaluate_intraday_ignition(row, now_tw, slot)
         stock_rows.append(row)

@@ -284,15 +284,18 @@ def evaluate_ctci_radar(
     passed_count = sum(1 for c in (margin_cond, cb_cond, broker_cond) if c == "pass")
     ma60 = float(price_info.get("ma60") or 0.0)
 
-    if margin_cond == "warn" or broker_cond == "warn":
+    if margin_cond == "warn" or broker_cond == "warn" or cb_cond == "warn":
         signal_level = "red"
         verdict_label = "🔴 過熱警戒"
         verdict_color = "#D93025"
         tint_bg = "#FEF2F2"
         tint_fg = "#991B1B"
         tint_bd = "#FECACA"
-        action_hint = "勿追高接回！逢早盤急拉宜先調節，等融資大減與券償降溫。"
-    elif margin_cond == "pass" and (cb_cond == "pass" or broker_cond == "pass"):
+        if cb_cond == "warn" and margin_cond != "warn" and broker_cond != "warn":
+            action_hint = "CB 券償套利壓盤仍強！勿急著接回，靜待券償單日降至 100 張以下且 5 日降溫。"
+        else:
+            action_hint = "勿追高接回！逢早盤急拉宜先調節，等融資大減與券償降溫。"
+    elif margin_cond == "pass" and cb_cond != "warn" and (cb_cond == "pass" or broker_cond == "pass"):
         signal_level = "green"
         verdict_label = "🟢 觸底亮燈"
         verdict_color = "#15803D"

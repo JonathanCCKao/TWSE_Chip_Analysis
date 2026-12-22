@@ -24,16 +24,36 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
     "high_zone_bias60_pct": 8.0,
     # 分點行為
     "day_trader_ratio": 5.0,
+    "ignition_day_trader_ratio": 15.0,
     "fake_foreign_ratio": 4.0,
     "swing_lock_net_conc": 3.0,
     "trust_buy_lots": 200,
+}
+
+_THRESHOLD_ALIASES = {
+    "inst_strong_net_min": ("inst_min_lots", False),
+    "inst_strong_vol_pct": ("inst_vol_pct", True),
+    "margin_notable_min": ("margin_min_lots", False),
+    "margin_notable_vol_pct": ("margin_vol_pct", True),
+    "day_trader_ratio_min": ("day_trader_ratio", False),
 }
 
 
 def merge_thresholds(custom: Optional[Dict[str, Any]]) -> Dict[str, float]:
     th = dict(DEFAULT_THRESHOLDS)
     if custom:
-        th.update({k: v for k, v in custom.items() if k in th})
+        for k, v in custom.items():
+            if k in th:
+                th[k] = v
+            elif k in _THRESHOLD_ALIASES:
+                target_k, is_pct_ratio = _THRESHOLD_ALIASES[k]
+                try:
+                    fv = float(v)
+                    if is_pct_ratio and 0 < fv <= 1.0:
+                        fv = round(fv * 100.0, 4)
+                    th[target_k] = fv
+                except Exception:
+                    continue
     return th
 
 
@@ -285,7 +305,6 @@ def classify_volume_ignition(metrics: Dict[str, Any], th: Dict[str, float]) -> D
         s["broker_name"]
         for s in swing_masters
         if s.get("is_1y_certified")
-        and s.get("action") == "SELL"
         and (s.get("net_5d", 0) <= -15 or s.get("net_1d", 0) <= -10)
     ]
 
@@ -320,7 +339,7 @@ def classify_volume_ignition(metrics: Dict[str, Any], th: Dict[str, float]) -> D
             else None
         )
         is_dt_heavy = (
-            day_trader_ratio >= th.get("day_trader_ratio", 15.0)
+            day_trader_ratio >= th.get("ignition_day_trader_ratio", 15.0)
             or (dt_ratio is not None and float(dt_ratio) >= 50.0)
             or (real_vol_ratio_prev5 is not None and real_vol_ratio_prev5 < 1.3)
         )

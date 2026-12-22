@@ -26,6 +26,7 @@ from src.collector import (
 from src.db import ChipDatabase
 from src.quant import QuantEngine
 from src.broker_kb import BrokerKnowledgeBase
+from src.custom_broker_watch import evaluate_custom_broker_alerts
 from src.reporter import ChipReporter
 from src.signals import fmt_price
 from src.stock_resolver import StockResolver, load_watchlist
@@ -239,6 +240,14 @@ def run(
             force_refresh=force_refresh,
         )
         metrics["broker_kb"] = kb_result
+
+        # 知識庫已寫入當日 broker_daily_ledger，重算專屬關鍵分點雷達以確保使用最新 T-0 帳本
+        metrics["custom_broker_watch"] = evaluate_custom_broker_alerts(
+            stock_id,
+            windows_metrics=metrics.get("windows_metrics"),
+            db=db,
+            anchor_date=effective_trade_date,
+        )
 
         # 若邏輯自我驗證發現某位波段高手處於「主升段左側早賣/短線被軋」或「左側早買/短線套牢」，同步於宏觀訊號補充說明
         for b_sum in kb_result.get("brokers", []):

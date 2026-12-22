@@ -3,7 +3,7 @@ import io
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 import requests
@@ -251,9 +251,10 @@ def _passes_dual_track_strict(
 
 
 def evaluate_market_regime(df_0050: Optional[pd.DataFrame]) -> Dict[str, Any]:
-    """判定台股大盤（以 0050 為基準）是否站上 20MA 多頭濾網。"""
+    """判定台股大盤（以 0050 為基準）是否站上 20MA 多頭濾網；缺資料採失敗保守 (is_bull=False)。"""
     if df_0050 is None or len(df_0050) < 20:
-        return {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
+        logger.warning("⚠️ 無法取得 0050 20MA 資料，大盤濾網採保守防禦 (is_bull=False)")
+        return {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     closes = df_0050["Close"].astype(float)
     close_now = float(closes.iloc[-1])
     ma20_now = float(closes.rolling(20).mean().iloc[-1])
@@ -261,6 +262,7 @@ def evaluate_market_regime(df_0050: Optional[pd.DataFrame]) -> Dict[str, Any]:
     dt_str = df_0050.index[-1].strftime("%Y-%m-%d") if hasattr(df_0050.index[-1], "strftime") else str(df_0050.index[-1])[:10]
     return {
         "is_bull": bool(close_now >= ma20_now),
+        "available": True,
         "close": round(close_now, 2),
         "ma20": round(ma20_now, 2),
         "bias20": bias20,
@@ -391,13 +393,15 @@ def screen_potential_stocks(
         dt_info = fetch_day_trading_ratio(sid, trade_date=ref_trade_date)
         dt_lots = dt_info.get("day_trade_lots", 0) if dt_info else 0
         dt_date_str = dt_info.get("iso_date", "") if dt_info else ""
-        dt_day_vol = latest_vol_lots
+        dt_day_vol = 0.0
+        dt_aligned = False
         if dt_date_str:
             pos_dt = df.index.searchsorted(pd.to_datetime(dt_date_str), side="right") - 1
             if 0 <= pos_dt < len(vols_lots) and df.index[pos_dt].strftime("%Y-%m-%d") == dt_date_str:
                 dt_day_vol = float(vols_lots.iloc[pos_dt])
-        dt_ratio = round(dt_lots / dt_day_vol * 100.0, 1) if (dt_info and dt_day_vol > 0) else None
-        net_non_dt_lots = max(0, round(dt_day_vol - dt_lots)) if dt_info else round(latest_vol_lots)
+                dt_aligned = True
+        dt_ratio = round(dt_lots / dt_day_vol * 100.0, 1) if (dt_info and dt_aligned and dt_day_vol > 0) else None
+        net_non_dt_lots = max(0, round(dt_day_vol - dt_lots)) if (dt_info and dt_aligned and dt_day_vol > 0) else round(latest_vol_lots)
         # 真實留倉量相較 20 日均量比（扣當沖）
         real_vol_ratio = round((net_non_dt_lots / vol_20d_avg), 2) if vol_20d_avg > 0 else vol_ratio
 
@@ -579,12 +583,17 @@ def screen_floor_rebound_alerts(
         # 檢查 chips.db 是否已有認證「買底神手 / 巨鱷」
         bottom_masters: List[str] = []
         try:
-            cached_bt = db.get_smart_broker_backtest(sid) or {}
-            for rec in cached_bt.get("records", []):
+            cached_bt = db.get_smart_broker_backtest(sid)
+            bt_recs = (
+                cached_bt
+                if isinstance(cached_bt, list)
+                else (cached_bt.get("records", []) if isinstance(cached_bt, dict) else [])
+            )
+            for rec in bt_recs:
                 if rec.get("role_type") == "BOTTOM_BUYER" or rec.get("is_wave_whale"):
                     bottom_masters.append(f"{rec['broker_name']}({rec.get('buy_win_rate', 0):.0f}%)")
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(f"讀取 {sid} 買底神手回測快取失敗: {exc}")
 
         score = 50.0 + min(20.0, abs(min(bias60, 0.0))) + min(15.0, o200_4w * 4.0) + (15.0 if bottom_masters else 0.0)
         cb_ctx = evaluate_cb_context(sid, current_price=round(price, 2), cb_map=cb_map) if sid in cb_map else {}
@@ -631,6 +640,10 @@ def enrich_top_candidates_with_brokers(
             pass
     cb_map = fetch_active_cb_map()
 
+    tw_now = datetime.now(timezone(timedelta(hours=8)))
+    end_d = tw_now.strftime("%Y-%m-%d")
+    start_d = (tw_now - timedelta(days=30)).strftime("%Y-%m-%d")
+
     for it in candidates[:top_n]:
         sid = it["stock_id"]
         tags: List[str] = list(it.get("stage2_tags") or [])
@@ -639,8 +652,8 @@ def enrich_top_candidates_with_brokers(
         company_city = get_company_city(sid)
 
         try:
-            res = fetch_historical_range_brokers(sid, 20)
-            buy_top = (res or {}).get("BUY", [])[:5]
+            res = fetch_historical_range_brokers(sid, start_d, end_d)
+            buy_top = (res or {}).get("top_buyers", [])[:5]
             geo_names = []
             pure_names = []
             for b in buy_top:
@@ -661,12 +674,16 @@ def enrich_top_candidates_with_brokers(
                 tags.append("🆕純囤貨")
                 details.append(f"純囤貨:{','.join(pure_names[:2])}")
                 delta_score += 6.0
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(f"Stage2 分點驗證失敗 ({sid}): {exc}")
 
         try:
-            cached_bt = db.get_smart_broker_backtest(sid) or {}
-            recs = cached_bt.get("records", [])
+            cached_bt = db.get_smart_broker_backtest(sid)
+            recs = (
+                cached_bt
+                if isinstance(cached_bt, list)
+                else (cached_bt.get("records", []) if isinstance(cached_bt, dict) else [])
+            )
             b_masters = [r["broker_name"] for r in recs if r.get("role_type") == "BOTTOM_BUYER" or r.get("is_wave_whale")]
             harvest_warn = any((r.get("wave_inventory") or {}).get("harvest_alert") for r in recs)
             if b_masters:
@@ -676,8 +693,8 @@ def enrich_top_candidates_with_brokers(
             if harvest_warn:
                 tags.append("🚨高檔收割警戒")
                 delta_score -= 10.0
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(f"Stage2 回測快取讀取失敗 ({sid}): {exc}")
 
         if sid in cb_map:
             try:

@@ -664,6 +664,7 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
         ymd = check_dt.strftime("%Y%m%d")
         if ymd not in _DAY_TRADE_CACHE:
             day_map: Dict[str, int] = {}
+            # 1) TWSE 上市 TWTB4U
             try:
                 r = _safe_get(
                     f"https://www.twse.com.tw/exchangeReport/TWTB4U?response=json&date={ymd}",
@@ -681,10 +682,28 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
                                         day_map[sid] = round(_clean_number(row[3]) / 1000)
             except Exception as e:
                 logger.debug(f"TWTB4U ({ymd}) 讀取失敗: {e}")
+            # 2) TPEx 上櫃 intraday/stat (補齊上櫃當沖量，避免 3293/3491 失真成 0%)
+            try:
+                tp_r = requests.post(
+                    "https://www.tpex.org.tw/www/zh-tw/intraday/stat",
+                    data={"type": "Daily", "date": check_dt.strftime("%Y/%m/%d"), "response": "json"},
+                    headers=headers,
+                    timeout=10,
+                )
+                if tp_r.status_code == 200:
+                    tp_j = tp_r.json()
+                    tables = tp_j.get("tables", [])
+                    if len(tables) >= 2:
+                        for row in tables[1].get("data", []):
+                            if len(row) >= 4:
+                                sid = str(row[0]).strip()
+                                if sid and sid not in day_map:
+                                    day_map[sid] = round(_clean_number(str(row[3])) / 1000)
+            except Exception as e:
+                logger.debug(f"TPEx intraday/stat ({ymd}) 讀取失敗: {e}")
+            # 僅在取得有效資料時寫入快取，避免暫時性逾時毒化整個程序
             if day_map:
                 _DAY_TRADE_CACHE[ymd] = {"iso_date": check_dt.strftime("%Y-%m-%d"), "data": day_map}
-            else:
-                _DAY_TRADE_CACHE[ymd] = {}
 
         cached = _DAY_TRADE_CACHE.get(ymd) or {}
         if cached and stock_id in cached.get("data", {}):
@@ -693,15 +712,19 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
                 "day_trade_lots": cached["data"][stock_id],
             }
 
-    # 備援：若 www.twse.com.tw 在雲端環境連線受限，改由 FinMind 取得當日沖銷張數
+    # 備援：若 TWSE/TPEx 官方源連線受限，改由 FinMind（嚴格限定 end_date 並排除 Volume=0 占位列）
     try:
         start_s = (base_dt - _td(days=7)).strftime("%Y-%m-%d")
+        end_s = base_dt.strftime("%Y-%m-%d")
         fm_r = _safe_get(
-            f"https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDayTrading&data_id={stock_id}&start_date={start_s}",
+            f"https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDayTrading&data_id={stock_id}&start_date={start_s}&end_date={end_s}",
             timeout=12, retries=1
         )
         if fm_r and fm_r.status_code == 200:
-            fm_data = fm_r.json().get("data", [])
+            fm_data = [
+                row for row in (fm_r.json().get("data", []) or [])
+                if str(row.get("date", "")) <= end_s and _clean_number(str(row.get("Volume", 0))) > 0
+            ]
             if fm_data:
                 latest_fm = fm_data[-1]
                 return {

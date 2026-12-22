@@ -253,8 +253,14 @@ def generate_screener_html(
     history_health: List[Dict[str, Any]] = None,
     hot_industries: List[Any] = None,
 ) -> Path:
-    mr = market_regime or {"is_bull": True, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
-    if mr["is_bull"]:
+    mr = market_regime or {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
+    if mr.get("available") is False:
+        regime_banner = (
+            '<div style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:12px 16px;'
+            'border-radius:10px;margin-bottom:18px;font-weight:700;">'
+            '⚠️ 大盤多空濾網資料缺漏（無法取得 0050 收盤）— 依保守防禦原則暫停自動匯出嚴選清單，請人工確認大盤位階。</div>'
+        )
+    elif mr["is_bull"]:
         regime_banner = (
             f'<div style="background:#f0fdf4;border:1px solid #86efac;color:#166534;padding:12px 16px;'
             f'border-radius:10px;margin-bottom:18px;font-weight:700;">'

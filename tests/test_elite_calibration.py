@@ -567,6 +567,179 @@ class TestEliteCalibration(unittest.TestCase):
         fb = build_fallback_card_insights(now_tw, "intraday", None, [row], [], [])
         self.assertIn("58.5", fb["stocks"]["9933"]["action"])
 
+    def test_p0_screener_broker_enrichment_and_market_regime_fail_closed(self) -> None:
+        from src.screener import enrich_top_candidates_with_brokers, evaluate_market_regime, screen_floor_rebound_alerts
+
+        # 1) Market regime fails closed when 0050 data missing
+        mr = evaluate_market_regime(None)
+        self.assertFalse(mr["is_bull"])
+        self.assertFalse(mr["available"])
+
+        # 2) enrich_top_candidates_with_brokers works with 3-arg fetch_historical_range_brokers + list backtest
+        class _ListBTDB:
+            def get_smart_broker_backtest(self, sid):
+                return [{"broker_name": "凱基-台中", "role_type": "BOTTOM_BUYER", "buy_win_rate": 78.0, "wave_inventory": {"harvest_alert": True}}]
+            def get_tdcc_weekly_history(self, sid, limit=12):
+                return [
+                    {"week_date": "2026-11-06", "over_200_ratio": 40.0, "under_10_ratio": 30.0},
+                    {"week_date": "2026-11-13", "over_200_ratio": 40.5, "under_10_ratio": 29.6},
+                    {"week_date": "2026-11-20", "over_200_ratio": 41.0, "under_10_ratio": 29.2},
+                    {"week_date": "2026-11-27", "over_200_ratio": 41.5, "under_10_ratio": 28.8},
+                    {"week_date": "2026-12-04", "over_200_ratio": 42.1, "under_10_ratio": 28.2},
+                ]
+
+        fake_brokers = {
+            "top_buyers": [
+                {"broker_name": "元大-竹科", "buy_shares": 100, "sell_shares": 5, "net_shares": 95},
+            ],
+            "top_sellers": [],
+        }
+        cands = [{"stock_id": "2330", "stock_name": "台積電", "price": 100.0, "score": 60.0}]
+        with patch("src.screener.fetch_historical_range_brokers", return_value=fake_brokers) as mock_fb, \
+             patch("src.screener.fetch_active_cb_map", return_value={}), \
+             patch("src.screener.get_company_city", return_value="新竹"):
+            out = enrich_top_candidates_with_brokers(_ListBTDB(), cands, top_n=1)
+        self.assertEqual(mock_fb.call_count, 1)
+        self.assertEqual(len(mock_fb.call_args.args), 3)  # (sid, start_date, end_date)
+        tags = out[0]["stage2_tags"]
+        self.assertIn("🆕純囤貨", tags)
+        self.assertIn("🎯買底神手", tags)
+        self.assertIn("🚨高檔收割警戒", tags)
+
+        # 3) screen_floor_rebound_alerts accepts list return from get_smart_broker_backtest
+        idx = pd.bdate_range("2026-08-01", periods=70)
+        closes = [100.0] * 60 + [85.0 - i * 0.3 for i in range(10)]
+        df_floor = pd.DataFrame({"Close": closes, "Volume": [800_000.0] * 70}, index=idx)
+        alerts = screen_floor_rebound_alerts(_ListBTDB(), {"9999": {"stock_name": "地板測試", "etfs": []}}, {"9999": df_floor})
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("凱基-台中(78%)", alerts[0]["bottom_masters"])
+
+    def test_p0_nuxt_etf_parser_resolves_dedup_weights(self) -> None:
+        from src.etf_pool import _parse_nuxt_etf_holdings
+
+        # Simulate Nuxt 3 devalue flat array where two stocks share weight=0.2 (index 1)
+        arr = [
+            "root",
+            0.2,
+            "stock",
+            "future",
+            "3045", "台灣大",
+            "4904", "遠傳",
+            "TX:2027", "台指期",
+            "0050", "sector",
+            {"code": 4, "name": 5, "weight": 1, "assetType": 2},
+            {"code": 6, "name": 7, "weight": 1, "assetType": 2},
+            {"code": 8, "name": 9, "weight": 1, "assetType": 3},
+            {"code": 10, "name": 11, "weight": 1, "assetType": 2},
+        ]
+        html_doc = f'<script type="application/json" id="__NUXT_DATA__">{json.dumps(arr, ensure_ascii=False)}</script>'
+        parsed = _parse_nuxt_etf_holdings(html_doc)
+        self.assertEqual([x["stock_id"] for x in parsed], ["3045", "4904"])
+        self.assertEqual([x["weight"] for x in parsed], [0.2, 0.2])
+
+    def test_p0_ctci_radar_cb_warn_blocks_green(self) -> None:
+        from run_ctci_postmarket_radar import evaluate_ctci_radar
+
+        v = evaluate_ctci_radar(
+            price_info={"ma60": 50.0},
+            margin_info={"margin_diff": -900, "margin_diff_3d": -1600, "short_repay_today": 250, "short_repay_5d": 800},
+            cb_ctx={},
+            broker_moves={"富邦-基隆": 500},
+        )
+        self.assertEqual(v["signal_level"], "red")
+        self.assertIn("過熱警戒", v["verdict_label"])
+        self.assertIn("券償", v["action_hint"])
+
+    def test_p0_cb_lockup_and_adjusted_conv_guard(self) -> None:
+        from src.cb_tracker import evaluate_cb_context
+
+        # Locked CB -> lockup (NOT arbitrage_pressure even if deep ITM)
+        locked_map = {
+            "2316": [{
+                "bond_code": "23161", "short_name": "楠梓電一",
+                "issue_yi": 35.0, "outstanding_yi": 35.0, "remaining_ratio": 100.0,
+                "init_conv_price": 50.0, "effective_conv_price": 50.0,
+                "is_locked": True, "conv_start_date": "2027-01-22", "put_date": "2028-10-22",
+            }]
+        }
+        r_lock = evaluate_cb_context("2316", current_price=80.0, cb_map=locked_map)
+        self.assertEqual(r_lock["status_code"], "lockup")
+
+        # 9933-style partially converted CB (rem=68.3%, init=51.8, adj=43.6) at price=55.0 -> arbitrage_pressure, NOT put_catalyst
+        adj_map = {
+            "9933": [{
+                "bond_code": "99332", "short_name": "中鼎二",
+                "issue_yi": 60.0, "outstanding_yi": 41.0, "remaining_ratio": 68.3,
+                "init_conv_price": 51.8, "effective_conv_price": 43.6,
+                "is_locked": False, "conv_start_date": "2024-10-24", "put_date": "2027-07-23",
+            }]
+        }
+        r_arb = evaluate_cb_context("9933", current_price=55.0, margin_data={"short_repay_5d": 10}, cb_map=adj_map)
+        self.assertEqual(r_arb["status_code"], "arbitrage_pressure")
+
+    def test_p0_signals_aliases_and_custom_broker_5d_sell_preserved(self) -> None:
+        from src.signals import merge_thresholds
+        from src.custom_broker_watch import evaluate_custom_broker_alerts
+
+        th = merge_thresholds({
+            "inst_strong_net_min": 300,
+            "inst_strong_vol_pct": 0.05,
+            "margin_notable_min": 80,
+            "margin_notable_vol_pct": 0.02,
+            "day_trader_ratio_min": 3.0,
+        })
+        self.assertEqual(th["inst_min_lots"], 300.0)
+        self.assertEqual(th["inst_vol_pct"], 5.0)
+        self.assertEqual(th["margin_min_lots"], 80.0)
+        self.assertEqual(th["margin_vol_pct"], 2.0)
+        self.assertEqual(th["day_trader_ratio"], 3.0)
+        self.assertEqual(th["ignition_day_trader_ratio"], 15.0)
+
+        # Sell-top broker with empty on_buy_action: 5D -1300 + 1D +200 MUST still trigger 5D danger alert!
+        reg = {
+            "9933": {
+                "dna_label": "test",
+                "summary_rule": "test",
+                "brokers": [{
+                    "broker_name": "華南永昌-彰化",
+                    "min_1d_lots": 100,
+                    "min_5d_lots": 300,
+                    "on_buy_action": "",
+                    "on_sell_action": "高檔倒貨警戒",
+                    "on_sell_tone": "danger",
+                }],
+            }
+        }
+        win_m = {
+            1: {"top_buyers": [{"broker_name": "華南永昌-彰化", "net_shares": 200}], "top_sellers": []},
+            5: {"top_buyers": [], "top_sellers": [{"broker_name": "華南永昌-彰化", "net_shares": 1300}]},
+        }
+        res = evaluate_custom_broker_alerts("9933", windows_metrics=win_m, registry=reg)
+        self.assertEqual(len(res["alerts"]), 1)
+        self.assertEqual(res["alerts"][0]["direction"], "SELL")
+        self.assertEqual(res["alerts"][0]["tone"], "danger")
+
+    def test_p0_elite_radar_no_unenriched_leapfrog(self) -> None:
+        from run_elite_broker_radar import apply_tdcc_to_items
+
+        items = [
+            {"sid": "1111", "score": 120.0, "net_wan": 5000.0, "cb_tone": "clean", "broker_count": 2, "purity": 70.0},
+            {"sid": "2222", "score": 110.0, "net_wan": 4000.0, "cb_tone": "clean", "broker_count": 2, "purity": 70.0},
+        ]
+        tdcc_map = {
+            "1111": {
+                "available": True, "tdcc_label": "⚠️ 散戶浮額重", "tdcc_tone": "retail",
+                "tdcc_week": "2026-12-18", "o200_ratio": 55.0, "o200_4w": -1.0,
+                "o200_12w": -2.0, "o200_26w": -3.0, "o200_pos": 20.0,
+                "u10_ratio": 25.0, "u10_4w": 1.0, "u10_cnt_pos": 95.0,
+                "u10_cnt_4w_pct": 5.0, "u10_cnt_12w_pct": 12.0, "u10_cnt_26w_pct": 25.0,
+            }
+        }
+        apply_tdcc_to_items(items, tdcc_map, is_buy=True, resort=True)
+        # 1111 drops to 95.0, yet unenriched 2222 (110.0, unknown) MUST NOT leapfrog ahead of it
+        self.assertEqual(items[0]["sid"], "1111")
+        self.assertEqual(items[1]["sid"], "2222")
+
 
 if __name__ == "__main__":
     unittest.main()

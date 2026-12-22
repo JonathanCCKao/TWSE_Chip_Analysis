@@ -1,7 +1,8 @@
 import calendar
+import json
 import re
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 import requests
 
@@ -25,15 +26,66 @@ DEFAULT_ETF_POOL = [
     {"code": "00733", "name": "富邦臺灣中小", "style": "中小型成長"},
 ]
 
-# 若無法即時取得 0050 權重清單時的備援台灣市值前 20 大權值股
-FALLBACK_MEGA_CAP_IDS = {
+# 若無法即時取得 0050 權重清單時的備援台灣市值前 20 大權值股 (依市值排序)
+FALLBACK_MEGA_CAP_IDS = [
     "2330", "2454", "2317", "2308", "3711", "1303", "2891", "2881", "2303", "3037",
     "2882", "3017", "2887", "2345", "2885", "2382", "2412", "2884", "2327", "2886",
-}
+]
+_STOCK_CODE_RE = re.compile(r"^[1-9]\d{3}$")
+_TW_TZ = timezone(timedelta(hours=8))
+
+
+def _parse_nuxt_etf_holdings(html_text: str) -> List[Dict[str, Any]]:
+    """Parse Nuxt 3 `__NUXT_DATA__` devalue flat-array payload into exact stock holdings."""
+    m = re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', html_text, flags=re.S)
+    if not m:
+        return []
+    try:
+        arr = json.loads(m.group(1))
+    except Exception:
+        return []
+    if not isinstance(arr, list):
+        return []
+
+    def _resolve(val: Any, depth: int = 0) -> Any:
+        if depth >= 6:
+            return val
+        if isinstance(val, int) and not isinstance(val, bool) and 0 <= val < len(arr):
+            return _resolve(arr[val], depth + 1)
+        return val
+
+    seen = set()
+    items: List[Dict[str, Any]] = []
+    for el in arr:
+        if not isinstance(el, dict):
+            continue
+        if not ("code" in el and "name" in el and "weight" in el and "assetType" in el):
+            continue
+        asset_type = str(_resolve(el.get("assetType")) or "").strip().lower()
+        if asset_type != "stock":
+            continue
+        code = str(_resolve(el.get("code")) or "").strip()
+        if not _STOCK_CODE_RE.match(code) or code in seen:
+            continue
+        name = str(_resolve(el.get("name")) or "").strip()
+        raw_w = _resolve(el.get("weight"))
+        try:
+            w = float(raw_w)
+        except Exception:
+            continue
+        if w <= 0 or w > 95:
+            continue
+        seen.add(code)
+        items.append({
+            "stock_id": code,
+            "stock_name": name,
+            "weight": round(w, 2),
+        })
+    return items
 
 
 def _fetch_etf_from_etfinfo(etf_code: str) -> List[Dict[str, Any]]:
-    """從 etfinfo.tw 頁面內嵌 Nuxt 資料解析完整成分股清單"""
+    """從 etfinfo.tw 頁面內嵌 Nuxt `__NUXT_DATA__` 資料解析完整成分股清單"""
     url = f"https://www.etfinfo.tw/etf/{etf_code}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -43,14 +95,17 @@ def _fetch_etf_from_etfinfo(etf_code: str) -> List[Dict[str, Any]]:
         if r.status_code != 200:
             logger.warning(f"抓取 ETF {etf_code} 失敗: HTTP {r.status_code}")
             return []
-        # Nuxt payload 格式: "3017","奇鋐",3.97
-        matches = re.findall(r'"(\d{4})","([^"]{1,20})",([\d.]+)', r.text)
+        nuxt_items = _parse_nuxt_etf_holdings(r.text)
+        if nuxt_items:
+            return nuxt_items
+        # 僅在頁面無 __NUXT_DATA__ 時退回正則備援並強制過濾合法台股代碼
+        logger.warning(f"ETF {etf_code} 未找到 __NUXT_DATA__，改用正則備援解析（可能漏抓相同權重個股）")
+        matches = re.findall(r'"([1-9]\d{3})","([^"]{1,20})",([\d.]+)', r.text)
         seen = set()
         items: List[Dict[str, Any]] = []
         for code, name, weight_str in matches:
             if code in seen:
                 continue
-            # 過濾掉明顯非個股的年份數字 (如 2025, 2026)
             if code.startswith(("19", "20")) and len(name) <= 1:
                 continue
             try:
@@ -71,22 +126,33 @@ def _fetch_etf_from_etfinfo(etf_code: str) -> List[Dict[str, Any]]:
         return []
 
 
+def _prev_month_str(now_tw: datetime) -> str:
+    first = now_tw.replace(day=1)
+    return (first - timedelta(days=1)).strftime("%Y-%m")
+
+
 def load_mega_cap_exclusions(
     db: ChipDatabase,
     top_n: int = 20,
     force_refresh: bool = False,
 ) -> set:
-    """以 0050 權重前 top_n 大成分股作為台灣超大型權值股排除清單（按月快取）。"""
+    """以 0050 權重前 top_n 大成分股作為台灣超大型權值股排除清單（按月快取，UTC+8）。"""
     if top_n <= 0:
         return set()
-    month_str = datetime.now().strftime("%Y-%m")
+    now_tw = datetime.now(_TW_TZ)
+    month_str = now_tw.strftime("%Y-%m")
     items = None if force_refresh else db.get_etf_constituents_cache("0050", month_str)
     if items is None:
         items = _fetch_etf_from_etfinfo("0050")
         if items:
             db.save_etf_constituents_cache("0050", month_str, items)
+        else:
+            prev_m = _prev_month_str(now_tw)
+            items = db.get_etf_constituents_cache("0050", prev_m)
+            if items:
+                logger.warning(f"⚠️ 無法更新 0050 ({month_str})，暫用上月快取 ({prev_m})")
     if not items:
-        return set(FALLBACK_MEGA_CAP_IDS)
+        return set(FALLBACK_MEGA_CAP_IDS[:top_n])
     ranked = sorted(items, key=lambda x: float(x.get("weight", 0.0)), reverse=True)
     return {str(it["stock_id"]).strip() for it in ranked[:top_n]}
 
@@ -102,7 +168,9 @@ def load_etf_universe(
     每月自動重新檢視更新成分股清單，並可自動排除台灣市值前 N 大超大型權值股。
     """
     etf_defs = etfs or DEFAULT_ETF_POOL
-    month_str = datetime.now().strftime("%Y-%m")
+    now_tw = datetime.now(_TW_TZ)
+    month_str = now_tw.strftime("%Y-%m")
+    prev_m = _prev_month_str(now_tw)
     mega_cap_ids = load_mega_cap_exclusions(db, top_n=exclude_mega_cap_top_n, force_refresh=force_refresh)
     universe: Dict[str, Dict[str, Any]] = {}
     etf_stats: List[Dict[str, Any]] = []
@@ -116,6 +184,11 @@ def load_etf_universe(
             items = _fetch_etf_from_etfinfo(code)
             if items:
                 db.save_etf_constituents_cache(code, month_str, items)
+            else:
+                prev_items = db.get_etf_constituents_cache(code, prev_m)
+                if prev_items:
+                    logger.warning(f"⚠️ ETF {code} 本月抓取失敗，降級沿用上月快取 ({prev_m}, {len(prev_items)} 檔)")
+                    items = prev_items
         else:
             logger.info(f"⚡ [ETF Pool Cache] {code} {e['name']} 命中 {month_str} 快取 ({len(items)} 檔)")
 

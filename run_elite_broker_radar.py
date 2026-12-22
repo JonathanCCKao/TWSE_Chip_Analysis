@@ -121,10 +121,18 @@ def fetch_market_master() -> Dict[str, Dict[str, Any]]:
 
     # 3. Active CBs (1 call covers TWSE + TPEx)
     try:
+        from src.cb_tracker import load_adjusted_conv_overrides
+        adj_overrides = load_adjusted_conv_overrides()
         today_dt = datetime.datetime.now(TW_TZ).date()
+        today_ymd = today_dt.strftime("%Y%m%d")
         for row in _fetch_json("https://www.tpex.org.tw/openapi/v1/bond_ISSBD5_data"):
             sid = str(row.get("IssuerCode", "")).strip()
             if sid not in master:
+                continue
+            currency = str(row.get("Currency") or "1").strip()
+            listing_status = str(row.get("ListingStatus") or "").strip()
+            bond_code = str(row.get("BondCode") or "").strip()
+            if currency != "1" or listing_status == "5" or not bond_code:
                 continue
             out_amt = _fnum(row.get("OutstandingAmount"))
             iss_amt = _fnum(row.get("IssueAmount"))
@@ -135,16 +143,25 @@ def fetch_market_master() -> Dict[str, Dict[str, Any]]:
                 mat_d = datetime.date(int(mat_raw[:4]), int(mat_raw[4:6]), int(mat_raw[6:8]))
                 if mat_d < today_dt:
                     continue
+            conv_start_raw = str(row.get("Conversion/ExchangePeriodStartDate", "")).strip()
+            is_locked = bool(
+                len(conv_start_raw) == 8 and conv_start_raw.isdigit() and conv_start_raw > today_ymd
+            )
             iss_raw = str(row.get("IssueDate", "")).strip()
             age_days = 9999
             if len(iss_raw) == 8 and iss_raw.isdigit():
                 iss_d = datetime.date(int(iss_raw[:4]), int(iss_raw[4:6]), int(iss_raw[6:8]))
                 age_days = (today_dt - iss_d).days
+            init_conv = _fnum(row.get("Conversion/ExchangePriceAtIssuance"))
+            eff_conv = adj_overrides.get(bond_code, init_conv)
             master[sid]["cbs"].append({
+                "bond_code": bond_code,
                 "name": str(row.get("ShortName", "")).strip(),
                 "out_yi": round(out_amt / 1e8, 1),
                 "rem_pct": round(out_amt / iss_amt * 100.0, 1) if iss_amt else 0.0,
-                "init_conv": _fnum(row.get("Conversion/ExchangePriceAtIssuance")),
+                "init_conv": init_conv,
+                "eff_conv": eff_conv,
+                "is_locked": is_locked,
                 "age_days": age_days,
             })
     except Exception as e:
@@ -158,22 +175,27 @@ def classify_cb_badge(info: Dict[str, Any]) -> Tuple[str, str]:
     cbs = info.get("cbs") or []
     if not cbs:
         return "無CB", "clean"
+    unlocked = [cb for cb in cbs if not cb.get("is_locked")]
+    if not unlocked:
+        return "🔒CB閉鎖期", "neutral"
     price = float(info.get("price") or 0.0)
     has_deep_otm_new = False
     has_itm = False
     has_catalyst = False
     all_cleared = True
-    for cb in cbs:
+    for cb in unlocked:
         rem = cb["rem_pct"]
-        conv = cb["init_conv"]
+        init_conv = cb.get("init_conv") or 0.0
+        conv = cb.get("eff_conv") or init_conv
         ratio = (price / conv) if (price > 0 and conv > 0) else 0.0
+        init_ratio = (price / init_conv) if (price > 0 and init_conv > 0) else 0.0
         if rem >= 25.0:
             all_cleared = False
         if rem >= 95.0 and cb["age_days"] <= 365 and 0 < ratio < 0.70:
             has_deep_otm_new = True
-        elif rem >= 30.0 and ratio >= 1.15:
+        elif rem >= 30.0 and (ratio >= 1.15 or (rem <= 85.0 and init_ratio >= 1.05)):
             has_itm = True
-        elif rem >= 40.0 and 0.80 <= ratio <= 1.08:
+        elif rem >= 40.0 and 0.80 <= ratio <= 1.08 and not (rem <= 85.0 and ratio >= 1.02):
             has_catalyst = True
     if has_deep_otm_new:
         return "⚠️新發CB深套", "danger"
@@ -576,7 +598,7 @@ def apply_tdcc_to_items(
         x["action_tone"] = tone
         x["action_reason"] = reason
     if resort:
-        items.sort(key=lambda x: (-x["score"], -abs(x["net_wan"])))
+        items.sort(key=lambda x: (0 if x.get("tdcc_tone") != "unknown" else 1, -x["score"], -abs(x["net_wan"])))
 
 
 def derive_action_advice(item: Dict[str, Any], is_buy: bool) -> Tuple[str, str, str]:
@@ -1491,9 +1513,9 @@ def main():
     small_10d, large_10d, sells_10d = aggregate_signals(per_broker_10d, master, watchlist_ids, today_1d_map=today_1d_tot)
     small_1d, _, sells_1d = aggregate_signals(per_broker_1d, master, watchlist_ids, today_1d_map=today_1d_tot)
 
-    # Fallback yfinance VWAP ONLY for displayed rows still missing exact c=E lots
-    miss_10d = [x for x in (small_10d[:18] + large_10d[:15] + sells_10d[:15]) if x.get("avg_cost") is None]
-    miss_1d = [x for x in (small_1d[:12] + sells_1d[:10]) if x.get("avg_cost") is None]
+    # Fallback yfinance VWAP for expanded pre-resort buffer still missing exact c=E lots
+    miss_10d = [x for x in (small_10d[:30] + large_10d[:25] + sells_10d[:20]) if x.get("avg_cost") is None]
+    miss_1d = [x for x in (small_1d[:20] + sells_1d[:15]) if x.get("avg_cost") is None]
     fb_10d = fetch_fallback_vwap_map(miss_10d, anchor, is_1d=False)
     fb_1d = fetch_fallback_vwap_map(miss_1d, anchor, is_1d=True)
     if fb_10d or fb_1d:
@@ -1504,8 +1526,8 @@ def main():
     apply_cost_and_advice(small_1d, is_buy=True, fallback_vwap=fb_1d, fallback_label="當日估")
     apply_cost_and_advice(sells_1d, is_buy=False, fallback_vwap=fb_1d, fallback_label="當日估")
 
-    # Enrich displayed stocks with TDCC >200 lots vs <10 lots chip protection & 4-axis chart payload
-    displayed_all = small_10d[:18] + small_1d[:12] + sells_10d[:15] + sells_1d[:10] + large_10d[:15]
+    # Enrich expanded pre-resort buffer with TDCC chip protection & 4-axis chart payload
+    displayed_all = small_10d[:30] + small_1d[:20] + sells_10d[:20] + sells_1d[:15] + large_10d[:25]
     tdcc_summary_map, tdcc_chart_payload = enrich_tdcc_and_charts(displayed_all, anchor)
     apply_tdcc_to_items(small_10d, tdcc_summary_map, is_buy=True, resort=True)
     apply_tdcc_to_items(large_10d, tdcc_summary_map, is_buy=True, resort=True)

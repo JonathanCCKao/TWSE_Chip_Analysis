@@ -88,6 +88,15 @@ def _query_db_broker_1d_5d(
                 (stock_id,),
             ).fetchall()
         dates = [str(r[0]) for r in d_rows if r and r[0]]
+        if anchor_date and dates:
+            try:
+                anchor_dt = datetime.date.fromisoformat(str(anchor_date)[:10])
+                dates = [
+                    d for d in dates
+                    if (anchor_dt - datetime.date.fromisoformat(d[:10])).days <= 14
+                ]
+            except Exception:
+                pass
         if not dates:
             return d1_map, d5_map
         latest_d = dates[0]
@@ -177,6 +186,18 @@ def evaluate_custom_broker_alerts(
         else:
             action = str(cfg.get("on_sell_action") or "").strip()
             tone = str(cfg.get("on_sell_tone") or "warn").strip()
+
+        # 若單日反向小動作沒有設定行動，但近 5 日已觸發反向警報（如賣頂高手 5D 大賣後 1D 小買），仍保留 5D 警報
+        if not action and hit_1d and hit_5d:
+            alt_dir = "BUY" if net_5d > 0 else "SELL"
+            if alt_dir != direction:
+                direction = alt_dir
+                if direction == "BUY":
+                    action = str(cfg.get("on_buy_action") or "").strip()
+                    tone = str(cfg.get("on_buy_tone") or "bull").strip()
+                else:
+                    action = str(cfg.get("on_sell_action") or "").strip()
+                    tone = str(cfg.get("on_sell_tone") or "warn").strip()
 
         if not action:
             continue

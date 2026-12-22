@@ -1230,8 +1230,12 @@ class QuantEngine:
             )
             certified_desks = cached_certified
             certified_names = {c["broker_name"] for c in certified_desks}
-            # 20D 基準直接命中快取累計張數
-            disc_stats[20] = sum(c.get("net_shares_20d", 0) for c in certified_desks)
+            # 即時計算當前 20D 淨進出，避免命中 21 天快取時凍結在晉升日數字而掩蓋近期倒貨
+            r20_b_live = self.db.get_period_ranks(stock_id, 20, side="BUY", trade_date=anchor_date, limit=15)
+            r20_s_live = self.db.get_period_ranks(stock_id, 20, side="SELL", trade_date=anchor_date, limit=15)
+            live_b20 = sum(b.get("net_shares", 0) for b in r20_b_live if b["broker_name"] in certified_names or any(k in b["broker_name"] for k in disc_brokers))
+            live_s20 = sum(s.get("net_shares", 0) for s in r20_s_live if s["broker_name"] in certified_names or any(k in s["broker_name"] for k in disc_brokers))
+            disc_stats[20] = live_b20 - live_s20 if (r20_b_live or r20_s_live) else sum(c.get("net_shares_20d", 0) for c in certified_desks)
         else:
             # 完整 20D 認證檢驗與晉升
             r20_buy = self.db.get_period_ranks(stock_id, 20, side="BUY", trade_date=anchor_date, limit=15)
@@ -1369,24 +1373,24 @@ class QuantEngine:
         disc_action_desc = "委外代操與總公司法人席位維持常態進出，無單向重度持倉"
         trust_resonance = False
 
-        if disc_5d >= 100 or disc_20d >= 300:
+        if disc_5d <= -100 or (disc_5d < 0 and disc_20d <= -300):
+            disc_action_label = "🚨 代操波段退場調節"
+            disc_action_desc = f"委外代操/總部法人近5日調節 {disc_5d:+,} 張 (近20日累計 {disc_20d:+,} 張)，留意法人委外帳戶獲利結算賣壓"
+        elif disc_1d <= -30 and disc_5d <= -30:
+            disc_action_label = "⚠️ 代操逢高減碼"
+            disc_action_desc = f"委外代操/總部法人單日賣超 {disc_1d:+,} 張 (近5日累計 {disc_5d:+,} 張)，短線浮現調節動作"
+        elif (disc_5d >= 100 or disc_20d >= 300) and disc_5d >= 0:
             disc_action_label = "🔥 代操波段重倉鎖碼"
-            disc_action_desc = f"總公司與委外代操席位近5日大買 +{disc_5d:,} 張 (近20日累計高達 +{disc_20d:,} 張)，籌碼呈單向高度純度囤貨鎖碼"
+            disc_action_desc = f"總公司與委外代操席位近5日淨買 {disc_5d:+,} 張 (近20日累計高達 {disc_20d:+,} 張)，籌碼呈單向高度純度囤貨鎖碼"
             if trust_net > 0:
                 trust_resonance = True
                 disc_action_desc += "，並與投信買超同向共振，波段底氣扎實！"
         elif disc_1d >= 30 or disc_5d >= 50:
             disc_action_label = "🟢 代操積極吸籌"
-            disc_action_desc = f"委外代操/總部法人單日買超 +{disc_1d:,} 張 (近5日累計 +{disc_5d:,} 張)，展現積極布局意圖"
+            disc_action_desc = f"委外代操/總部法人單日買超 {disc_1d:+,} 張 (近5日累計 {disc_5d:+,} 張)，展現積極布局意圖"
             if trust_net > 0:
                 trust_resonance = True
                 disc_action_desc += "，且與投信買盤同步"
-        elif disc_5d <= -100 or disc_20d <= -300:
-            disc_action_label = "🚨 代操波段退場調節"
-            disc_action_desc = f"委外代操/總部法人近5日調節 {disc_5d:,} 張 (近20日累計 {disc_20d:,} 張)，留意法人委外帳戶獲利結算賣壓"
-        elif disc_1d <= -30:
-            disc_action_label = "⚠️ 代操逢高減碼"
-            disc_action_desc = f"委外代操/總部法人單日賣超 {disc_1d:,} 張，短線浮現調節動作"
 
         macro_alert = None
         if "護盤" in gov_action_label:
@@ -1553,16 +1557,21 @@ class QuantEngine:
             if sm.get("is_1y_certified"):
                 n5 = sm.get("net_5d", 0)
                 n1 = sm.get("net_1d", 0)
-                if sm["action"] == "SELL" and (n5 <= -15 or n1 <= -10):
+                if n5 <= -15 or n1 <= -10:
                     move_txt = (
                         f"近5日再度連賣 {abs(n5):,} 張 (今日 {n1:+,} 張)"
                         if n5 < 0
                         else f"今日單日轉賣 {n1:+,} 張 (近5日累計 {n5:+,} 張)"
                     )
-                    analysis_result["macro_signals"].append(
-                        f"🎯 【1年認證賣頂高手出貨】過去1年 {sm.get('high_zone_events_count', 0)} 度精準賣頂之「{sm['broker_name']}」"
-                        f"(勝率 {sm.get('sell_win_rate', 0):.0f}%、正價差 +{sm.get('spread_pct', 0):.1f}%)，{move_txt}，嚴防高檔見頂賣壓！"
-                    )
+                    if sm["action"] == "SELL":
+                        analysis_result["macro_signals"].append(
+                            f"🎯 【1年認證賣頂高手出貨】過去1年 {sm.get('high_zone_events_count', 0)} 度精準賣頂之「{sm['broker_name']}」"
+                            f"(勝率 {sm.get('sell_win_rate', 0):.0f}%、正價差 +{sm.get('spread_pct', 0):.1f}%)，{move_txt}，嚴防高檔見頂賣壓！"
+                        )
+                    else:
+                        analysis_result["macro_signals"].append(
+                            f"🎯 【1年認證波段高手反手調節】過往波段贏家「{sm['broker_name']}」(正價差 +{sm.get('spread_pct', 0):.1f}%)，{move_txt}，留意高檔獲利結帳壓力！"
+                        )
                 elif sm["action"] == "BUY" and (n5 >= 15 or n1 >= 10):
                     move_txt = (
                         f"近5日積極買超 +{n5:,} 張 (今日 {n1:+,} 張)"

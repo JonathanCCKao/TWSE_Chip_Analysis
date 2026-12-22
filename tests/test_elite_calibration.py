@@ -1359,6 +1359,27 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(dq_clean["warnings"], [])
         self.assertEqual(dq_clean["notices"], [])
 
+    def test_0050_regime_prefers_twse_stock_day_and_sub100_price_fmt(self) -> None:
+        from run_elite_broker_radar import _fmt_price, fetch_market_regime_0050
+
+        self.assertEqual(_fmt_price(46.75), "46.75")
+        self.assertEqual(_fmt_price(58.8), "58.80")
+        self.assertEqual(_fmt_price(1230.0), "1,230.0")
+
+        base = datetime.date(2026, 11, 23)
+        series = [( (base + datetime.timedelta(days=i)).isoformat(), 92.0 ) for i in range(21)]
+        series.append(("2026-12-22", 90.45))
+
+        with patch("run_elite_broker_radar._fetch_twse_stock_day_series", return_value=series):
+            mr = fetch_market_regime_0050("2026-12-22")
+
+        self.assertTrue(mr["available"])
+        self.assertEqual(mr["date"], "2026-12-22")
+        self.assertEqual(mr["close"], 90.45)
+        self.assertEqual(mr["source"], "twse_stock_day")
+        self.assertEqual(mr["_trade_dates"][-1], "2026-12-22")
+        self.assertFalse(mr["is_bull"])
+
 
 if __name__ == "__main__":
     unittest.main()

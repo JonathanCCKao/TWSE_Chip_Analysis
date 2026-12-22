@@ -402,8 +402,49 @@ def _is_sane_cost(cost: Optional[float], ref_price: float) -> bool:
     return True
 
 
+def _fetch_twse_stock_day_series(
+    stock_no: str,
+    anchor_date: str,
+    months_back: int = 3,
+) -> List[Tuple[str, float]]:
+    """Fetch daily closing prices from TWSE RWD STOCK_DAY across recent months up to anchor_date."""
+    try:
+        ad = datetime.date.fromisoformat(str(anchor_date)[:10])
+    except Exception:
+        return []
+    by_date: Dict[str, float] = {}
+    y, m = ad.year, ad.month
+    for i in range(max(1, int(months_back))):
+        ym_str = f"{y:04d}{m:02d}01"
+        url = f"https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={ym_str}&stockNo={stock_no}&response=json"
+        try:
+            payload = _fetch_json(url, timeout=20)
+            if isinstance(payload, dict) and payload.get("stat") == "OK":
+                fields = [str(f).strip() for f in (payload.get("fields") or [])]
+                idx_dt = fields.index("日期") if "日期" in fields else 0
+                idx_cl = fields.index("收盤價") if "收盤價" in fields else 6
+                for row in payload.get("data") or []:
+                    if not isinstance(row, list) or len(row) <= max(idx_dt, idx_cl):
+                        continue
+                    iso_d = _roc7_to_iso(str(row[idx_dt]))
+                    if not iso_d or iso_d > ad.isoformat():
+                        continue
+                    cl = _fnum(row[idx_cl])
+                    if cl > 0:
+                        by_date[iso_d] = cl
+        except Exception as exc:
+            print(f"[WARN] TWSE STOCK_DAY ({stock_no}/{ym_str}) 失敗: {exc}")
+        if i >= 1 and len(by_date) >= 25:
+            break
+        m -= 1
+        if m == 0:
+            y -= 1
+            m = 12
+    return sorted(by_date.items(), key=lambda x: x[0])
+
+
 def fetch_market_regime_0050(anchor_date: str) -> Dict[str, Any]:
-    """Fetch 0050.TW close vs 20MA regime filter up to anchor_date."""
+    """Fetch 0050 close vs 20MA regime filter up to anchor_date (TWSE STOCK_DAY primary, yfinance fallback)."""
     out: Dict[str, Any] = {
         "available": False,
         "close": None,
@@ -411,6 +452,24 @@ def fetch_market_regime_0050(anchor_date: str) -> Dict[str, Any]:
         "bias20": None,
         "is_bull": None,
     }
+    # Primary: official TWSE STOCK_DAY (same-day authoritative, avoids yfinance lag)
+    twse_series = _fetch_twse_stock_day_series("0050", anchor_date, months_back=3)
+    if len(twse_series) >= 20:
+        closes = [p for _, p in twse_series]
+        close_v = round(float(closes[-1]), 2)
+        ma20_v = round(sum(closes[-20:]) / 20.0, 2)
+        bias_v = round((close_v / ma20_v - 1.0) * 100.0, 2) if ma20_v > 0 else 0.0
+        return {
+            "available": True,
+            "date": twse_series[-1][0],
+            "source": "twse_stock_day",
+            "close": close_v,
+            "ma20": ma20_v,
+            "bias20": bias_v,
+            "is_bull": bool(close_v >= ma20_v),
+            "_trade_dates": [d for d, _ in twse_series],
+        }
+
     try:
         import pandas as pd
         import yfinance as yf
@@ -432,6 +491,7 @@ def fetch_market_regime_0050(anchor_date: str) -> Dict[str, Any]:
         out = {
             "available": True,
             "date": cs.index[-1].strftime("%Y-%m-%d"),
+            "source": "yfinance",
             "close": close_v,
             "ma20": ma20_v,
             "bias20": bias_v,
@@ -1038,6 +1098,14 @@ def _histock_link(sid: str, name: str, show_arrow: bool = False) -> str:
     )
 
 
+def _fmt_price(val: float) -> str:
+    """Format stock price preserving 0.05 ticks for stocks < 100."""
+    v = float(val or 0.0)
+    if 0 < v < 100:
+        return f"{v:,.2f}"
+    return f"{v:,.1f}"
+
+
 def _render_table_rows(
     items: List[Dict[str, Any]],
     is_buy: bool,
@@ -1074,7 +1142,7 @@ def _render_table_rows(
             f'<td><strong>{_histock_link(x["sid"], x["name"], show_arrow=True)}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}{src_badge}</td>'
             f'<td class="actcol">{act_html}</td>'
             f'{_render_cap_cell(cap_val)}'
-            f'<td class="num">{x["price"]:,.1f}</td>'
+            f'<td class="num">{_fmt_price(float(x.get("price") or 0.0))}</td>'
             f"{cost_html}"
             f'{_render_tdcc_cell(x, has_chart=(x["sid"] in cs))}'
             f'<td>{_cb_pill(x["cb_label"], x["cb_tone"])}</td>'
@@ -1131,6 +1199,7 @@ def inspect_report_data_quality(
     master: Dict[str, Dict[str, Any]],
     displayed_items: List[Dict[str, Any]],
     expected_tdcc_week: str = "",
+    market_regime: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Pre-publish Data Quality Gate: detect stale prices, CB outage/fallback, and stale TDCC weeks."""
     warnings: List[str] = []
@@ -1183,6 +1252,13 @@ def inspect_report_data_quality(
             warnings.append(
                 f"{len(stale_tdcc_weeks)} 檔顯示標的集保資料落後最新應發布週 {expected_tdcc_week}，最舊 {min_wk}"
             )
+
+    # 4. 0050 market regime date freshness notice
+    mr = market_regime or {}
+    if mr.get("available"):
+        mr_date = str(mr.get("date") or "").strip()
+        if mr_date and anchor_date and mr_date < anchor_date:
+            notices.append(f"0050 大盤濾網基準日 ({mr_date}) 落後目標日 ({anchor_date})")
 
     return {
         "ok": len(warnings) == 0,
@@ -1813,7 +1889,11 @@ def main():
         pass
     rendered_items = champion_3c + small_10d[:18] + small_1d[:12] + sells_10d[:15] + sells_1d[:10] + large_10d[:15]
     data_quality = inspect_report_data_quality(
-        anchor, master, rendered_items, expected_tdcc_week=expected_tdcc_week
+        anchor,
+        master,
+        rendered_items,
+        expected_tdcc_week=expected_tdcc_week,
+        market_regime=market_regime_public,
     )
     if data_quality["ok"] and not data_quality["notices"]:
         print(f"[DATA_GATE] PASS｜顯示標的 {data_quality['stats']['displayed_unique']} 檔｜CB來源={data_quality['stats']['cb_source']}({data_quality['stats']['cb_issuer_cnt']}家)｜集保應發布週={expected_tdcc_week or '未定'}")

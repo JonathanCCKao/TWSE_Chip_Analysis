@@ -78,6 +78,8 @@ def generate_fubon_style_detail_page(
             pcts[0] = h.get("under_10_ratio", 0.0)
             pcts[10] = h.get("over_200_ratio", 0.0)
 
+        has_exact_cnts = bool(isinstance(cnts, list) and len(cnts) == 15)
+        base_cnt_est = False if has_exact_cnts else bool(t_data.get("est", True))
         weekly_payload.append({
             "date": h["week_date"],
             "price": w_price,
@@ -87,6 +89,8 @@ def generate_fubon_style_detail_page(
             "o200_c": o200_c,
             "o400_c": o400_c,
             "u10_c": u10_c,
+            "has_exact_cnts": has_exact_cnts,
+            "base_cnt_est": base_cnt_est,
         })
 
     etf_pills = " ".join(
@@ -193,6 +197,10 @@ def generate_fubon_style_detail_page(
         <div id="fubon_chart" style="width:100%; height:260px;"></div>
     </div>
 
+    <div id="est-notice" style="display:none; margin:0 12px 10px; padding:8px 12px; border-radius:8px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:0.78rem; line-height:1.45;">
+        ⚠️ 標示「估」之歷史週次人數係依集保總人數與級距比例推估（具完整 15 級距或近 1～3 週為官方精確人數）；切換「持股比例」為全期精確值。
+    </div>
+
     <div class="table-box">
         <table>
             <thead>
@@ -226,6 +234,7 @@ function calcRow(item) {{
     const bs = BIG_START[curBig];
     const se = SMALL_END[curSmall];
     let bigVal = 0, smallVal = 0;
+    let bigEst = false, smallEst = false;
 
     if (curMode === 'pct') {{
         for (let i = bs; i < 15; i++) bigVal += (item.pcts[i] || 0);
@@ -237,25 +246,33 @@ function calcRow(item) {{
             for (let i = bs; i < 15; i++) bigVal += (item.cnts[i] || 0);
             for (let i = 0; i < se; i++) smallVal += (item.cnts[i] || 0);
         }} else {{
-            // 歷史週次若僅有總人數與 >200/>400/<10 人數，依級距比重進行精準估算
-            if (curBig === 200 && item.o200_c > 0) bigVal = item.o200_c;
-            else if (curBig === 400 && item.o400_c > 0) bigVal = item.o400_c;
-            else {{
+            // 歷史週次若僅有總人數與 >200/>400/<10 人數，依級距比重進行估算並標示「估」
+            if (curBig === 200 && item.o200_c > 0) {{
+                bigVal = item.o200_c;
+                bigEst = Boolean(item.base_cnt_est);
+            }} else if (curBig === 400 && item.o400_c > 0) {{
+                bigVal = item.o400_c;
+                bigEst = false;
+            }} else {{
                 let pctSum = 0;
                 for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
                 let pct400 = 0;
                 for (let i = 11; i < 15; i++) pct400 += (item.pcts[i] || 0);
                 bigVal = (item.o400_c > 0 && pct400 > 0) ? Math.round(item.o400_c * (pctSum / pct400)) : 0;
+                bigEst = true;
             }}
-            if (curSmall === 10 && item.u10_c > 0) smallVal = item.u10_c;
-            else {{
+            if (curSmall === 10 && item.u10_c > 0) {{
+                smallVal = item.u10_c;
+                smallEst = Boolean(item.base_cnt_est);
+            }} else {{
                 const totH = item.tot_h || 0;
                 let nonBig = Math.max(0, totH - (item.o200_c || 0));
                 smallVal = totH > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+                smallEst = true;
             }}
         }}
     }}
-    return {{ date: item.date, price: item.price, big: bigVal, small: smallVal }};
+    return {{ date: item.date, price: item.price, big: bigVal, small: smallVal, bigEst, smallEst }};
 }}
 
 function renderAll() {{
@@ -264,6 +281,13 @@ function renderAll() {{
     const bigArr = series.map(s => s.big);
     const smallArr = series.map(s => s.small);
     const priceArr = series.map(s => s.price > 0 ? s.price : null);
+
+    // Update estimated notice visibility
+    const estNotice = document.getElementById('est-notice');
+    if (estNotice) {{
+        const hasAnyEst = (curMode === 'cnt') && series.some(s => s.bigEst || s.smallEst);
+        estNotice.style.display = hasAnyEst ? 'block' : 'none';
+    }}
 
     // Update table headers
     const unit = curMode === 'pct' ? '(%)' : '(人)';
@@ -274,6 +298,7 @@ function renderAll() {{
 
     // Render table (newest on top)
     let tbodyHtml = '';
+    const estTag = '<sup style="color:#d97706;font-weight:700;margin-left:2px;">估</sup>';
     for (let i = series.length - 1; i >= 0; i--) {{
         const cur = series[i];
         const prev = i > 0 ? series[i - 1] : cur;
@@ -285,9 +310,9 @@ function renderAll() {{
         const fmtDiff = d => (Number(d) > 0 ? '+' : '') + (curMode === 'pct' ? d : Number(d).toLocaleString());
         tbodyHtml += `<tr>
             <td>${{cur.date.slice(5).replace('-', '/')}}</td>
-            <td><strong>${{fmtVal(cur.big)}}</strong></td>
+            <td><strong>${{fmtVal(cur.big)}}</strong>${{cur.bigEst ? estTag : ''}}</td>
             <td class="${{bCls}}">${{i === 0 ? '—' : fmtDiff(bDiff)}}</td>
-            <td><strong>${{fmtVal(cur.small)}}</strong></td>
+            <td><strong>${{fmtVal(cur.small)}}</strong>${{cur.smallEst ? estTag : ''}}</td>
             <td class="${{sCls}}">${{i === 0 ? '—' : fmtDiff(sDiff)}}</td>
             <td>${{cur.price > 0 ? cur.price : '—'}}</td>
         </tr>`;

@@ -119,7 +119,7 @@ def fetch_ohlcv_map(stock_mkt_map: Dict[str, str], period: str = "15mo") -> Dict
         df = None
         for ticker in candidates:
             try:
-                tmp = yf.download(ticker, period=period, progress=False, auto_adjust=False, threads=False)
+                tmp = yf.download(ticker, period=period, progress=False, auto_adjust=True, threads=False)
                 if tmp is not None and not tmp.empty:
                     if isinstance(tmp.columns, pd.MultiIndex):
                         tmp.columns = tmp.columns.get_level_values(0)
@@ -319,7 +319,12 @@ def fetch_fubon_30d_health(
     for bm in brokers_meta:
         bn = bm["broker_name"]
         time.sleep(0.2)
-        rows = fetch_zgb0(bm["bhid"], bm["b_code"], start_30d, anchor_date, master)
+        try:
+            rows = fetch_zgb0(bm["bhid"], bm["b_code"], start_30d, anchor_date, master, raise_on_error=True)
+        except Exception as exc:
+            print(f"  [WARN] Fubon 30D {bn} 連線失敗，將標記為不可用並保留既有黃牌累計: {exc}")
+            health[bn] = {"available": False}
+            continue
         tot_turnover = sum(r["buy_wan"] + r["sell_wan"] for r in rows)
         if tot_turnover > 0:
             weighted_purity = sum(abs(r["buy_wan"] - r["sell_wan"]) for r in rows) / tot_turnover * 100.0
@@ -336,6 +341,7 @@ def fetch_fubon_30d_health(
         buys = sorted([r for r in rows if r["net_wan"] > 0], key=lambda x: -x["net_wan"])[:3]
         sells = sorted([r for r in rows if r["net_wan"] < 0], key=lambda x: x["net_wan"])[:2]
         health[bn] = {
+            "available": True,
             "mkt_active_stocks_30d": len(rows),
             "mkt_avg_purity_30d": _round_opt(weighted_purity),
             "sig_stocks_30d": len(sig_rows),
@@ -533,21 +539,22 @@ def grade_registered_broker(
     """
     d60 = db_metrics.get("d60") or {}
     d180 = db_metrics.get("d180") or {}
-    sig_cnt = int((fubon_30d or {}).get("sig_stocks_30d") or 0)
-    hp_cnt = int((fubon_30d or {}).get("high_purity_cnt_30d") or 0)
-    hp_share = (fubon_30d or {}).get("high_purity_share_30d")
+    fubon_ok = (fubon_30d is not None) and (fubon_30d.get("available", True) is not False)
+    sig_cnt = int((fubon_30d or {}).get("sig_stocks_30d") or 0) if fubon_ok else 0
+    hp_cnt = int((fubon_30d or {}).get("high_purity_cnt_30d") or 0) if fubon_ok else 0
+    hp_share = (fubon_30d or {}).get("high_purity_share_30d") if fubon_ok else None
     d60_purity = d60.get("purity")
-    buy_ev60 = int(d60.get("buy_events") or 0)
+    buy_n10 = int(d60["buy_settled_10"]) if d60.get("buy_settled_10") is not None else int(d60.get("buy_events") or 0)
     buy_avg10 = d60.get("buy_avg10")
     buy_win10 = d60.get("buy_win10")
-    sell_ev60 = int(d60.get("sell_events") or 0)
+    sell_n10 = int(d60["sell_settled_10"]) if d60.get("sell_settled_10") is not None else int(d60.get("sell_events") or 0)
     sell_aw10 = d60.get("sell_avoid_win10")
     has_db_edge = (
-        (buy_ev60 >= 3 and buy_win10 is not None and buy_win10 >= 55.0)
-        or (sell_ev60 >= 3 and sell_aw10 is not None and sell_aw10 >= 55.0)
+        (buy_n10 >= 3 and buy_win10 is not None and buy_win10 >= 55.0)
+        or (sell_n10 >= 3 and sell_aw10 is not None and sell_aw10 >= 55.0)
     )
     fubon_collapse = (
-        fubon_30d is not None
+        fubon_ok
         and sig_cnt >= 20
         and hp_cnt <= 3
         and hp_share is not None
@@ -575,16 +582,16 @@ def grade_registered_broker(
             f"全市場30日高純度(≥70%)僅{hp_cnt}/{sig_cnt}檔({hp_share:.1f}%)且DB60D純度{d60_purity:.1f}%，疑似雜訊過高／轉為當沖"
         )
 
-    offset_by_sell = (sell_ev60 >= 3 and sell_aw10 is not None and sell_aw10 >= 55.0)
+    offset_by_sell = (sell_n10 >= 3 and sell_aw10 is not None and sell_aw10 >= 55.0)
     if (
-        buy_ev60 >= 3
+        buy_n10 >= 3
         and buy_avg10 is not None
         and buy_win10 is not None
         and buy_avg10 < -2.0
         and buy_win10 < 40.0
         and not offset_by_sell
     ):
-        yellow_reasons.append(f"DB近60日買進{buy_ev60}次 T+10均{buy_avg10:+.1f}%／勝率{buy_win10:.0f}%")
+        yellow_reasons.append(f"DB近60日買進已結算{buy_n10}次 T+10均{buy_avg10:+.1f}%／勝率{buy_win10:.0f}%")
 
     fwd_n = int((fwd_attr or {}).get("settled_t10") or 0)
     fwd_w = (fwd_attr or {}).get("win10")
@@ -611,15 +618,19 @@ def grade_registered_broker(
         notes.append(f"60日純度{d60_purity:.1f}%")
     if sig_cnt > 0:
         notes.append(f"全市場30D高純度{hp_cnt}/{sig_cnt}檔")
-    if sig_cnt >= 20 and hp_cnt <= 3 and has_db_edge:
+    if fubon_ok and sig_cnt >= 20 and hp_cnt <= 3 and has_db_edge:
         notes.append("散戶混合大點，靠波段勝率抵銷雜訊")
     if offset_by_sell:
         notes.append(f"賣頂避險勝率{sell_aw10:.0f}%抵銷")
+    final_streak = 0
+    if not fubon_ok and int(prev_streak) > 0:
+        final_streak = int(prev_streak)
+        notes.append("⚠️ 本次 Fubon 30D 不可用，保留既有黃牌累計（不重置）")
     return {
         "broker_name": broker_meta["broker_name"],
         "action": "KEEP",
         "badge": "🏆 維持正式",
-        "streak": 0,
+        "streak": final_streak,
         "reasons": notes or ["指標正常，維持正式名單"],
     }
 
@@ -670,7 +681,10 @@ def mine_candidate_brokers(
         pur180 = d180["purity"] or 0.0
         pur60 = d60["purity"]
         ev_tot = d180["buy_events"] + d180["sell_events"]
-        if act180 < 8 or pur180 < 55.0 or ev_tot < 4:
+        b_n10 = int(d180.get("buy_settled_10", d180["buy_events"]))
+        b_n20 = int(d180.get("buy_settled_20", d180["buy_events"]))
+        s_n10 = int(d180.get("sell_settled_10", d180["sell_events"]))
+        if act180 < 8 or pur180 < 55.0 or ev_tot < 4 or (b_n10 + s_n10) < 3:
             continue
 
         bw10 = d180["buy_win10"]
@@ -680,16 +694,16 @@ def mine_candidate_brokers(
         sw10 = d180["sell_avoid_win10"]
         sa10 = d180["sell_avoid_avg10"]
 
-        buy_edge = d180["buy_events"] >= 3 and (
-            (bw10 is not None and ba10 is not None and bw10 >= 60.0 and ba10 >= 2.0)
-            or (bw20 is not None and ba20 is not None and bw20 >= 60.0 and ba20 >= 3.0)
+        buy_edge = (
+            (b_n10 >= 3 and bw10 is not None and ba10 is not None and bw10 >= 60.0 and ba10 >= 2.0)
+            or (b_n20 >= 3 and bw20 is not None and ba20 is not None and bw20 >= 60.0 and ba20 >= 3.0)
         )
-        sell_edge = d180["sell_events"] >= 3 and (
+        sell_edge = s_n10 >= 3 and (
             sw10 is not None and sa10 is not None and sw10 >= 65.0 and sa10 >= 2.0
         )
         locker_edge = (
             ((pur60 is not None and pur60 >= 75.0) or pur180 >= 75.0)
-            and ((ba20 is not None and ba20 > 0) or (ba10 is not None and ba10 > 0))
+            and ((b_n20 >= 2 and ba20 is not None and ba20 > 0) or (b_n10 >= 2 and ba10 is not None and ba10 > 0))
         )
         if not (buy_edge or sell_edge or locker_edge):
             continue

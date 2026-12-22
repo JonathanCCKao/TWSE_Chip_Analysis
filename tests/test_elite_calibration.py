@@ -831,6 +831,327 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(res["open"], 59.3)
         self.assertEqual(res["price"], 59.4)
 
+    def test_moneydj_ranking_noise_filter(self) -> None:
+        from unittest.mock import MagicMock
+        from src.collector import _is_noise_news_title
+        from run_intraday_line import fetch_ctci_media_radar
+
+        for noisy in (
+            "12/21上市融資增加排行前20名 - MoneyDJ理財網",
+            "12/21上市近二日券資比前20名排行",
+            "12/22上櫃投信買超排行前15名",
+            "中鼎(9933) 單一券商歷史明細",
+            "Fitell Corporation - 查詢",
+        ):
+            self.assertTrue(_is_noise_news_title(noisy), f"Expected noise filtered: {noisy}")
+
+        self.assertFalse(_is_noise_news_title("[族群點名] 公共工程旺營造廠案量新高- 日報"))
+
+        rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss><channel>
+          <item><title>12/21上市融資增加排行前20名 - MoneyDJ理財網</title><pubDate>Tue, 22 Dec 2026 07:00:00 +0800</pubDate></item>
+          <item><title>12/21上市近二日券資比前20名排行 - MoneyDJ理財網</title><pubDate>Tue, 22 Dec 2026 07:05:00 +0800</pubDate></item>
+          <item><title>公共工程旺營造廠案量新高- 日報 - 工商時報</title><pubDate>Tue, 22 Dec 2026 03:00:00 +0800</pubDate></item>
+        </channel></rss>""".encode("utf-8")
+        mock_r = MagicMock(status_code=200, content=rss_xml)
+        now_tw = datetime.datetime(2026, 12, 22, 10, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
+        with patch("run_intraday_line.requests.get", return_value=mock_r):
+            res = fetch_ctci_media_radar(now_tw)
+        self.assertEqual(res["all_fresh_count"], 1)
+        self.assertTrue(res["has_bullish"])
+        self.assertTrue(any("公共工程旺" in h for h in res["bullish_headlines"]))
+
+    def test_p2_tdcc_zero_count_gap_and_detail_est_label(self) -> None:
+        from src.db import ChipDatabase
+        from src.screener import _needs_tdcc_backfill, sync_tdcc_history
+        from src.stock_detail_page import generate_fubon_style_detail_page
+
+        # 1) under_10_count == 0 in prior week must NOT distort percentile to 37%
+        hist_zero = [
+            {"week_date": f"2026-09-{i+1:02d}", "over_200_ratio": 60.0, "under_10_ratio": 18.0, "over_200_count": 100, "under_10_count": (0 if i == 1 else 20000 + i * 500)}
+            for i in range(14)
+        ]
+        # Latest (i=13) = 26500; valid non-zero min = 20000, max = 26500 -> pos MUST be 100%, NOT ~24%
+        d_zero = evaluate_tdcc_protection(hist_zero)
+        self.assertEqual(d_zero["u10_cnt_pos"], 100.0)
+
+        # 2) save_tdcc_weekly_batch protects positive counts & exact "cnt" tiers_json;
+        #    _needs_tdcc_backfill catches internal missing week (e.g. 2026-12-11)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(str(Path(tmp) / "test.db"))
+            db.save_tdcc_weekly_batch([{
+                "stock_id": "9933", "week_date": "2026-12-18",
+                "over_200_ratio": 75.09, "under_10_ratio": 7.23,
+                "over_200_count": 399, "under_10_count": 44759,
+                "tiers_json": json.dumps({"pct": [1.0]*15, "cnt": [100]*15}),
+            }])
+            # Norway overwrite with 0 counts & no "cnt" key must NOT clobber exact data
+            db.save_tdcc_weekly_batch([{
+                "stock_id": "9933", "week_date": "2026-12-18",
+                "over_200_ratio": 75.09, "under_10_ratio": 7.23,
+                "over_200_count": 0, "under_10_count": 0,
+                "tiers_json": json.dumps({"pct": [1.0]*15, "total_holders": 50521, "over_400_cnt": 250, "est": False}),
+            }])
+            row = db.get_tdcc_weekly_history("9933", limit=1)[0]
+            self.assertEqual(row["over_200_count"], 399)
+            self.assertEqual(row["under_10_count"], 44759)
+            self.assertIn('"cnt":', row["tiers_json"])
+
+            # Gap detection: 10 weeks present, missing 2026-12-11 internal week -> True
+            h_gap = [{"week_date": d} for d in [
+                "2026-10-09", "2026-10-16", "2026-10-23", "2026-10-30",
+                "2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27",
+                "2026-12-04", "2026-12-18",
+            ]]
+            self.assertTrue(_needs_tdcc_backfill(h_gap, min_weeks=10, ref_weeks=["2026-12-04", "2026-12-11", "2026-12-18"]))
+
+            # sync_tdcc_history backfills gap stock
+            for rec in h_gap:
+                db.save_tdcc_weekly_batch([{
+                    "stock_id": "9933", "week_date": rec["week_date"],
+                    "over_200_ratio": 74.0, "under_10_ratio": 7.5,
+                    "over_200_count": 390, "under_10_count": 45000,
+                }])
+            with patch("src.screener._fetch_latest_tdcc_opendata", return_value=[]), \
+                 patch("src.screener._fetch_norway_tdcc_history", return_value=[]) as mock_nw:
+                sync_tdcc_history(db, ["9933"], min_weeks=10)
+            mock_nw.assert_called_once_with("9933")
+
+            # 3) Detail page includes estimated notice and `估` marker
+            out_dir = Path(tmp) / "out"
+            out_dir.mkdir()
+            hist_detail = [
+                {
+                    "week_date": "2026-11-13", "over_200_ratio": 72.0, "under_10_ratio": 8.0,
+                    "over_200_count": 378, "under_10_count": 45100,
+                    "tiers_json": json.dumps({"pct": [1.0]*15, "total_holders": 50963, "over_400_cnt": 250, "est": True}),
+                },
+                {
+                    "week_date": "2026-12-18", "over_200_ratio": 75.09, "under_10_ratio": 7.23,
+                    "over_200_count": 399, "under_10_count": 44759,
+                    "tiers_json": json.dumps({"pct": [1.0]*15, "cnt": [100]*15}),
+                },
+            ]
+            p = generate_fubon_style_detail_page("9933", "中鼎", [], hist_detail, pd.DataFrame(), out_dir, "weekly.html")
+            html_txt = p.read_text(encoding="utf-8")
+            self.assertIn('id="est-notice"', html_txt)
+            self.assertIn("估</sup>", html_txt)
+            self.assertIn('"base_cnt_est": true', html_txt)
+            self.assertIn('"base_cnt_est": false', html_txt)
+
+    def test_p2_norway_anchored_calibration_no_cliff(self) -> None:
+        from unittest.mock import MagicMock
+        from src.collector import _fetch_dispersion_norway
+
+        def _detail_row(d8, p_u10_each, p_200_400, p_rest_o200):
+            vals = [p_u10_each]*3 + [1.0]*7 + [p_200_400] + [p_rest_o200]*4
+            return "<tr><td>" + d8 + "</td>" + "".join(f"<td>{v}</td>" for v in vals) + "</tr>"
+
+        def _price_row(d8, tot_s, tot_h, o400, close):
+            cols = [d8, str(tot_s), str(tot_h), "0", "0", "0", str(o400), "0", "0", "0", "0", "50.0", str(close)]
+            return "<tr>" + "".join(f"<td>{c}</td>" for c in cols) + "</tr>"
+
+        # 4 weeks: newest 3 have exact counts (u10/tot_h = 0.885), week 4 is estimated
+        html_doc = f"""
+        <html><body>
+          <table>
+            <tr><th>小於1張</th><th>1000張以上</th></tr>
+            {_detail_row("20261218", 2.4, 12.0, 15.0)}
+            {_detail_row("20261211", 2.4, 12.0, 15.0)}
+            {_detail_row("20261204", 2.4, 12.0, 15.0)}
+            {_detail_row("20261127", 2.5, 12.0, 15.0)}
+          </table>
+          <table>
+            <tr><th>&gt;400張大股東持有張數</th><th>收盤價</th></tr>
+            {_price_row("20261218", 800000, 50000, 260, 59.0)}
+            {_price_row("20261211", 800000, 50000, 260, 58.0)}
+            {_price_row("20261204", 800000, 50000, 260, 57.0)}
+            {_price_row("20261127", 800000, 50000, 260, 56.0)}
+          </table>
+          <table>
+            <tr><th>持股張數分級</th><th>400 張以上</th></tr>
+            <tr><td></td><td></td><td>20261218</td><td>20261211</td><td>20261204</td></tr>
+            <tr><td>1</td><td>1-999股</td><td>20000</td><td>0</td><td>0</td><td>0</td><td>20000</td><td>0</td><td>0</td><td>0</td><td>20000</td></tr>
+            <tr><td>2</td><td>1-5張</td><td>18000</td><td>0</td><td>0</td><td>0</td><td>18000</td><td>0</td><td>0</td><td>0</td><td>18000</td></tr>
+            <tr><td>3</td><td>5-10張</td><td>6250</td><td>0</td><td>0</td><td>0</td><td>6250</td><td>0</td><td>0</td><td>0</td><td>6250</td></tr>
+            <tr><td>11</td><td>200-400張</td><td>140</td><td>0</td><td>0</td><td>0</td><td>140</td><td>0</td><td>0</td><td>0</td><td>140</td></tr>
+            <tr><td>12</td><td>400-600張</td><td>260</td><td>0</td><td>0</td><td>0</td><td>260</td><td>0</td><td>0</td><td>0</td><td>260</td></tr>
+          </table>
+        </body></html>
+        """
+        mock_r = MagicMock(status_code=200, text=html_doc)
+        with patch("src.collector._safe_get", return_value=mock_r):
+            res = _fetch_dispersion_norway("9933")
+        self.assertIsNotNone(res)
+        tc = res["trend_chart"]
+        self.assertEqual(tc["count_is_estimated"], [True, False, False, False])
+        # Old naive formula gave ~0.93 * 50000 = 46500 (huge cliff vs 44250 exact).
+        # Anchored formula MUST stay smoothly around ~44260.
+        est_w4_u10 = tc["under_10_cnt"][0]
+        self.assertLess(abs(est_w4_u10 - 44250), 200)
+
+    def test_p2_calibration_settled_counts_and_fubon_disconnect_streak(self) -> None:
+        from run_elite_broker_calibration import fetch_ohlcv_map
+
+        meta = {"broker_name": "測試-分點"}
+        # buy_events=4, YET only 1 settled (buy_settled_10=1) -> MUST NOT trigger yellow card
+        unsettled_db = {
+            "d60": {
+                "active_days": 10, "purity": 70.0,
+                "buy_events": 4, "buy_settled_10": 1, "buy_avg10": -5.0, "buy_win10": 0.0,
+                "sell_events": 0, "sell_settled_10": 0,
+            },
+            "d180": {"purity": 70.0},
+        }
+        g_keep = grade_registered_broker(meta, unsettled_db, None, None, prev_streak=0)
+        self.assertEqual(g_keep["action"], "KEEP")
+
+        # Fubon disconnect (available=False) MUST preserve prev_streak=1 (no silent reset to 0)
+        g_disc = grade_registered_broker(meta, unsettled_db, {"available": False}, None, prev_streak=1)
+        self.assertEqual(g_disc["action"], "KEEP")
+        self.assertEqual(g_disc["streak"], 1)
+        self.assertTrue(any("不可用" in r for r in g_disc["reasons"]))
+
+        # fetch_ohlcv_map must use auto_adjust=True
+        idx = pd.bdate_range("2026-10-01", periods=3)
+        df_fake = pd.DataFrame({"Open": [10.0, 10.5, 11.0], "Close": [10.2, 10.8, 11.2]}, index=idx)
+        with patch("yfinance.download", return_value=df_fake) as mock_dl:
+            fetch_ohlcv_map({"2330": "市"}, period="1mo")
+        self.assertTrue(mock_dl.call_args.kwargs.get("auto_adjust"))
+
+    def test_p2_official_quote_prev_month_and_holiday_trade_date_and_histock_iso(self) -> None:
+        from unittest.mock import MagicMock
+        from src.collector import _extract_moneydj_trade_date, fetch_official_daily_quote
+        from src.db import ChipDatabase
+
+        # 1) Dec 1st returns empty December, falls back to November
+        def _fake_twse_get(url, **kwargs):
+            r = MagicMock(status_code=200)
+            if "date=20261201" in url:
+                r.json.return_value = {"stat": "很抱歉，沒有符合條件的資料!", "data": []}
+            elif "date=20261130" in url:
+                r.json.return_value = {
+                    "stat": "OK",
+                    "data": [["115/11/30", "1,000,000", "50,000,000", "50.0", "51.0", "49.5", "50.5", "+0.5", "100"]],
+                }
+            else:
+                r.json.return_value = {}
+            return r
+
+        with patch("src.collector._safe_get", side_effect=_fake_twse_get):
+            q = fetch_official_daily_quote("9933", target_date="2026-12-01")
+        self.assertIsNotNone(q)
+        self.assertEqual(q["date"], "2026-11-30")
+        self.assertEqual(q["close"], 50.5)
+
+        # 2) Holiday / error page toDay='2026/12/20' (Sunday) rejected
+        self.assertIsNone(_extract_moneydj_trade_date("<script>var toDay = '2026/12/20';</script><div>error</div>"))
+        self.assertIsNone(_extract_moneydj_trade_date("<script>var toDay = '2026/12/21';</script><div>error</div>"))
+        self.assertEqual(_extract_moneydj_trade_date("<script>var toDay = '2026/12/21';</script><td>合計買超張數</td>"), "2026-12-21")
+        self.assertEqual(_extract_moneydj_trade_date("最後更新日：2026/12/21"), "2026-12-21")
+
+        # 3) Dispersion cache normalizes YYYY/MM/DD to YYYY-MM-DD so slash dates cannot overshadow newer ISO dates
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(str(Path(tmp) / "disp.db"))
+            db.save_dispersion_cache("9933", "2026/12/04", {"date": "2026/12/04", "over_200_ratio": 74.0})
+            db.save_dispersion_cache("9933", "2026-12-18", {"date": "2026-12-18", "over_200_ratio": 75.1})
+            latest = db.get_dispersion_cache("9933")
+            self.assertEqual(latest["date"], "2026-12-18")
+            self.assertEqual(latest["over_200_ratio"], 75.1)
+
+    def test_p2_broker_kb_ttl_and_stock_resolver_otc_and_regex(self) -> None:
+        from unittest.mock import MagicMock
+        from src.broker_kb import BrokerKnowledgeBase
+        from src.stock_resolver import StockResolver
+
+        # 1) BrokerKB passes as_of_date to get_certified_discretionary_brokers & flags expired TTL
+        mock_db = MagicMock()
+        mock_db.get_known_broker_codes.return_value = {}
+        mock_db.get_certified_discretionary_brokers.return_value = []
+        kb = BrokerKnowledgeBase(mock_db, base_dir=tempfile.mkdtemp())
+        kline = [{"date": f"2026-12-{i+1:02d}", "Open": 50.0, "High": 51.0, "Low": 49.0, "Close": 50.5, "Volume": 1000} for i in range(21)]
+        kb.sync_stock_knowledge_base("9933", "中鼎", "2026-12-21", 50.5, {"swing_masters": [], "hoarders": []}, {"kline_1y": kline})
+        mock_db.get_certified_discretionary_brokers.assert_called_once_with("9933", as_of_date="2026-12-21")
+
+        # 2) _render_stock_overview_markdown marks expired row accurately if passed directly
+        md = kb._render_stock_overview_markdown(
+            "9933", "中鼎", "2026-12-21", 50.5, [],
+            certified_disc=[{"broker_name": "舊-分點", "buy_purity": 90.0, "vwap_buy_cost": 48.0, "net_shares_20d": 500, "certified_at": "2026-11-25", "expires_at": "2026-12-16"}],
+        )
+        self.assertIn("(已過期)", md)
+        self.assertNotIn("(TTL有效)", md)
+
+        # 3) StockResolver preserves cached TPEx stocks on TPEx outage & parses names containing `力`
+        with tempfile.TemporaryDirectory() as tmp:
+            cp = Path(tmp) / "tw_stock_map.json"
+            cp.write_text(json.dumps({"3293": "鈊象", "2330": "台積電", "9933": "中鼎", **{str(1100+i): f"測試{i}" for i in range(60)}}, ensure_ascii=False), encoding="utf-8")
+            sr = StockResolver(str(cp))
+
+            def _fake_get(url, **kwargs):
+                if "twse.com.tw" in url:
+                    r = MagicMock(status_code=200)
+                    r.json.return_value = [{"Code": "2330", "Name": "台積電"}]
+                    return r
+                if "tpex.org.tw" in url:
+                    raise RuntimeError("TPEx down")
+                r = MagicMock(status_code=200)
+                if "3529" in url:
+                    r.content = "<div>3529 力旺主力進出</div>".encode("big5")
+                else:
+                    r.content = "<div>6770 力積電主力進出</div>".encode("big5")
+                return r
+
+            with patch("src.stock_resolver.requests.get", side_effect=_fake_get):
+                sr.refresh_from_official()
+                self.assertEqual(sr.code_to_name.get("3293"), "鈊象")
+                self.assertEqual(sr._probe_moneydj_name("3529"), "力旺")
+                self.assertEqual(sr._probe_moneydj_name("6770"), "力積電")
+
+    def test_p2_backtest_t1_open_and_exact_10d_trading_window(self) -> None:
+        from run_elite_broker_radar import resolve_trading_window_start
+        from src.screener import run_strategy_backtest
+
+        # 1) Strategy 3 10D window spans a 9-day holiday accurately
+        # Trading dates: Jan 20..23 (4 days), holiday Jan 24..Feb 1, Feb 2..9 (6 days) -> 10th day back is Jan 20
+        mkt_dates = [
+            "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23",
+            "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-09",
+        ]
+        self.assertEqual(resolve_trading_window_start("2026-02-09", trading_days=10, market_dates=mkt_dates), "2026-01-20")
+
+        # 2) run_strategy_backtest enters at T+1 Open (105.0), NOT Friday T+0 Close (100.0)
+        dates = pd.bdate_range("2026-05-01", periods=130)
+        closes = [90.0 + i * 0.15 for i in range(130)]
+        opens = [c - 0.1 for c in closes]
+        vols = [600_000.0] * 130
+        # Trigger week index = 4 -> Friday pos_list around idx 65..70; force distinct Open jump on next day
+        hist = []
+        for w in range(12):
+            wd = dates[50 + w * 5].strftime("%Y-%m-%d")
+            hist.append({
+                "week_date": wd,
+                "over_200_ratio": 55.0 + w * 0.6,
+                "under_10_ratio": 25.0 - w * 0.5,
+                "over_200_count": 200 + w,
+                "under_10_count": 20000 - w * 200,
+            })
+        sig_pos = 50 + 4 * 5  # index 70 (first eligible w=4)
+        for i in range(sig_pos - 4, sig_pos + 1):
+            vols[i] = 1_500_000.0  # strong volume ratio vr >= 1.2
+        closes[sig_pos] = 100.0
+        opens[sig_pos + 1] = 105.0  # T+1 Open gap up
+        df_bt = pd.DataFrame({"Open": opens, "Close": closes, "Volume": vols}, index=dates)
+
+        class _FakeBTDB:
+            def get_tdcc_weekly_history(self, sid, limit=30):
+                return hist
+
+        res = run_strategy_backtest(_FakeBTDB(), {"2404": {"stock_name": "漢唐"}}, {"2404": df_bt}, market_filter=False)
+        self.assertGreaterEqual(res["total_signals"], 1)
+        first_t = [t for t in res["recent_trades"] if t["signal_date"] == hist[4]["week_date"]][0]
+        self.assertEqual(first_t["entry_price"], 105.0)
+        self.assertEqual(first_t["entry_date"], dates[sig_pos + 1].strftime("%Y-%m-%d"))
+
 
 if __name__ == "__main__":
     unittest.main()

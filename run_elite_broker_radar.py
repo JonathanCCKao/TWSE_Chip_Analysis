@@ -226,7 +226,14 @@ def _fetch_zgb0_page(bhid: str, b_code: str, c_mode: str, start_date: str, end_d
     raise last_exc if last_exc else RuntimeError("zgb0 fetch failed")
 
 
-def fetch_zgb0(bhid: str, b_code: str, start_date: str, end_date: str, master: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+def fetch_zgb0(
+    bhid: str,
+    b_code: str,
+    start_date: str,
+    end_date: str,
+    master: Dict[str, Dict[str, Any]],
+    raise_on_error: bool = False,
+) -> List[Dict[str, Any]]:
     """
     Reverse-query Fubon `zgb0.djhtm` (amount mode `c=B`, raw units = thousands NTD).
     Filters strictly to regular 4-digit TWSE/TPEx stocks in `master` (excludes ETFs/warrants).
@@ -266,6 +273,8 @@ def fetch_zgb0(bhid: str, b_code: str, start_date: str, end_date: str, master: D
             })
     except Exception as exc:
         print(f"[WARN] zgb0 c=B ({bhid}/{b_code} {start_date}..{end_date}) 失敗: {exc}")
+        if raise_on_error:
+            raise
     return rows
 
 
@@ -344,10 +353,49 @@ def fetch_market_regime_0050(anchor_date: str) -> Dict[str, Any]:
             "ma20": ma20_v,
             "bias20": bias_v,
             "is_bull": bool(close_v >= ma20_v),
+            "_trade_dates": [d.strftime("%Y-%m-%d") for d in cs.index],
         }
     except Exception as exc:
         print(f"[WARN] 0050 大盤濾網抓取失敗：{exc}")
     return out
+
+
+def resolve_trading_window_start(
+    anchor_date: str,
+    trading_days: int = 10,
+    market_dates: Optional[List[str]] = None,
+    db_path: Optional[Path] = None,
+) -> str:
+    """
+    Resolve exact N-trading-day window start date ending at `anchor_date`.
+    Priority: 1) market_dates (0050 calendar) -> 2) chips.db ledger dates -> 3) Mon-Fri weekdays.
+    """
+    target_n = max(1, int(trading_days))
+    if market_dates:
+        cal = sorted({str(d).strip() for d in market_dates if d and str(d).strip() <= anchor_date} | {anchor_date})
+        if len(cal) >= target_n:
+            return cal[-target_n]
+    if db_path and Path(db_path).exists():
+        try:
+            import sqlite3 as _sqlite3
+            conn = _sqlite3.connect(str(db_path))
+            rows = conn.execute(
+                "SELECT DISTINCT trade_date FROM broker_daily_ledger WHERE trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+                (anchor_date, target_n),
+            ).fetchall()
+            conn.close()
+            cal = sorted({str(r[0]).strip() for r in rows if r and r[0]} | {anchor_date})
+            if len(cal) >= target_n:
+                return cal[-target_n]
+        except Exception:
+            pass
+    cur = datetime.date.fromisoformat(anchor_date)
+    seen = 1 if cur.weekday() < 5 else 0
+    while seen < target_n:
+        cur -= datetime.timedelta(days=1)
+        if cur.weekday() < 5:
+            seen += 1
+    return cur.isoformat()
 
 
 def fetch_fallback_vwap_map(
@@ -1453,8 +1501,15 @@ def main():
     if not anchor:
         anchor = fetch_latest_trade_date("9933") or datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d")
 
-    anchor_dt = datetime.date.fromisoformat(anchor)
-    start_10d = (anchor_dt - datetime.timedelta(days=14)).isoformat()
+    # Fetch 0050 20MA market regime filter first so 10D window uses exact trading days (holiday-safe)
+    market_regime = fetch_market_regime_0050(anchor)
+    market_regime_public = {k: v for k, v in market_regime.items() if not k.startswith("_")}
+    start_10d = resolve_trading_window_start(
+        anchor,
+        trading_days=10,
+        market_dates=market_regime.get("_trade_dates"),
+        db_path=ROOT / "data" / "chips.db",
+    )
 
     reg = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
     brokers_meta = reg["brokers"]
@@ -1535,11 +1590,9 @@ def main():
     apply_tdcc_to_items(small_1d, tdcc_summary_map, is_buy=True, resort=True)
     apply_tdcc_to_items(sells_1d, tdcc_summary_map, is_buy=False, resort=False)
 
-    # Fetch 0050 20MA market regime filter
-    market_regime = fetch_market_regime_0050(anchor)
-    if market_regime.get("available"):
-        status_txt = "站上20MA(多頭)" if market_regime["is_bull"] else "跌破20MA(警戒)"
-        print(f"[INFO] 0050 大盤濾網：收盤 {market_regime['close']} vs 20MA {market_regime['ma20']}（{market_regime['bias20']:+.2f}%）→ {status_txt}")
+    if market_regime_public.get("available"):
+        status_txt = "站上20MA(多頭)" if market_regime_public["is_bull"] else "跌破20MA(警戒)"
+        print(f"[INFO] 0050 大盤濾網：收盤 {market_regime_public['close']} vs 20MA {market_regime_public['ma20']}（{market_regime_public['bias20']:+.2f}%）→ {status_txt}")
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
 
@@ -1551,7 +1604,7 @@ def main():
         anchor, brokers_meta, small_10d, large_10d, sells_10d, small_1d, sells_1d,
         per_broker_1d, per_broker_10d, master,
         tdcc_chart_payload=tdcc_chart_payload,
-        market_regime=market_regime,
+        market_regime=market_regime_public,
     )
     html_path.write_text(html_content, encoding="utf-8")
 
@@ -1559,7 +1612,7 @@ def main():
         "trade_date": anchor,
         "report_href": f"reports/elite_radar/{html_name}",
         "broker_count": len(brokers_meta),
-        "market_regime_0050": market_regime,
+        "market_regime_0050": market_regime_public,
         "champion_3c": champion_3c[:8],
         "top_smallcap_buys": small_10d[:5],
         "top_1d_buys": small_1d[:5],

@@ -55,6 +55,25 @@ def fetch_paid_in_capital_map(timeout: int = 20) -> Dict[str, float]:
     return cap_map
 
 
+def _nearest_pos_count(arr: List[int], idx: int) -> int:
+    """回傳指定索引之正整數人數，若為 0 缺值則向鄰近 ±1/±2 週尋值，仍無則回傳 0"""
+    n = len(arr)
+    if n == 0:
+        return 0
+    norm_idx = idx if idx >= 0 else n + idx
+    if norm_idx < 0:
+        norm_idx = 0
+    elif norm_idx >= n:
+        norm_idx = n - 1
+    if arr[norm_idx] > 0:
+        return arr[norm_idx]
+    for d in (1, 2):
+        for cand in (norm_idx - d, norm_idx + d):
+            if 0 <= cand < n and arr[cand] > 0:
+                return arr[cand]
+    return 0
+
+
 def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
     v2 TDCC chip protection model (9933/2618 benchmark):
@@ -113,13 +132,20 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
     u10_cnt_1w = u10_cnt - u10_cnts[-2]
 
     o_min, o_max = min(o200s), max(o200s)
-    u_min, u_max = min(u10_cnts), max(u10_cnts)
     o200_pos = round((o200 - o_min) / (o_max - o_min) * 100.0, 0) if o_max > o_min else 50.0
-    u10_cnt_pos = round((u10_cnt - u_min) / (u_max - u_min) * 100.0, 0) if u_max > u_min else 50.0
+    valid_u10_cnts = [c for c in u10_cnts if c > 0]
+    if u10_cnt > 0 and valid_u10_cnts:
+        u_min, u_max = min(valid_u10_cnts), max(valid_u10_cnts)
+        u10_cnt_pos = round((u10_cnt - u_min) / (u_max - u_min) * 100.0, 0) if u_max > u_min else 50.0
+    else:
+        u10_cnt_pos = 50.0
 
-    u10_cnt_4w_pct = round((u10_cnt / u10_cnts[w4_idx] - 1.0) * 100.0, 1) if u10_cnts[w4_idx] > 0 else 0.0
-    u10_cnt_12w_pct = round((u10_cnt / u10_cnts[w12_idx] - 1.0) * 100.0, 1) if u10_cnts[w12_idx] > 0 else 0.0
-    u10_cnt_26w_pct = round((u10_cnt / u10_cnts[0] - 1.0) * 100.0, 1) if u10_cnts[0] > 0 else 0.0
+    u_ref_4w = _nearest_pos_count(u10_cnts, w4_idx)
+    u_ref_12w = _nearest_pos_count(u10_cnts, w12_idx)
+    u_ref_26w = _nearest_pos_count(u10_cnts, 0)
+    u10_cnt_4w_pct = round((u10_cnt / u_ref_4w - 1.0) * 100.0, 1) if (u10_cnt > 0 and u_ref_4w > 0) else 0.0
+    u10_cnt_12w_pct = round((u10_cnt / u_ref_12w - 1.0) * 100.0, 1) if (u10_cnt > 0 and u_ref_12w > 0) else 0.0
+    u10_cnt_26w_pct = round((u10_cnt / u_ref_26w - 1.0) * 100.0, 1) if (u10_cnt > 0 and u_ref_26w > 0) else 0.0
 
     is_full = len(hist) >= 10
     is_solid = (

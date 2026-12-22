@@ -992,8 +992,11 @@ class BrokerKnowledgeBase:
                 net20 = cd.get("net_shares_20d", 0)
                 cert_at = cd.get("certified_at", "")
                 exp_at = cd.get("expires_at", "")
+                is_ttl_valid = (not exp_at or not anchor_date or str(exp_at) >= str(anchor_date))
+                ttl_tag = "(TTL有效)" if is_ttl_valid else "(已過期)"
+                status_tag = "🔥 認證鎖碼中" if is_ttl_valid else "⏳ TTL已過期"
                 disc_rows.append(
-                    f"| **[{c_name}](./{c_file})** | `+{net20:,}` 張 | `{purity:.1f}%` | `{vwap:.1f}` 元 | `{cert_at}` | `{exp_at}` (TTL有效) | 🔥 認證鎖碼中 |"
+                    f"| **[{c_name}](./{c_file})** | `+{net20:,}` 張 | `{purity:.1f}%` | `{vwap:.1f}` 元 | `{cert_at}` | `{exp_at}` {ttl_tag} | {status_tag} |"
                 )
             disc_table = (
                 "| 認證代操席位 | 20日累計買超 | 買進純度 | 平均建倉成本 (VWAP) | 認證基準日 | 快取有效期限 (TTL) | 當前狀態 |\n"
@@ -1091,8 +1094,8 @@ class BrokerKnowledgeBase:
                 "source_ref": hd,
             }
 
-        # 1.5 納管認證代操鎖碼席位 (Certified Discretionary Desks)
-        certified_disc = self.db.get_certified_discretionary_brokers(stock_id) if hasattr(self.db, "get_certified_discretionary_brokers") else []
+        # 1.5 納管認證代操鎖碼席位 (Certified Discretionary Desks — 僅納入 TTL 有效期內席位)
+        certified_disc = self.db.get_certified_discretionary_brokers(stock_id, as_of_date=effective_anchor) if hasattr(self.db, "get_certified_discretionary_brokers") else []
         for cd in certified_disc:
             b_name = cd.get("broker_name", "")
             if not b_name:

@@ -103,8 +103,10 @@ class StockResolver:
     def refresh_from_official(self) -> int:
         """從 TWSE 與 TPEx 官方 OpenAPI 更新全市場上市櫃股票代碼與名稱 (排除權證)"""
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        new_map: Dict[str, str] = dict(BUILTIN_STOCK_MAP)
-        added = 0
+        # 以既有對照表為基底做增量合併，避免單一交易所斷線時清空另一市場快取
+        new_map: Dict[str, str] = dict(self.code_to_name)
+        twse_added = 0
+        tpex_added = 0
 
         # 1. TWSE 上市股票與 ETF
         try:
@@ -119,9 +121,11 @@ class StockResolver:
                     name = str(item.get("Name", "")).strip()
                     if code and name and _is_valid_stock_or_etf_code(code):
                         new_map[code] = name
-                        added += 1
+                        twse_added += 1
+            else:
+                logger.warning(f"更新 TWSE 股票清單狀態異常: HTTP {r1.status_code}，保留既有上市快取")
         except Exception as e:
-            logger.debug(f"更新 TWSE 股票清單失敗: {e}")
+            logger.warning(f"更新 TWSE 股票清單失敗: {e}，保留既有上市快取")
 
         # 2. TPEx 上櫃股票與 ETF
         try:
@@ -136,10 +140,18 @@ class StockResolver:
                     name = str(item.get("CompanyName", "")).strip()
                     if code and name and "+++++" not in name and _is_valid_stock_or_etf_code(code):
                         new_map[code] = name
-                        added += 1
+                        tpex_added += 1
+            else:
+                logger.warning(f"更新 TPEx 股票清單狀態異常: HTTP {r2.status_code}，保留既有上櫃快取")
         except Exception as e:
-            logger.debug(f"更新 TPEx 股票清單失敗: {e}")
+            logger.warning(f"更新 TPEx 股票清單失敗: {e}，保留既有上櫃快取")
 
+        if twse_added == 0:
+            logger.warning("本次 TWSE 股票清單取得 0 筆，已保留既有上市快取")
+        if tpex_added == 0:
+            logger.warning("本次 TPEx 股票清單取得 0 筆，已保留既有上櫃快取")
+
+        added = twse_added + tpex_added
         if added > 0:
             self.code_to_name = new_map
             self._rebuild_reverse_index()
@@ -147,7 +159,9 @@ class StockResolver:
                 os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
                 with open(self.cache_path, "w", encoding="utf-8") as f:
                     json.dump(self.code_to_name, f, ensure_ascii=False, indent=2)
-                logger.info(f"已同步全市場上市櫃股票與 ETF 對照表，共 {len(self.code_to_name)} 檔 ({self.cache_path})")
+                logger.info(
+                    f"已同步全市場上市櫃股票與 ETF 對照表 (TWSE={twse_added}, TPEx={tpex_added})，共 {len(self.code_to_name)} 檔 ({self.cache_path})"
+                )
             except Exception as e:
                 logger.warning(f"寫入股票對照快取失敗: {e}")
         return added
@@ -159,7 +173,7 @@ class StockResolver:
             r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
             if r.status_code == 200:
                 html = r.content.decode("big5", errors="ignore")
-                m = re.search(rf"{re.escape(code)}\s*([^\s<()\"'主力進出]+)", html)
+                m = re.search(rf"{re.escape(code)}\s*((?:(?!主力進出)[^\s<>()\"'\r\n])+)", html)
                 if m:
                     name = m.group(1).strip()
                     if name:

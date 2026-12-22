@@ -407,7 +407,7 @@ def generate_screener_html(
         {bt_chart_script}
         <div class="table-wrap">
             <table>
-                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">進場價</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">4週最大回檔</th></tr></thead>
+                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">T+1開盤進場</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">4週最大回檔</th></tr></thead>
                 <tbody>{recent_bt_rows}</tbody>
             </table>
         </div>

@@ -829,15 +829,34 @@ class ChipDatabase:
     # 9. 集保股權分散表週快取 (以週為單位智慧過期)
     # ==========================================
 
+    @staticmethod
+    def _norm_iso_date(val: str) -> str:
+        """將 YYYY/M/D、YYYY-M-D、YYYYMMDD 或民國 YYY/M/D 正規化為 YYYY-MM-DD"""
+        import re as _re
+        s = str(val or "").strip()
+        if not s:
+            return ""
+        m8 = _re.match(r"^(\d{4})(\d{2})(\d{2})$", s)
+        if m8:
+            return f"{m8.group(1)}-{m8.group(2)}-{m8.group(3)}"
+        m = _re.match(r"^(\d{2,4})[/\-](\d{1,2})[/\-](\d{1,2})$", s)
+        if m:
+            y = int(m.group(1))
+            if y < 1911:
+                y += 1911
+            return f"{y:04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+        return s
+
     def get_dispersion_cache(self, stock_id: str, week_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """取得集保股權分散表快取資料 (若無指定 week_date 則取最新一筆)"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
             if week_date:
-                query = "SELECT dispersion_json FROM shareholding_dispersion_cache WHERE stock_id = ? AND week_date = ?"
-                cursor.execute(query, (stock_id, week_date))
+                norm_wd = self._norm_iso_date(week_date)
+                query = "SELECT dispersion_json FROM shareholding_dispersion_cache WHERE stock_id = ? AND REPLACE(week_date, '/', '-') = ?"
+                cursor.execute(query, (stock_id, norm_wd))
             else:
-                query = "SELECT dispersion_json FROM shareholding_dispersion_cache WHERE stock_id = ? ORDER BY week_date DESC LIMIT 1"
+                query = "SELECT dispersion_json FROM shareholding_dispersion_cache WHERE stock_id = ? ORDER BY REPLACE(week_date, '/', '-') DESC LIMIT 1"
                 cursor.execute(query, (stock_id,))
             row = cursor.fetchone()
             if row and row["dispersion_json"]:
@@ -848,9 +867,13 @@ class ChipDatabase:
         return None
 
     def save_dispersion_cache(self, stock_id: str, week_date: str, dispersion_data: Dict[str, Any]):
-        """儲存集保股權分散表至週快取"""
+        """儲存集保股權分散表至週快取 (統一正規化日期為 YYYY-MM-DD)"""
         if not stock_id or not week_date or not dispersion_data:
             return
+        norm_wd = self._norm_iso_date(week_date)
+        payload_data = dict(dispersion_data)
+        if payload_data.get("date"):
+            payload_data["date"] = self._norm_iso_date(payload_data["date"])
         sql = """
         INSERT INTO shareholding_dispersion_cache (
             stock_id, week_date, dispersion_json, updated_at
@@ -865,8 +888,8 @@ class ChipDatabase:
                 sql,
                 (
                     stock_id,
-                    week_date,
-                    json.dumps(dispersion_data, ensure_ascii=False),
+                    norm_wd,
+                    json.dumps(payload_data, ensure_ascii=False),
                     datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 ),
             )
@@ -916,7 +939,7 @@ class ChipDatabase:
         cached = self.get_dispersion_cache(stock_id)
         if not cached:
             return False, None
-        cached_date = str(cached.get("date", ""))
+        cached_date = self._norm_iso_date(str(cached.get("date", "")))
         if cached_date and cached_date >= expected_date:
             return True, cached
         return False, None
@@ -1019,9 +1042,14 @@ class ChipDatabase:
             over_400_ratio = excluded.over_400_ratio,
             over_1000_ratio = excluded.over_1000_ratio,
             under_10_ratio = excluded.under_10_ratio,
-            over_200_count = excluded.over_200_count,
-            under_10_count = excluded.under_10_count,
-            tiers_json = CASE WHEN excluded.tiers_json != '' THEN excluded.tiers_json ELSE tdcc_weekly_history.tiers_json END;
+            over_200_count = CASE WHEN excluded.over_200_count > 0 THEN excluded.over_200_count ELSE tdcc_weekly_history.over_200_count END,
+            under_10_count = CASE WHEN excluded.under_10_count > 0 THEN excluded.under_10_count ELSE tdcc_weekly_history.under_10_count END,
+            tiers_json = CASE
+                WHEN excluded.tiers_json LIKE '%"cnt":%' THEN excluded.tiers_json
+                WHEN tdcc_weekly_history.tiers_json LIKE '%"cnt":%' THEN tdcc_weekly_history.tiers_json
+                WHEN excluded.tiers_json != '' THEN excluded.tiers_json
+                ELSE tdcc_weekly_history.tiers_json
+            END;
         """
         params = [
             (
@@ -1055,6 +1083,20 @@ class ChipDatabase:
                 (str(stock_id), limit)
             ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+    def get_recent_tdcc_weeks(self, limit: int = 6) -> List[str]:
+        """取得資料庫中最新 N 個集保基準週日期 (由舊到新排序)"""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT week_date
+                FROM tdcc_weekly_history
+                ORDER BY week_date DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [str(r["week_date"]) for r in reversed(rows) if r["week_date"]]
 
 
 

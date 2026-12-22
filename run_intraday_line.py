@@ -619,8 +619,17 @@ def apply_mis_to_twii(
     return twii
 
 
+_RANKING_NOISE_RE = re.compile(
+    r"(?:融資|融券|券資比|外資|投信|自營商|法人|主力|當沖|成交量|周轉率|週轉率|漲跌幅|買超|賣超).*排行"
+    r"|排行前\s*\d+\s*名|前\s*\d+\s*名排行"
+    r"|(?:上市|上櫃).*(?:融資|融券|券資比).*(?:增加|減少|前\s*\d+\s*名)"
+    r"|單一券商歷史明細|近5日買超|近5日賣超|盤中速報"
+    r"|(?:^|\s)-\s*查詢\s*$"
+)
+
+
 def fetch_google_news_rss(query: str, limit: int = 4) -> List[str]:
-    """Fetch concise Traditional Chinese news headlines from Google News RSS."""
+    """Fetch concise Traditional Chinese news headlines from Google News RSS, filtering ranking-table noise."""
     encoded = urllib.parse.quote(query)
     url = f"https://news.google.com/rss/search?q={encoded}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
     titles: List[str] = []
@@ -629,10 +638,14 @@ def fetch_google_news_rss(query: str, limit: int = 4) -> List[str]:
         if r.status_code != 200:
             return titles
         root = ET.fromstring(r.content)
-        for item in root.findall("./channel/item")[:limit]:
+        scan_limit = max(limit * 3, 12)
+        for item in root.findall("./channel/item")[:scan_limit]:
             t = (item.findtext("title") or "").strip()
-            if t:
-                titles.append(t)
+            if not t or _RANKING_NOISE_RE.search(t):
+                continue
+            titles.append(t)
+            if len(titles) >= limit:
+                break
     except Exception as exc:
         print(f"[WARN] Google News RSS ({query}) 失敗: {exc}")
     return titles
@@ -676,7 +689,7 @@ def fetch_ctci_media_radar(now_tw: datetime.datetime) -> Optional[Dict[str, Any]
             root = ET.fromstring(r.content)
             for item in root.findall("./channel/item")[:10]:
                 title = (item.findtext("title") or "").strip()
-                if not title or "單一券商歷史明細" in title:
+                if not title or _RANKING_NOISE_RE.search(title):
                     continue
                 norm_title = re.sub(r"\s+", "", title)
                 in_title = ("中鼎" in norm_title) or ("9933" in norm_title)

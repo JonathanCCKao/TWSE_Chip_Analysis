@@ -107,6 +107,7 @@ def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
         tiers_pct_list = tc.get("tiers_pct") or []
         tot_h_list = tc.get("total_holders") or []
         o400_cnt_list = tc.get("over_400_cnt") or []
+        est_list = tc.get("count_is_estimated") or []
         out: List[Dict[str, Any]] = []
         for i, d in enumerate(dates):
             if not d:
@@ -114,7 +115,8 @@ def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
             tp = tiers_pct_list[i] if i < len(tiers_pct_list) else []
             th = tot_h_list[i] if i < len(tot_h_list) else 0
             o4c = o400_cnt_list[i] if i < len(o400_cnt_list) else 0
-            tj = json.dumps({"pct": tp, "total_holders": th, "over_400_cnt": o4c}) if tp else ""
+            is_est = bool(est_list[i]) if i < len(est_list) else True
+            tj = json.dumps({"pct": tp, "total_holders": th, "over_400_cnt": o4c, "est": is_est}) if tp else ""
             out.append({
                 "stock_id": stock_id,
                 "week_date": str(d),
@@ -132,8 +134,33 @@ def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
         return []
 
 
+def _needs_tdcc_backfill(
+    hist: List[Dict[str, Any]],
+    min_weeks: int,
+    ref_weeks: List[str],
+) -> bool:
+    """判定個股是否需要補齊集保週歷史：不足週數、缺少同儕已有之中間週、或最新兩筆間隔 > 10 天"""
+    if len(hist) < min_weeks:
+        return True
+    have_dates = {str(h.get("week_date", "")) for h in hist if h.get("week_date")}
+    first_d = str(hist[0].get("week_date", ""))
+    last_d = str(hist[-1].get("week_date", ""))
+    for rw in ref_weeks:
+        if first_d < rw < last_d and rw not in have_dates:
+            return True
+    if len(hist) >= 2:
+        try:
+            d_last = datetime.strptime(last_d, "%Y-%m-%d").date()
+            d_prev = datetime.strptime(str(hist[-2].get("week_date", "")), "%Y-%m-%d").date()
+            if (d_last - d_prev).days > 10:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 10) -> str:
-    """同步最新一週全市場集保資料，並為歷史不足之標的補齊近 26 週紀錄"""
+    """同步最新一週全市場集保資料，並為歷史不足或缺週斷層之標的補齊近 26 週紀錄"""
     target_set = set(stock_ids)
     latest_rows = _fetch_latest_tdcc_opendata(target_set)
     latest_week = ""
@@ -142,7 +169,12 @@ def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 1
         latest_week = max(r["week_date"] for r in latest_rows)
         logger.info(f"📥 [TDCC OpenData] 已批次更新 {len(latest_rows)} 檔最新週集保資料 ({latest_week})")
 
-    need_backfill = [sid for sid in stock_ids if len(db.get_tdcc_weekly_history(sid, limit=30)) < min_weeks]
+    ref_weeks = db.get_recent_tdcc_weeks(limit=6) if hasattr(db, "get_recent_tdcc_weeks") else []
+    need_backfill = [
+        sid
+        for sid in stock_ids
+        if _needs_tdcc_backfill(db.get_tdcc_weekly_history(sid, limit=30), min_weeks, ref_weeks)
+    ]
     if need_backfill:
         logger.info(f"🔄 [TDCC Backfill] 正在為 {len(need_backfill)} 檔成分股補齊近半年集保週歷史...")
         batch_all: List[Dict[str, Any]] = []
@@ -838,6 +870,7 @@ def run_strategy_backtest(
             continue
 
         closes = df["Close"].astype(float)
+        opens = df["Open"].astype(float) if "Open" in df.columns else closes
         vols_lots = (df["Volume"].astype(float) / 1000.0)
         ma20_series = closes.rolling(20).mean()
         ma60_series = closes.rolling(60).mean()
@@ -856,7 +889,8 @@ def run_strategy_backtest(
 
             w_dt = pd.to_datetime(hist[idx]["week_date"])
             pos_list = df.index.searchsorted(w_dt, side="right") - 1
-            if pos_list < 60 or pos_list >= len(df) - 10:
+            entry_idx = pos_list + 1
+            if pos_list < 60 or pos_list >= len(df) - 10 or entry_idx >= len(df):
                 continue
 
             if market_filter and df_0050 is not None and ma20_0050 is not None:
@@ -864,7 +898,7 @@ def run_strategy_backtest(
                 if p0 >= 20 and float(df_0050["Close"].iloc[p0]) < float(ma20_0050.iloc[p0]):
                     continue
 
-            entry_p = float(closes.iloc[pos_list])
+            sig_p = float(closes.iloc[pos_list])
             m20_p = float(ma20_series.iloc[pos_list])
             m20_prev = float(ma20_series.iloc[pos_list - 5])
             m60_p = float(ma60_series.iloc[pos_list])
@@ -872,26 +906,34 @@ def run_strategy_backtest(
             v5_p = float(v5_series.iloc[pos_list])
             if not (m20_p > 0 and m60_p > 0 and v20_p >= 300):
                 continue
-            b20 = (entry_p - m20_p) / m20_p * 100.0
-            b60 = (entry_p - m60_p) / m60_p * 100.0
+            b20 = (sig_p - m20_p) / m20_p * 100.0
+            b60 = (sig_p - m60_p) / m60_p * 100.0
             vr = (v5_p / v20_p) if v20_p > 0 else 1.0
             if not _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr, ma20_up=(m20_p > m20_prev)):
                 continue
 
-            last_trigger_idx = idx
-            # T+10D (2W), T+20D (4W), T+40D (8W)
-            ret_2w = ((float(closes.iloc[pos_list + 10]) - entry_p) / entry_p * 100.0) if pos_list + 10 < len(df) else None
-            ret_4w = ((float(closes.iloc[pos_list + 20]) - entry_p) / entry_p * 100.0) if pos_list + 20 < len(df) else None
-            ret_8w = ((float(closes.iloc[pos_list + 40]) - entry_p) / entry_p * 100.0) if pos_list + 40 < len(df) else None
+            # Zero-lookahead entry at T+1 Open (falls back to T+1 Close if Open missing/invalid)
+            entry_p = float(opens.iloc[entry_idx])
+            if pd.isna(entry_p) or entry_p <= 0:
+                entry_p = float(closes.iloc[entry_idx])
+            if pd.isna(entry_p) or entry_p <= 0:
+                continue
 
-            window_end = min(len(df), pos_list + 21)
-            min_p = float(closes.iloc[pos_list:window_end].min())
+            last_trigger_idx = idx
+            # T+10D (2W), T+20D (4W), T+40D (8W) measured from T+1 Open entry_idx
+            ret_2w = ((float(closes.iloc[entry_idx + 9]) - entry_p) / entry_p * 100.0) if entry_idx + 9 < len(df) else None
+            ret_4w = ((float(closes.iloc[entry_idx + 19]) - entry_p) / entry_p * 100.0) if entry_idx + 19 < len(df) else None
+            ret_8w = ((float(closes.iloc[entry_idx + 39]) - entry_p) / entry_p * 100.0) if entry_idx + 39 < len(df) else None
+
+            window_end = min(len(df), entry_idx + 20)
+            min_p = float(closes.iloc[entry_idx:window_end].min())
             mdd_4w = (min_p - entry_p) / entry_p * 100.0
 
             trades.append({
                 "stock_id": sid,
                 "stock_name": meta["stock_name"],
                 "signal_date": hist[idx]["week_date"],
+                "entry_date": df.index[entry_idx].strftime("%Y-%m-%d"),
                 "entry_price": round(entry_p, 2),
                 "ret_2w": round(ret_2w, 2) if ret_2w is not None else None,
                 "ret_4w": round(ret_4w, 2) if ret_4w is not None else None,

@@ -73,14 +73,45 @@ def roc_to_iso(roc_date: str) -> str:
     return f"{y:04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
 
 
+def _extract_moneydj_trade_date(html: str) -> Optional[str]:
+    """萃取 MoneyDJ 分點頁面資料日期 (YYYY-MM-DD)，阻擋故障頁 toDay 誤抓假日"""
+    import datetime as _dt
+    m = re.search(r"最後更新日?：(\d{4})/(\d{1,2})/(\d{1,2})", html)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        try:
+            _dt.date(y, mo, d)
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+        except ValueError:
+            return None
+    m2 = re.search(r"toDay\s*=\s*'(\d{4})/(\d{1,2})/(\d{1,2})'", html)
+    if m2 and ("合計買超張數" in html or "買超券商" in html):
+        y, mo, d = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
+        try:
+            dt_val = _dt.date(y, mo, d)
+        except ValueError:
+            return None
+        if dt_val.weekday() < 5:
+            return dt_val.isoformat()
+    return None
+
+
 def fetch_official_daily_quote(stock_id: str, target_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """
     抓取交易所官方日成交資料 (開高低收、成交股數)。
     若指定 target_date (YYYY-MM-DD)，優先匹配該日期，否則回傳最新一日。
-    先查證交所 (上市)，查無資料再查櫃買中心 (上櫃)。
+    月初或跨月時自動回補上一個月份。先查證交所 (上市)，查無資料再查櫃買中心 (上櫃)。
     """
     import datetime as _dt
-    today = _dt.date.today()
+    tw_tz = _dt.timezone(_dt.timedelta(hours=8))
+    base_date = _dt.datetime.now(tz=tw_tz).date()
+    if target_date:
+        try:
+            base_date = _dt.date.fromisoformat(str(target_date).strip())
+        except Exception:
+            pass
+    prev_month_date = base_date.replace(day=1) - _dt.timedelta(days=1)
+    query_dates = [base_date, prev_month_date]
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
     def _num(s):
@@ -95,44 +126,49 @@ def fetch_official_daily_quote(stock_id: str, target_date: Optional[str] = None)
             le_rows = [r for r in rows if roc_to_iso(r[0]) and roc_to_iso(r[0]) <= target_date]
             if le_rows:
                 return le_rows[-1]
-        return rows[-1]
+            return None
+        return rows[-1] if rows else None
 
     # 1. TWSE 上市
-    try:
-        url = f"https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={today:%Y%m%d}&stockNo={stock_id}&response=json"
-        r = _safe_get(url, headers=headers, timeout=15, retries=1)
-        if r is not None:
-            j = r.json()
-            rows = [row for row in (j.get("data") or []) if _num(row[6]) > 0]
-            if j.get("stat") == "OK" and rows:
-                row = _pick_row(rows)
-                return {
-                    "date": roc_to_iso(row[0]),
-                    "open": _num(row[3]), "high": _num(row[4]), "low": _num(row[5]), "close": _num(row[6]),
-                    "volume_shares": _num(row[1]),
-                    "source": "TWSE"
-                }
-    except Exception as e:
-        logger.debug(f"TWSE 官方行情抓取失敗 {stock_id}: {e}")
+    for qd in query_dates:
+        try:
+            url = f"https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={qd:%Y%m%d}&stockNo={stock_id}&response=json"
+            r = _safe_get(url, headers=headers, timeout=15, retries=1)
+            if r is not None:
+                j = r.json()
+                rows = [row for row in (j.get("data") or []) if _num(row[6]) > 0]
+                if j.get("stat") == "OK" and rows:
+                    row = _pick_row(rows)
+                    if row is not None:
+                        return {
+                            "date": roc_to_iso(row[0]),
+                            "open": _num(row[3]), "high": _num(row[4]), "low": _num(row[5]), "close": _num(row[6]),
+                            "volume_shares": _num(row[1]),
+                            "source": "TWSE"
+                        }
+        except Exception as e:
+            logger.debug(f"TWSE 官方行情抓取失敗 {stock_id} ({qd}): {e}")
 
     # 2. TPEx 上櫃
-    try:
-        url = f"https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code={stock_id}&date={today:%Y/%m/%d}&response=json"
-        r = _safe_get(url, headers=headers, timeout=15, retries=1)
-        if r is not None:
-            tables = r.json().get("tables") or []
-            data = tables[0].get("data") if tables else []
-            rows = [row for row in (data or []) if _num(row[6]) > 0]
-            if rows:
-                row = _pick_row(rows)
-                return {
-                    "date": roc_to_iso(row[0]),
-                    "open": _num(row[3]), "high": _num(row[4]), "low": _num(row[5]), "close": _num(row[6]),
-                    "volume_shares": _num(row[1]) * 1000,  # 櫃買單位為「張」
-                    "source": "TPEx"
-                }
-    except Exception as e:
-        logger.debug(f"TPEx 官方行情抓取失敗 {stock_id}: {e}")
+    for qd in query_dates:
+        try:
+            url = f"https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code={stock_id}&date={qd:%Y/%m/%d}&response=json"
+            r = _safe_get(url, headers=headers, timeout=15, retries=1)
+            if r is not None:
+                tables = r.json().get("tables") or []
+                data = tables[0].get("data") if tables else []
+                rows = [row for row in (data or []) if _num(row[6]) > 0]
+                if rows:
+                    row = _pick_row(rows)
+                    if row is not None:
+                        return {
+                            "date": roc_to_iso(row[0]),
+                            "open": _num(row[3]), "high": _num(row[4]), "low": _num(row[5]), "close": _num(row[6]),
+                            "volume_shares": _num(row[1]) * 1000,  # 櫃買單位為「張」
+                            "source": "TPEx"
+                        }
+        except Exception as e:
+            logger.debug(f"TPEx 官方行情抓取失敗 {stock_id} ({qd}): {e}")
 
     logger.warning(f"無法取得 {stock_id} 交易所官方日成交資料，改用 yfinance")
     return None
@@ -145,10 +181,7 @@ def fetch_latest_trade_date(stock_id: str = "2301") -> Optional[str]:
     if r is None:
         return None
     html = r.content.decode("big5", errors="ignore")
-    m = re.search(r"(?:最後更新日?：|toDay\s*=\s*')(\d{4})/(\d{1,2})/(\d{1,2})", html)
-    if not m:
-        return None
-    return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    return _extract_moneydj_trade_date(html)
 
 def fetch_period_chip_data(stock_id: str, window: int) -> Optional[Dict[str, Any]]:
     """
@@ -174,11 +207,10 @@ def fetch_period_chip_data(stock_id: str, window: int) -> Optional[Dict[str, Any
         soup = BeautifulSoup(html, "html.parser")
 
         # 1. 萃取資料基準日期
-        date_match = re.search(r"(?:最後更新日?：|toDay\s*=\s*')(\d{4})/(\d{1,2})/(\d{1,2})", html)
-        if not date_match:
+        trade_date = _extract_moneydj_trade_date(html)
+        if not trade_date:
             logger.error(f"抓取 {stock_id} 【{window}日】 找不到資料日期，視為失敗 (避免寫入無日期資料)")
             return None
-        trade_date = f"{int(date_match.group(1)):04d}-{int(date_match.group(2)):02d}-{int(date_match.group(3)):02d}"
 
         # 2. 解析統計數據與分點名單
         rows = soup.find_all("tr")
@@ -850,7 +882,8 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                             except Exception:
                                 pass
 
-        history_weeks = []
+        # Pass 1: 收集近期 26 週原始比率資料，並從精確週次 (count_table) 校準估算錨點，避免第 3↔4 週人為斷崖
+        parsed_rows = []
         seen_dates = set()
         for row in detail_table.find_all("tr"):
             tds = [td.get_text(strip=True) for td in row.find_all(["td", "th"])]
@@ -868,38 +901,82 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                             o200 = round(sum(floats[10:15]), 2)
                             o1000 = round(floats[14], 2)
                             p_info = price_map.get(d_str, {})
-                            tot_s = p_info.get("total_shares", 0)
-                            tot_h = p_info.get("total_holders", 0)
-                            o400_cnt = p_info.get("over_400_cnt", 0)
-
-                            if d_str in exact_counts and exact_counts[d_str]["o200"] > 0:
-                                o200_cnt = exact_counts[d_str]["o200"]
-                                u10_cnt = exact_counts[d_str]["u10"]
-                            else:
-                                cnt_200_400 = round((tot_s * (p_200_400 / 100.0)) / 280.0) if tot_s > 0 else 0
-                                o200_cnt = o400_cnt + cnt_200_400
-                                u10_cnt = round(tot_h * (0.925 + (u10 / 100.0) * 0.07)) if tot_h > 0 else 0
-
-                            history_weeks.append({
-                                "date": d_str,
-                                "under_10_pct": u10,
-                                "over_200_pct": o200,
-                                "over_1000_pct": o1000,
-                                "price": p_info.get("price", 0.0),
-                                "total_holders": tot_h,
-                                "over_400_cnt": o400_cnt,
-                                "over_200_cnt": o200_cnt,
-                                "under_10_cnt": u10_cnt,
-                                "tiers_pct": floats[:15],
-                            })
+                            parsed_rows.append((d_str, u10, p_200_400, o200, o1000, floats[:15], p_info))
                             seen_dates.add(d_str)
                         except Exception:
                             pass
 
-        if not history_weeks:
+        if not parsed_rows:
             return None
 
-        history_weeks = history_weeks[:26]
+        parsed_rows = parsed_rows[:26]
+
+        # 從精確週次建立校準錨點（最舊精確週作為散戶占比銜接點、200-400張均張中位數作為大戶人數銜接）
+        exact_boundary_rows = []
+        avg_200_400_samples = []
+        for d_str, u10, p_200_400, o200, o1000, floats, p_info in parsed_rows:
+            ec = exact_counts.get(d_str)
+            if not ec or ec.get("o200", 0) <= 0 or ec.get("u10", 0) <= 0:
+                continue
+            tot_s = p_info.get("total_shares", 0)
+            tot_h = p_info.get("total_holders", 0)
+            o400_cnt = p_info.get("over_400_cnt", 0)
+            if tot_h > 0:
+                exact_boundary_rows.append((d_str, ec["u10"] / tot_h, u10))
+            diff_cnt = ec["o200"] - o400_cnt
+            if diff_cnt > 0 and tot_s > 0 and p_200_400 > 0:
+                avg_200_400_samples.append((tot_s * (p_200_400 / 100.0)) / diff_cnt)
+
+        anchor_u10_share = None
+        anchor_u10_pct = 0.0
+        if exact_boundary_rows:
+            # 取最舊的精確週次作為過渡到推估週次的基準點
+            _, raw_share, anchor_u10_pct = exact_boundary_rows[-1]
+            anchor_u10_share = min(0.99, max(0.45, raw_share))
+
+        if avg_200_400_samples:
+            s_sorted = sorted(avg_200_400_samples)
+            mid = len(s_sorted) // 2
+            med_avg = s_sorted[mid] if len(s_sorted) % 2 == 1 else (s_sorted[mid - 1] + s_sorted[mid]) / 2.0
+            anchor_200_400_avg_lots = min(400.0, max(200.0, med_avg))
+        else:
+            anchor_200_400_avg_lots = 280.0
+
+        # Pass 2: 產出最終 26 週序列，並標註 count_is_estimated
+        history_weeks = []
+        for d_str, u10, p_200_400, o200, o1000, floats, p_info in parsed_rows:
+            tot_s = p_info.get("total_shares", 0)
+            tot_h = p_info.get("total_holders", 0)
+            o400_cnt = p_info.get("over_400_cnt", 0)
+
+            if d_str in exact_counts and exact_counts[d_str]["o200"] > 0:
+                o200_cnt = exact_counts[d_str]["o200"]
+                u10_cnt = exact_counts[d_str]["u10"]
+                count_is_estimated = False
+            else:
+                cnt_200_400 = round((tot_s * (p_200_400 / 100.0)) / anchor_200_400_avg_lots) if tot_s > 0 else 0
+                o200_cnt = o400_cnt + cnt_200_400
+                if anchor_u10_share is not None:
+                    est_share = min(0.99, max(0.45, anchor_u10_share + (u10 - anchor_u10_pct) / 100.0 * 0.07))
+                    u10_cnt = round(tot_h * est_share) if tot_h > 0 else 0
+                else:
+                    u10_cnt = round(tot_h * (0.925 + (u10 / 100.0) * 0.07)) if tot_h > 0 else 0
+                count_is_estimated = True
+
+            history_weeks.append({
+                "date": d_str,
+                "under_10_pct": u10,
+                "over_200_pct": o200,
+                "over_1000_pct": o1000,
+                "price": p_info.get("price", 0.0),
+                "total_holders": tot_h,
+                "over_400_cnt": o400_cnt,
+                "over_200_cnt": o200_cnt,
+                "under_10_cnt": u10_cnt,
+                "count_is_estimated": count_is_estimated,
+                "tiers_pct": floats,
+            })
+
         history_asc = list(reversed(history_weeks))
 
         latest_w = history_weeks[0]
@@ -955,6 +1032,7 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                 "tiers_pct": [w.get("tiers_pct", []) for w in history_asc],
                 "total_holders": [w.get("total_holders", 0) for w in history_asc],
                 "over_400_cnt": [w.get("over_400_cnt", 0) for w in history_asc],
+                "count_is_estimated": [bool(w.get("count_is_estimated", True)) for w in history_asc],
             }
         }
     except Exception as e:
@@ -1002,22 +1080,30 @@ def fetch_shareholding_dispersion(
                     if len(data_rows) >= 2:
                         latest = data_rows[0]
                         prev = data_rows[1]
-                        cur_conc = _clean_number(latest[1])
-                        prev_conc = _clean_number(prev[1])
-                        diff_conc = round(cur_conc - prev_conc, 2)
+                        raw_d = str(latest[0]).strip()
+                        if re.match(r"^\d{8}$", raw_d):
+                            norm_d = f"{raw_d[:4]}-{raw_d[4:6]}-{raw_d[6:8]}"
+                        else:
+                            norm_d = roc_to_iso(raw_d)
+                        if not norm_d:
+                            logger.warning(f"HiStock 集保日期格式異常 ({stock_id}): {raw_d!r}，略過寫入")
+                        else:
+                            cur_conc = _clean_number(latest[1])
+                            prev_conc = _clean_number(prev[1])
+                            diff_conc = round(cur_conc - prev_conc, 2)
 
-                        res = {
-                            "date": latest[0],
-                            "concentration_ratio": cur_conc,
-                            "concentration_diff": diff_conc,
-                            "over_200_ratio": cur_conc,
-                            "over_200_diff": diff_conc,
-                            "under_10_ratio": 0.0,
-                            "under_10_diff": 0.0,
-                            "foreign_ratio": _clean_number(latest[2]),
-                            "major_holder_ratio": _clean_number(latest[3]),
-                            "director_ratio": _clean_number(latest[4])
-                        }
+                            res = {
+                                "date": norm_d,
+                                "concentration_ratio": cur_conc,
+                                "concentration_diff": diff_conc,
+                                "over_200_ratio": cur_conc,
+                                "over_200_diff": diff_conc,
+                                "under_10_ratio": 0.0,
+                                "under_10_diff": 0.0,
+                                "foreign_ratio": _clean_number(latest[2]),
+                                "major_holder_ratio": _clean_number(latest[3]),
+                                "director_ratio": _clean_number(latest[4])
+                            }
         except Exception as e:
             logger.error(f"抓取 {stock_id} 集保大戶籌碼分散異常: {e}")
 
@@ -1507,6 +1593,30 @@ def _fetch_cnyes_direct_news(stock_id: str, stock_name: str, limit: int = 15) ->
     return results
 
 
+_NOISE_PATTERNS = (
+    "近5日買超", "近5日賣超", "盤中速報", "融資排行", "融券排行",
+    "股價拉至漲停", "股價跌停", "線圖", "個股報價", "技術線圖",
+    "股價很讚", "無內文", "討論區", "Yahoo奇摩股市", "- 查詢",
+)
+_RANKING_NOISE_RE = re.compile(
+    r"(?:融資|融券|券資比|外資|投信|自營商|法人|主力|當沖|成交量|周轉率|週轉率|漲跌幅|買超|賣超).*排行"
+    r"|排行前\s*\d+\s*名|前\s*\d+\s*名排行"
+    r"|(?:上市|上櫃).*(?:融資|融券|券資比).*(?:增加|減少|前\s*\d+\s*名)"
+    r"|單一券商歷史明細"
+    r"|(?:^|\s)-\s*查詢\s*$"
+)
+
+
+def _is_noise_news_title(title: str) -> bool:
+    """判斷新聞標題是否為排行表／報價頁／券商明細等非催化雜訊"""
+    t = str(title or "").strip()
+    if not t:
+        return True
+    if any(np_str in t for np_str in _NOISE_PATTERNS):
+        return True
+    return bool(_RANKING_NOISE_RE.search(t))
+
+
 def fetch_authoritative_financial_news(
     stock_id: str,
     stock_name: str = "",
@@ -1561,18 +1671,12 @@ def fetch_authoritative_financial_news(
     raw_macro_news = _fetch_google_rss_news(q_macro, max_items=20)
     raw_macro_news.extend(_fetch_cnyes_direct_news(stock_id, stock_name, limit=12))
 
-    noise_patterns = [
-        "近5日買超", "近5日賣超", "盤中速報", "融資排行", "融券排行",
-        "股價拉至漲停", "股價跌停", "線圖", "個股報價", "技術線圖",
-        "股價很讚", "無內文", "討論區", "Yahoo奇摩股市"
-    ]
-
     scored_stock: List[Dict[str, Any]] = []
     seen_keys: List[str] = []
 
     for item in raw_stock_news:
         t = item["title"]
-        if any(np_str in t for np_str in noise_patterns):
+        if _is_noise_news_title(t):
             continue
         # 去除空白避免「中 鼎」誤殺；且精準引號查詢命中的權威媒體族群報導亦予保留（內文點名）
         norm_t = re.sub(r"\s+", "", t)
@@ -1605,7 +1709,7 @@ def fetch_authoritative_financial_news(
     macro_must_kw = ["台股", "大盤", "外資", "台積電", "聯準會", "央行", "費半", "美股", "新台幣", "關稅", "AI", "加權", "期貨", "ETF", "投信"]
     for item in raw_macro_news:
         t = item["title"]
-        if any(np_str in t for np_str in noise_patterns):
+        if _is_noise_news_title(t):
             continue
         # 若總經列表剛好抓到本股新聞，自動歸類為個股焦點
         is_self = (stock_name and stock_name in t) or (stock_id in t)

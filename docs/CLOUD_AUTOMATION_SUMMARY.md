@@ -18,7 +18,8 @@
 | **收盤即時結算** | 週一至週五 `13:32` | `intraday_line_alert.yml`（`slot=postclose`） | 收盤漲跌、量比與明日觀察點 LINE Flex |
 | **每日盤後戰報＋策略三＋9933 雷達** | 週一至週五 `21:45` | `daily_chip_report.yml`（`mode=daily`） | 產出策略一日報、策略三神算反向日報、執行神算月度自動校準檢查、重建 `index.html`、寄送 `--mode elite` 與 `--mode daily` 兩封專信、推播 `9933 中鼎` 盤後 LINE Flex |
 | **每週潛力股掃描週報（方案 A 整併）** | **每週六 `10:00`** | `daily_chip_report.yml`（`mode=weekly`） | 待集保結算所釋出最新週資料後執行 `run_screener.py` 產出潛力股週報與月度校準檢查，寄送 `--mode screener` 專信（不再重複產寄自選股週報） |
-| **手動觸發 / 單股補跑 / 校準** | 隨時 | `daily_chip_report.yml`（`daily` / `weekly` / `both` / `calibrate`） | 可指定 `--stock` 補跑單股日報／週報，或獨立執行神算月度校準 |
+| **每月全專案健檢** | 每月 `1～7 日` 首次排程自動執行一次 | `daily_chip_report.yml`（`--monthly-auto` / `mode=health`） | 自動執行全部單元測試（含文件設定一致性守門）、CB／`0050`／`chips.db` 新鮮度檢查、策略三 50% 隨機真實數據抽檢、產出 `reports/health/health_YYYYMM.html` 並寄送健檢摘要信（紅燈標警） |
+| **手動觸發 / 單股補跑 / 校準** | 隨時 | `daily_chip_report.yml`（`daily` / `weekly` / `both` / `calibrate` / `health`） | 可指定 `--stock` 補跑單股日報／週報，或獨立執行神算月度校準與全專案健檢 |
 
 ---
 
@@ -44,6 +45,8 @@
      - **`--mode daily`**：自選股每日戰術快報（Part 1 自選股＋Part 2 不重疊潛力股精選）。
    - 週六 `10:00` 寄出 1 封專信：
      - **`--mode screener`**：12 檔精選 ETF 潛力股掃描週報＋回測（手動指定 `--stock` 時才另外產寄單股 `--mode weekly` 專信）。
+   - 每月 1～7 日首次排程自動加寄 1 封健檢專信（紅/黃/綠燈標題）：
+     - `run_monthly_health_check.py --send-pending-email`（附 `health_YYYYMM.html` 完整報告與線上按鈕）。
 
 4. **Google Drive 雲端同步備份**
    - 模組：`src/gdrive_sync.py`

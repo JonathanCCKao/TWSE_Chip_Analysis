@@ -1,0 +1,45 @@
+{
+  "month": "202612",
+  "generated_at": "2026-12-23 00:49",
+  "verdict": "PASS",
+  "emailed": true,
+  "pillars": [
+    {
+      "name": "單元測試與文件設定一致性守門",
+      "status": "PASS",
+      "summary": "53/53 項測試全數通過（含文件與設定一致性守門）",
+      "details": [],
+      "total_tests": 53,
+      "passed_tests": 53
+    },
+    {
+      "name": "資料新鮮度與快取檢查",
+      "status": "PASS",
+      "summary": "CB 快取、策略三 DATA_GATE、0050 與 chips.db 集保皆最新",
+      "details": [
+        "CB 快取正常：303 家發行人（基準日 2026-12-23）",
+        "策略三 (2026-12-22) DATA_GATE PASS（顯示 55 檔）",
+        "0050 大盤濾網最新：2026-12-22 收盤 90.45 (twse_stock_day)",
+        "chips.db 集保最新週：2026-12-18（共 247 檔）"
+      ]
+    },
+    {
+      "name": "策略三日報 50% 隨機真實數據抽檢",
+      "status": "PASS",
+      "summary": "elite_broker_daily_20261222.html 抽檢 28/55 檔：28/28 全數一致",
+      "details": [],
+      "sampled": 28,
+      "passed": 28,
+      "report_name": "elite_broker_daily_20261222.html"
+    },
+    {
+      "name": "首頁入口與核心設定檔檢查",
+      "status": "PASS",
+      "summary": "6 份 JSON 與 index.html 連結完整",
+      "details": [
+        "index.html 已連結最新策略三日報",
+        "index.html 已連結最新潛力股週報"
+      ]
+    }
+  ]
+}

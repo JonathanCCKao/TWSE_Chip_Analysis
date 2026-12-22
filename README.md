@@ -31,7 +31,7 @@
 | **平日 `13:32`** | `intraday_line_alert.yml` | `slot=postclose` | 當日收盤結算與明日觀察重點 LINE Flex |
 | **平日 `21:45`** | `daily_chip_report.yml` | `mode=daily` | 策略一日報＋策略三日報＋月度自動校準檢查＋`9933` 盤後 LINE；寄送 `--mode elite` 專信與 `--mode daily` 專信 |
 | **每週六 `10:00`** | `daily_chip_report.yml` | `mode=weekly` | **方案 A 整併**：只跑 `run_screener.py` 潛力股週報＋月度校準檢查；寄送 `--mode screener` 專信（不再重複寄送自選股週報） |
-| **手動觸發** | `daily_chip_report.yml` | `both` / `calibrate` / `--stock` | 支援單股日報／週報補跑與手動月度神算校準 |
+| **手動觸發 / 月度健檢** | `daily_chip_report.yml` | `both` / `calibrate` / `health` / `--stock` | 支援單股日報／週報補跑、手動神算校準與全專案健檢（每月 1～7 日首次排程亦自動跑 `run_monthly_health_check.py --monthly-auto` 並寄出健檢信） |
 
 ---
 
@@ -56,6 +56,7 @@
 ├── run_elite_broker_calibration.py  # 策略三：神算分點月度校準與前瞻計分板
 ├── run_intraday_line.py             # 盤前/盤中/收盤 LINE Flex 通報
 ├── run_ctci_postmarket_radar.py     # 9933 中鼎盤後資券×CB LINE 雷達
+├── run_monthly_health_check.py      # 每月全專案健檢（測試＋新鮮度＋50% 抽檢＋寄信）
 ├── config.json                      # 策略一全域參數、模型與新聞來源設定
 ├── watchlist.txt                    # 自選追蹤股票清單（預設 12 檔）
 ├── src/
@@ -85,7 +86,7 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試（目前 52 項，含跨檔案文件／設定一致性自動守門測試）
+# 執行全部單元測試（目前 53 項，含跨檔案文件／設定一致性與月度健檢測試）
 python -m unittest discover -s tests -v
 
 # 重建 GitHub Pages 總覽首頁

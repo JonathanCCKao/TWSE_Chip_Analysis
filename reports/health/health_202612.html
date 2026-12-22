@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>月度全專案健檢報告 (2026-12)</title>
+  <style>
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif; background:#f3f5f9; color:#111827; line-height:1.5; }
+    header { background:linear-gradient(135deg,#162238,#1e2f4d); color:#fff; padding:18px 16px; }
+    .wrap { max-width:960px; margin:0 auto; padding:0 14px; }
+    .htop { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+    h1 { margin:0; font-size:1.2rem; }
+    .back { color:#c5d4ec; text-decoration:none; font-size:0.84rem; border:1px solid rgba(255,255,255,.25); padding:4px 10px; border-radius:8px; }
+    .sub { font-size:0.82rem; color:#c5d4ec; margin-top:6px; }
+    .verdict { background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:12px; padding:12px 16px; margin:14px 0; font-weight:700; font-size:0.98rem; }
+    .card { background:#fff; border-radius:12px; padding:14px 16px; margin:10px 0; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+    .chead { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .pill { font-size:0.74rem; font-weight:700; padding:2px 9px; border-radius:999px; }
+    .csum { margin-top:6px; font-size:0.9rem; color:#334155; font-weight:600; }
+    ul { margin:8px 0 0 18px; padding:0; font-size:0.82rem; color:#475569; }
+    .muted { margin-top:6px; font-size:0.8rem; color:#94a3b8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="htop">
+        <h1>🩺 台股籌碼分析 — 月度全專案健檢 (2026-12)</h1>
+        <a class="back" href="../../index.html">← 回戰報總覽</a>
+      </div>
+      <div class="sub">健檢執行時間：2026-12-23 00:49 (UTC+8)｜自動化項目：全量單元測試／快取與新鮮度／策略三 50% 抽檢／Portal 與 JSON</div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="verdict">總結判定：🟢 全部通過｜PASS 4 / WARN 0 / FAIL 0</div>
+    <section class="card" style="border-left:4px solid #047857;"><div class="chead"><strong>單元測試與文件設定一致性守門</strong><span class="pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">🟢 全部通過</span></div><div class="csum">53/53 項測試全數通過（含文件與設定一致性守門）</div><div class="muted">無異常項目</div></section><section class="card" style="border-left:4px solid #047857;"><div class="chead"><strong>資料新鮮度與快取檢查</strong><span class="pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">🟢 全部通過</span></div><div class="csum">CB 快取、策略三 DATA_GATE、0050 與 chips.db 集保皆最新</div><ul><li>CB 快取正常：303 家發行人（基準日 2026-12-23）</li><li>策略三 (2026-12-22) DATA_GATE PASS（顯示 55 檔）</li><li>0050 大盤濾網最新：2026-12-22 收盤 90.45 (twse_stock_day)</li><li>chips.db 集保最新週：2026-12-18（共 247 檔）</li></ul></section><section class="card" style="border-left:4px solid #047857;"><div class="chead"><strong>策略三日報 50% 隨機真實數據抽檢</strong><span class="pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">🟢 全部通過</span></div><div class="csum">elite_broker_daily_20261222.html 抽檢 28/55 檔：28/28 全數一致</div><div class="muted">無異常項目</div></section><section class="card" style="border-left:4px solid #047857;"><div class="chead"><strong>首頁入口與核心設定檔檢查</strong><span class="pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">🟢 全部通過</span></div><div class="csum">6 份 JSON 與 index.html 連結完整</div><ul><li>index.html 已連結最新策略三日報</li><li>index.html 已連結最新潛力股週報</li></ul></section>
+  </main>
+</body>
+</html>

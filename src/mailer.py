@@ -656,7 +656,7 @@ class ChipReportMailer:
         query_pattern = f"*{prefix}*{target_date_str}*.html"
 
         for stock_folder in sorted(reports_dir.iterdir()):
-            if not stock_folder.is_dir() or stock_folder.name in ("screener", "elite_radar"):
+            if not stock_folder.is_dir() or stock_folder.name in ("screener", "elite_radar", "health"):
                 continue
             if stock_id and stock_folder.name != stock_id:
                 continue
@@ -673,7 +673,7 @@ class ChipReportMailer:
             fallback_pattern = f"*{target_date_str}*.html"
             for f in sorted(reports_dir.glob(f"*/*/{fallback_pattern}")):
                 folder_name = f.parent.parent.name
-                if folder_name in ("screener", "elite_radar"):
+                if folder_name in ("screener", "elite_radar", "health"):
                     continue
                 if stock_id and folder_name != stock_id:
                     continue

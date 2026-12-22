@@ -1421,6 +1421,57 @@ class TestEliteCalibration(unittest.TestCase):
             self.assertNotIn("4 檔互補型 ETF", txt, f"Stale 4-ETF spec found in {doc_rel}")
             self.assertNotIn("每週五 22:00", txt, f"Stale Fri-22:00 schedule found in {doc_rel}")
 
+    def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
+        from run_monthly_health_check import (
+            build_health_email_content,
+            build_health_html_report,
+            compute_overall_verdict,
+            should_skip_monthly_auto,
+        )
+        from src.portal_builder import scan_reports
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            # Day > 7 -> skip
+            skip_late, _ = should_skip_monthly_auto(datetime.date(2027, 1, 10), tmp_p, "202701")
+            self.assertTrue(skip_late)
+            # Day 1..7 & missing report -> run
+            skip_go, _ = should_skip_monthly_auto(datetime.date(2027, 1, 1), tmp_p, "202701")
+            self.assertFalse(skip_go)
+            # Already exists -> skip
+            (tmp_p / "health_202701.json").write_text("{}", encoding="utf-8")
+            skip_dup, _ = should_skip_monthly_auto(datetime.date(2027, 1, 2), tmp_p, "202701")
+            self.assertTrue(skip_dup)
+
+            # Portal builder MUST ignore reports/health/
+            fake_root = tmp_p / "repo"
+            h_dir = fake_root / "reports" / "health"
+            h_dir.mkdir(parents=True, exist_ok=True)
+            (h_dir / "health_202701.html").write_text("<html></html>", encoding="utf-8")
+            _, stocks = scan_reports(fake_root)
+            self.assertNotIn("health", stocks)
+
+        # Verdict, HTML & Email rendering (PASS & FAIL)
+        pass_pillars = [
+            {"name": "單元測試與文件設定一致性守門", "status": "PASS", "summary": "53/53 OK", "details": [], "passed_tests": 53, "total_tests": 53},
+            {"name": "策略三日報 50% 隨機真實數據抽檢", "status": "PASS", "summary": "28/28 一致", "details": [], "passed": 28, "sampled": 28},
+        ]
+        rep_pass = {"month": "202701", "generated_at": "2027-01-01 21:50", "verdict": compute_overall_verdict(pass_pillars), "pillars": pass_pillars}
+        self.assertEqual(rep_pass["verdict"], "PASS")
+        sub_p, _ = build_health_email_content(rep_pass, "health_202701.html")
+        self.assertIn("通過", sub_p)
+        self.assertIn("53/53 OK", sub_p)
+        self.assertIn("🟢 全部通過", build_health_html_report(rep_pass))
+
+        fail_pillars = [
+            {"name": "單元測試與文件設定一致性守門", "status": "FAIL", "summary": "1 項失敗", "details": ["FAIL: test_x"], "passed_tests": 52, "total_tests": 53},
+        ]
+        rep_fail = {"month": "202701", "generated_at": "2027-01-01 21:50", "verdict": compute_overall_verdict(fail_pillars), "pillars": fail_pillars}
+        self.assertEqual(rep_fail["verdict"], "FAIL")
+        sub_f, body_f = build_health_email_content(rep_fail, "health_202701.html")
+        self.assertIn("異常警戒", sub_f)
+        self.assertIn("health_202701.html", body_f)
+
 
 if __name__ == "__main__":
     unittest.main()

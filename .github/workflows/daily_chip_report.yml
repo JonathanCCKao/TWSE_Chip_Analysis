@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '執行模式 (daily: 每日戰報 / weekly: 集保週報 / both: 兩者皆產 / calibrate: 神算月度校準)'
+        description: '執行模式 (daily: 每日戰報 / weekly: 集保週報 / both: 兩者皆產 / calibrate: 神算月度校準 / health: 月度專案健檢)'
         required: true
         default: 'daily'
         type: choice
@@ -14,6 +14,7 @@ on:
           - weekly
           - both
           - calibrate
+          - health
       stock:
         description: '指定單一股票代號 (留空則依據 watchlist.txt 全跑)'
         required: false
@@ -73,6 +74,7 @@ jobs:
             python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
             python run_screener.py
             python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
+            python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
           elif [ "$RUN_MODE" = "weekly" ]; then
             if [ -n "$STOCK_ARG" ]; then
               echo "Running single-stock weekly report: $CMD_ARGS"
@@ -81,15 +83,20 @@ jobs:
               echo "Running weekly potential-stock screener (redundant watchlist weekly reports consolidated into Friday daily)..."
               python run_screener.py
               python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
+              python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
             fi
           elif [ "$RUN_MODE" = "calibrate" ]; then
             echo "Running monthly elite broker calibration..."
             python run_elite_broker_calibration.py
+          elif [ "$RUN_MODE" = "health" ]; then
+            echo "Running full monthly project health check..."
+            python run_monthly_health_check.py
           else
             echo "Running in mode: $RUN_MODE $CMD_ARGS"
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
             python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
             python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
+            python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
           fi
 
       - name: ☁️ Sync Reports & DB to Google Drive
@@ -141,6 +148,8 @@ jobs:
           
           if [ "$RUN_MODE" = "calibrate" ]; then
             echo "Calibrate-only mode: skipping daily/weekly email."
+          elif [ "$RUN_MODE" = "health" ]; then
+            python run_monthly_health_check.py --send-pending-email --force-send
           elif [ "$RUN_MODE" = "both" ]; then
             if [ -z "$STOCK_ARG" ]; then
               python src/mailer.py --date "$TARGET_DATE" --mode elite
@@ -149,17 +158,20 @@ jobs:
             if [ -z "$STOCK_ARG" ]; then
               python src/mailer.py --date "$TARGET_DATE" --mode screener
             fi
+            python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
           elif [ "$RUN_MODE" = "weekly" ]; then
             if [ -n "$STOCK_ARG" ]; then
               python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS
             else
               python src/mailer.py --date "$TARGET_DATE" --mode screener
+              python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
             fi
           else
             if [ -z "$STOCK_ARG" ]; then
               python src/mailer.py --date "$TARGET_DATE" --mode elite
             fi
             python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS
+            python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
           fi
 
       - name: 🎯 Push 9933 CTCI Post-Market Margin & CB Radar to LINE

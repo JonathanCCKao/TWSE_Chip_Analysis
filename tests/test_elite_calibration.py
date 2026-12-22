@@ -1,5 +1,6 @@
 """Unit tests for monthly elite broker calibration & zero-lookahead forward scoreboard."""
 
+import datetime
 import json
 import sys
 import tempfile
@@ -21,6 +22,7 @@ from run_elite_broker_calibration import (  # noqa: E402
     save_streak_state,
 )
 from run_elite_broker_radar import aggregate_signals, derive_action_advice, evaluate_tdcc_protection  # noqa: E402
+from run_intraday_line import apply_mis_to_twii  # noqa: E402
 from src.portal_builder import build_portal_html  # noqa: E402
 
 
@@ -436,6 +438,51 @@ class TestEliteCalibration(unittest.TestCase):
         html_sec = rg._build_dispersion_section("6223", disp)
         self.assertIn("警訊！高檔散戶套牢", html_sec)
         self.assertNotIn("籌碼極度沉澱", html_sec)
+
+    def test_apply_mis_to_twii_overrides_stale_yahoo_prev_close(self) -> None:
+        tz = datetime.timezone(datetime.timedelta(hours=8))
+        now_tw = datetime.datetime(2026, 12, 22, 9, 48, tzinfo=tz)
+
+        # Reproduce 2026-12-22 bug: Yahoo missed 12/21 bar and fell back to 12/18 close (38437.38)
+        stale_twii = {
+            "symbol": "^TWII",
+            "price": 39124.0,
+            "prev_close": 38437.38,
+            "trade_date": "2026-12-22",
+            "trade_time": "09:29",
+        }
+        mis_t00 = {
+            "date": "20261222",
+            "time": "09:48:00",
+            "z": 39412.98,
+            "y": 39520.69,
+            "o": 39224.14,
+            "h": 39500.0,
+            "l": 39100.0,
+        }
+        res = apply_mis_to_twii(stale_twii, mis_t00, now_tw, "intraday")
+        self.assertEqual(res["price"], 39412.98)
+        self.assertEqual(res["prev_close"], 39520.69)
+        self.assertLess(res["price"] - res["prev_close"], 0)
+        self.assertEqual(res["trade_time"], "09:48")
+
+        # Intraday fallback when Yahoo twii is None
+        res_none = apply_mis_to_twii(None, mis_t00, now_tw, "intraday")
+        self.assertEqual(res_none["price"], 39412.98)
+        self.assertEqual(res_none["prev_close"], 39520.69)
+        self.assertEqual(res_none["trade_date"], "2026-12-22")
+
+        # Premarket case: Yahoo dropped yesterday close (stuck at 2026-12-18 38437.38) while MIS y=39520.69
+        stale_pre = {
+            "symbol": "^TWII",
+            "price": 38437.38,
+            "prev_close": 38267.23,
+            "trade_date": "2026-12-18",
+            "trade_time": "13:30",
+        }
+        res_pre = apply_mis_to_twii(stale_pre, mis_t00, now_tw, "premarket")
+        self.assertEqual(res_pre["price"], 39520.69)
+        self.assertEqual(res_pre["prev_close"], 38437.38)
 
 
 if __name__ == "__main__":

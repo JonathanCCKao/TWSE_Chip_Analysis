@@ -190,7 +190,8 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         meta = res.get("meta", {})
         ts_list = res.get("timestamp", [])
         q = res["indicators"]["quote"][0]
-        closes = [float(c) for c in q.get("close", []) if c is not None]
+        raw_closes = q.get("close", []) or []
+        closes = [float(c) for c in raw_closes if c is not None]
         if not closes:
             return None
 
@@ -217,6 +218,10 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         prev_vols = vols[-6:-1] if len(vols) >= 2 else vols
         vol_ma5_prev = int((sum(prev_vols) / len(prev_vols)) // 1000) if prev_vols else 0
         prev_bar_close = closes[-2] if len(closes) >= 2 else price
+        if len(raw_closes) >= 2 and raw_closes[-2] is None:
+            meta_prev = meta.get("previousClose")
+            if meta_prev is not None and float(meta_prev) > 0:
+                prev_bar_close = float(meta_prev)
         prev_day_pct = round((closes[-2] - closes[-3]) / closes[-3] * 100, 2) if len(closes) >= 3 and closes[-3] else 0.0
 
         return {
@@ -263,7 +268,14 @@ def fetch_us_overnight_snapshot() -> List[Dict[str, Any]]:
 
 def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     """Best-effort TWSE MIS snapshot (short timeout; seamlessly degrades if unavailable)."""
-    channels = "|".join(f"tse_{sid}.tw|otc_{sid}.tw" for sid in stock_ids)
+    ch_parts: List[str] = []
+    for sid in stock_ids:
+        if sid == "t00":
+            ch_parts.append("tse_t00.tw")
+        else:
+            ch_parts.append(f"tse_{sid}.tw")
+            ch_parts.append(f"otc_{sid}.tw")
+    channels = "|".join(ch_parts)
     url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch={channels}&json=1&delay=0"
     out: Dict[str, Dict[str, Any]] = {}
     try:
@@ -299,6 +311,60 @@ def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     except Exception as exc:
         print(f"[INFO] TWSE MIS 略過 ({exc})")
     return out
+
+
+def apply_mis_to_twii(
+    twii: Optional[Dict[str, Any]],
+    mis_t00: Optional[Dict[str, Any]],
+    now_tw: datetime.datetime,
+    slot: str,
+) -> Optional[Dict[str, Any]]:
+    """Override Yahoo ^TWII with official TWSE MIS t00 quote to prevent stale/missing prev_close."""
+    if not mis_t00:
+        return twii
+    today_compact = now_tw.strftime("%Y%m%d")
+    today_iso = now_tw.strftime("%Y-%m-%d")
+
+    if slot != "premarket" and mis_t00.get("date") == today_compact:
+        out = dict(twii) if twii else {
+            "symbol": "^TWII",
+            "price": 0.0,
+            "prev_close": 0.0,
+            "trade_date": today_iso,
+            "trade_time": "",
+        }
+        if mis_t00.get("z") is not None:
+            out["price"] = round(float(mis_t00["z"]), 2)
+        if mis_t00.get("y") is not None:
+            out["prev_close"] = round(float(mis_t00["y"]), 2)
+        if mis_t00.get("o") is not None:
+            out["open"] = round(float(mis_t00["o"]), 2)
+        if mis_t00.get("h") is not None:
+            out["high"] = round(float(mis_t00["h"]), 2)
+        if mis_t00.get("l") is not None:
+            out["low"] = round(float(mis_t00["l"]), 2)
+        out["trade_date"] = today_iso
+        if mis_t00.get("time"):
+            out["trade_time"] = str(mis_t00["time"])[:5]
+        return out
+
+    if slot == "premarket" and mis_t00.get("date") == today_compact and mis_t00.get("y") is not None:
+        ref_y = round(float(mis_t00["y"]), 2)
+        if twii is None:
+            return {
+                "symbol": "^TWII",
+                "price": ref_y,
+                "prev_close": ref_y,
+                "trade_date": today_iso,
+                "trade_time": "",
+            }
+        if twii.get("trade_date", "") < today_iso and abs(float(twii.get("price") or 0.0) - ref_y) > 1.0:
+            out = dict(twii)
+            out["prev_close"] = round(float(twii["price"]), 2)
+            out["price"] = ref_y
+            return out
+
+    return twii
 
 
 def fetch_google_news_rss(query: str, limit: int = 4) -> List[str]:
@@ -1441,7 +1507,8 @@ def main():
             return
 
     twii = fetch_yahoo_quote_and_mas("^TWII")
-    mis_map = fetch_twse_mis_snapshot(stock_ids + ["0050"])
+    mis_map = fetch_twse_mis_snapshot(["t00"] + stock_ids + ["0050"])
+    twii = apply_mis_to_twii(twii, mis_map.get("t00"), now_tw, slot)
 
     if slot != "premarket" and not args.force and not is_twse_trading_day(now_tw.date(), twii, mis_map):
         print(f"⏸️ 今日 ({now_tw.strftime('%Y-%m-%d')}) 非台股交易日或尚未開盤，自動略過 LINE 推播。")

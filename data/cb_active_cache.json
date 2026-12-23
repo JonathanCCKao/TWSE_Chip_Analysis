@@ -3717,6 +3717,27 @@
         "change_date": ""
       }
     ],
+    "4556": [
+      {
+        "issuer_code": "4556",
+        "issuer_name": "旭然",
+        "bond_code": "45563",
+        "short_name": "旭然三",
+        "issue_yi": 2.0,
+        "outstanding_yi": 2.0,
+        "remaining_ratio": 100.0,
+        "init_conv_price": 105.81,
+        "effective_conv_price": 105.81,
+        "conv_price_is_adjusted": false,
+        "issue_date": "2026-12-31",
+        "age_days": 0,
+        "conv_start_date": "2027-04-01",
+        "is_locked": true,
+        "put_date": "2028-12-31",
+        "maturity_date": "2029-12-31",
+        "change_date": ""
+      }
+    ],
     "4558": [
       {
         "issuer_code": "4558",

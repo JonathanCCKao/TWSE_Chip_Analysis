@@ -671,8 +671,14 @@ def enrich_tdcc_and_charts(
     ok_cnt = 0
     for sid in target_sids:
         hist = db.get_tdcc_weekly_history(sid, limit=26)
-        diag = evaluate_tdcc_protection(hist)
+        meta = unique_meta[sid]
         cs = price_series_map.get(sid)
+        ref_price: Optional[float] = None
+        if cs is not None and not cs.dropna().empty:
+            ref_price = round(float(cs.dropna().tail(130).median()), 2)
+        elif float(meta.get("price") or 0.0) > 0:
+            ref_price = float(meta["price"])
+        diag = evaluate_tdcc_protection(hist, ref_price=ref_price)
         if cs is not None and len(cs) >= 20:
             ma20_val = round(float(cs.rolling(20).mean().iloc[-1]), 2)
             diag["ma20"] = ma20_val
@@ -720,6 +726,10 @@ def enrich_tdcc_and_charts(
             "price": float(meta.get("price") or 0.0),
             "avg_cost": meta.get("avg_cost"),
             "week_date": diag["tdcc_week"],
+            "major_threshold": diag["major_threshold"],
+            "retail_threshold": diag["retail_threshold"],
+            "price_band_label": diag["price_band_label"],
+            "ref_price": diag["ref_price"],
             "o200": diag["o200_ratio"],
             "o200_1w": diag["o200_1w"],
             "o200_4w": diag["o200_4w"],
@@ -771,6 +781,9 @@ def apply_tdcc_to_items(
             x["tdcc_label"] = d["tdcc_label"]
             x["tdcc_tone"] = d["tdcc_tone"]
             x["tdcc_week"] = d["tdcc_week"]
+            x["major_threshold"] = d.get("major_threshold", 200)
+            x["retail_threshold"] = d.get("retail_threshold", 200)
+            x["price_band_label"] = d.get("price_band_label", "")
             x["o200_ratio"] = d["o200_ratio"]
             x["o200_4w"] = d["o200_4w"]
             x["o200_12w"] = d["o200_12w"]
@@ -1074,10 +1087,12 @@ def _render_tdcc_cell(x: Dict[str, Any], has_chart: bool) -> str:
         u4_pct = float(x.get("u10_cnt_4w_pct") or 0.0)
         o_cls = "tdcc-up" if o_pos >= 75.0 else ""
         u_cls = "tdcc-dn" if u4_pct < 0 else ("tdcc-up" if u4_pct > 0 else "")
+        big_k = int(x.get("major_threshold") or 200)
+        small_k = int(x.get("retail_threshold") or 200)
         detail = (
-            f'<div class="subnum">大戶 {x["o200_ratio"]:.1f}%'
+            f'<div class="subnum">大戶(&gt;{big_k}) {x["o200_ratio"]:.1f}%'
             f'(<span class="{o_cls}">位階{o_pos:.0f}%</span>)<br/>'
-            f'散戶人 位階{u_pos:.0f}%'
+            f'散戶(&lt;{small_k}) 位階{u_pos:.0f}%'
             f'(<span class="{u_cls}">{u4_pct:+.1f}%</span>)</div>'
         )
     else:
@@ -1647,6 +1662,8 @@ def build_html_report(
         <div class="tier-row">
           <span class="tier-lbl">大戶 &gt;</span>
           <div class="tier-btns" id="mBigBtns">
+            <button type="button" data-val="50" onclick="setModalBig(50)">50</button>
+            <button type="button" data-val="100" onclick="setModalBig(100)">100</button>
             <button type="button" data-val="200" class="active" onclick="setModalBig(200)">200</button>
             <button type="button" data-val="400" onclick="setModalBig(400)">400</button>
             <button type="button" data-val="600" onclick="setModalBig(600)">600</button>
@@ -1722,7 +1739,7 @@ def build_html_report(
       return s + v.toFixed(2) + (suffix || '');
     }}
 
-    const BIG_START = {{ 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
+    const BIG_START = {{ 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
     const SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
     let modalSid = '';
     let modalMode = 'pct';
@@ -1747,7 +1764,13 @@ def build_html_report(
         }} else {{
           if (bigK === 200 && item.o200c > 0) {{ bigV = item.o200c; bigEst = Boolean(item.est); }}
           else if (bigK === 400 && item.o400c > 0) {{ bigV = item.o400c; }}
-          else {{
+          else if (bigK < 200 && item.o200c > 0) {{
+            let ps = 0, p2 = 0;
+            for (let i = bs; i < 15; i++) ps += (pct[i] || 0);
+            for (let i = 10; i < 15; i++) p2 += (pct[i] || 0);
+            bigV = p2 > 0 ? Math.round(item.o200c * (ps / p2)) : item.o200c;
+            bigEst = true;
+          }} else {{
             let ps = 0, p4 = 0;
             for (let i = bs; i < 15; i++) ps += (pct[i] || 0);
             for (let i = 11; i < 15; i++) p4 += (pct[i] || 0);
@@ -1900,8 +1923,8 @@ def build_html_report(
       if (!d) return;
       modalSid = sid;
       modalMode = 'pct';
-      modalBig = 200;
-      modalSmall = 200;
+      modalBig = Number(d.major_threshold || 200);
+      modalSmall = Number(d.retail_threshold || 200);
       syncModalCtrlButtons();
 
       const mTitleEl = document.getElementById('mTitle');
@@ -1913,9 +1936,10 @@ def build_html_report(
       mLink.rel = 'noopener noreferrer';
       mLink.textContent = d.sid + ' ' + d.name + ' ↗';
       mTitleEl.appendChild(mLink);
-      mTitleEl.appendChild(document.createTextNode('｜大戶 ✕ 散戶級距分析（預設 >200 / <200）'));
+      mTitleEl.appendChild(document.createTextNode('｜大戶 ✕ 散戶等市值級距分析'));
       const costTxt = d.avg_cost ? ('｜神算均價 ' + d.avg_cost.toFixed(1) + '元') : '';
-      document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt;
+      const bandTxt = d.price_band_label ? ('｜⚡' + d.price_band_label + '（預設 >' + modalBig + '/<' + modalSmall + '張）') : '';
+      document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt + bandTxt;
 
       const banner = document.getElementById('mBanner');
       banner.className = 'disp-banner ' + (d.banner_cls || 'neutral');

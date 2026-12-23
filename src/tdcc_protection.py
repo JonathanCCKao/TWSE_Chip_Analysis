@@ -1,5 +1,5 @@
 """
-Shared v2 TDCC Chip Protection Engine & Paid-in Capital Fetcher
+Shared v3 TDCC Chip Protection Engine & Paid-in Capital Fetcher
 ===============================================================
 Single Source of Truth used across:
   - Strategy 3 Elite Broker Reverse Radar (`run_elite_broker_radar.py`)
@@ -7,13 +7,21 @@ Single Source of Truth used across:
   - Individual Stock Daily / Weekly Reports (`src/reporter.py`)
 
 Benchmarks against the 9933 (中鼎) / 2618 (長榮航) standard:
-  - Uses 26-week percentile of >200-lot major ratio AND <10-lot retail headcount
-    plus 4W / 12W / 26W slopes to catch high-priced-stock retail crowding and
-    avoid static-threshold false positives (e.g., 6223 旺矽).
+  - Uses 4-band price-adaptive equivalent-market-cap TDCC thresholds
+    based on 26-week median close price (`ref_price`), falling back to
+    `>200 / <200` when `ref_price` is omitted for backward compatibility:
+      - `< 50 元`      : `> 400張` vs `< 200張`
+      - `50 ~ <150 元` : `> 200張` vs `< 200張`
+      - `150 ~ <500 元`: `> 100張` vs `< 50張`
+      - `>= 500 元`    : `> 50張`  vs `< 10張`
+  - Uses 26-week percentile of major ratio AND retail headcount plus
+    4W / 12W / 26W slopes to catch high-priced-stock retail crowding and
+    avoid static-threshold false positives (e.g., 6223 旺矽, 3443 創意).
 """
 
 import json
 import re
+import statistics
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -74,6 +82,23 @@ def _nearest_pos_count(arr: List[int], idx: int) -> int:
     return 0
 
 
+BIG_START_INDEX: Dict[int, int] = {
+    50: 8,
+    100: 9,
+    200: 10,
+    400: 11,
+    600: 12,
+    800: 13,
+    1000: 14,
+}
+SMALL_END_INDEX: Dict[int, int] = {
+    10: 3,
+    50: 8,
+    100: 9,
+    200: 10,
+    400: 11,
+}
+
 _TIER_DELTA_BUCKETS: List[Tuple[str, int, int]] = [
     (">1000張", 14, 15),
     ("400~1000張", 11, 14),
@@ -82,6 +107,76 @@ _TIER_DELTA_BUCKETS: List[Tuple[str, int, int]] = [
     ("10~50張", 3, 8),
     ("<10張", 0, 3),
 ]
+
+
+def compute_ref_price_from_series(prices: List[Optional[float]]) -> Optional[float]:
+    """Return median of valid positive prices (used to lock 26W price-adaptive TDCC tiers)."""
+    valid: List[float] = []
+    for p in prices or []:
+        try:
+            fp = float(p)
+            if fp > 0:
+                valid.append(fp)
+        except Exception:
+            continue
+    if not valid:
+        return None
+    return round(float(statistics.median(valid)), 2)
+
+
+def resolve_price_adaptive_tiers(ref_price: Optional[float] = None) -> Dict[str, Any]:
+    """
+    Resolve 4-band equivalent-market-cap TDCC thresholds from 26W median close price.
+    Falls back to fixed `>200 / <200` when `ref_price` is None or <= 0.
+    """
+    try:
+        rp = float(ref_price) if ref_price is not None else 0.0
+    except Exception:
+        rp = 0.0
+    if rp <= 0:
+        return {
+            "big_threshold": 200,
+            "small_threshold": 200,
+            "band_code": "default",
+            "band_label": "標準(>200/<200)",
+            "ref_price": None,
+            "is_adaptive": False,
+        }
+    if rp < 50.0:
+        return {
+            "big_threshold": 400,
+            "small_threshold": 200,
+            "band_code": "low",
+            "band_label": "低價股(<50元)",
+            "ref_price": round(rp, 2),
+            "is_adaptive": True,
+        }
+    if rp < 150.0:
+        return {
+            "big_threshold": 200,
+            "small_threshold": 200,
+            "band_code": "mid_low",
+            "band_label": "中低價(50~150元)",
+            "ref_price": round(rp, 2),
+            "is_adaptive": True,
+        }
+    if rp < 500.0:
+        return {
+            "big_threshold": 100,
+            "small_threshold": 50,
+            "band_code": "mid_high",
+            "band_label": "中高價(150~500元)",
+            "ref_price": round(rp, 2),
+            "is_adaptive": True,
+        }
+    return {
+        "big_threshold": 50,
+        "small_threshold": 10,
+        "band_code": "high",
+        "band_label": "高價/千金(≥500元)",
+        "ref_price": round(rp, 2),
+        "is_adaptive": True,
+    }
 
 
 def _parse_tiers_dict(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -191,18 +286,108 @@ def compute_4w_tier_deltas(hist: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
+def extract_tdcc_tier_metrics(
+    row: Dict[str, Any],
+    big_threshold: int = 200,
+    small_threshold: int = 200,
+) -> Tuple[float, int, float, int]:
     """
-    v3 TDCC chip protection model (default >200-lot major vs <200-lot retail):
-    Uses 26-week percentile of >200-lot major ratio AND <200-lot retail headcount
-    plus 4W/12W/26W slopes to avoid static-threshold & high-price-stock blind spots.
-    Keeps `u10_*` keys as backward-compatible aliases pointing to the active `<200張` series.
+    Extract `(big_ratio, big_count, small_ratio, small_count)` for arbitrary TDCC thresholds
+    (`big_threshold` in 50/100/200/400/600/800/1000, `small_threshold` in 10/50/100/200/400).
+    Priority: 15-tier `tiers_json` -> explicit summary columns -> safe proportional fallback.
+    """
+    bs = BIG_START_INDEX.get(int(big_threshold), 10)
+    se = SMALL_END_INDEX.get(int(small_threshold), 10)
+    t_data = _parse_tiers_dict(row)
+    pcts = t_data.get("pct") or []
+    cnts = t_data.get("cnt") or []
+
+    o200_ratio = float(row.get("over_200_ratio") or 0.0)
+    o400_ratio = float(row.get("over_400_ratio") or 0.0)
+    o200_cnt = int(row.get("over_200_count") or 0)
+    o400_cnt = int(t_data.get("over_400_cnt") or row.get("over_400_count") or 0)
+    u10_cnt = int(row.get("under_10_count") or 0)
+    tot_h = int(t_data.get("total_holders") or row.get("total_holders") or 0)
+
+    has_15_pct = isinstance(pcts, list) and len(pcts) >= 15
+    if has_15_pct:
+        big_ratio = round(sum(float(x or 0.0) for x in pcts[bs:15]), 2)
+        small_ratio = round(sum(float(x or 0.0) for x in pcts[:se]), 2)
+    else:
+        if int(big_threshold) >= 400 and o400_ratio > 0:
+            big_ratio = round(o400_ratio, 2)
+        else:
+            big_ratio = round(o200_ratio, 2)
+        if int(small_threshold) <= 10:
+            small_ratio = round(float(row.get("under_10_ratio") or 0.0), 2)
+        else:
+            small_ratio = extract_tdcc_under_200(row)[0]
+
+    if isinstance(cnts, list) and len(cnts) == 15:
+        big_cnt = sum(int(x or 0) for x in cnts[bs:15])
+        small_cnt = sum(int(x or 0) for x in cnts[:se])
+    else:
+        # Major headcount fallback
+        if int(big_threshold) == 200 and o200_cnt > 0:
+            big_cnt = o200_cnt
+        elif int(big_threshold) == 400 and o400_cnt > 0:
+            big_cnt = o400_cnt
+        elif int(big_threshold) < 200 and has_15_pct and o200_cnt > 0:
+            p200 = sum(float(x or 0.0) for x in pcts[10:15])
+            big_cnt = int(round(o200_cnt * (big_ratio / p200))) if p200 > 0 else o200_cnt
+        elif int(big_threshold) < 200 and has_15_pct and o400_cnt > 0:
+            p400 = sum(float(x or 0.0) for x in pcts[11:15])
+            big_cnt = int(round(o400_cnt * (big_ratio / p400))) if p400 > 0 else o400_cnt
+        elif int(big_threshold) > 200 and has_15_pct and o400_cnt > 0:
+            p400 = sum(float(x or 0.0) for x in pcts[11:15])
+            big_cnt = int(round(o400_cnt * (big_ratio / p400))) if p400 > 0 else o400_cnt
+        else:
+            big_cnt = o200_cnt if o200_cnt > 0 else o400_cnt
+
+        # Retail headcount fallback
+        if int(small_threshold) <= 10 and u10_cnt > 0:
+            small_cnt = u10_cnt
+        elif tot_h > 0:
+            small_cnt = max(0, tot_h - o200_cnt)
+        elif row.get("under_200_count") is not None and int(small_threshold) >= 200:
+            small_cnt = int(row.get("under_200_count") or 0)
+        else:
+            small_cnt = u10_cnt
+
+    return big_ratio, big_cnt, small_ratio, small_cnt
+
+
+def evaluate_tdcc_protection(
+    hist: List[Dict[str, Any]],
+    ref_price: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    v3 TDCC chip protection model with 4-band price-adaptive equivalent-market-cap tiers:
+    Uses 26-week percentile of major ratio AND retail headcount plus 4W/12W/26W slopes
+    to avoid static-threshold & high-price-stock blind spots (e.g., 6223 旺矽, 3443 創意).
+    When `ref_price` is None, defaults to `>200 / <200` for backward compatibility.
+    Keeps `o200_*`, `u200_*`, and `u10_*` keys as aliases pointing to the active tier series.
     `hist` must be sorted oldest -> newest.
     """
+    tier_cfg = resolve_price_adaptive_tiers(ref_price)
+    big_k = int(tier_cfg["big_threshold"])
+    small_k = int(tier_cfg["small_threshold"])
+    band_code = str(tier_cfg["band_code"])
+    band_label = str(tier_cfg["band_label"])
+    is_adaptive = bool(tier_cfg["is_adaptive"])
+    tier_badge = f">{big_k}張 / <{small_k}張"
+    band_prefix = f"[{band_label}] " if is_adaptive else ""
+
     if not hist or len(hist) < 2:
         return {
             "available": False,
-            "retail_threshold": 200,
+            "major_threshold": big_k,
+            "retail_threshold": small_k,
+            "price_band_code": band_code,
+            "price_band_label": band_label,
+            "ref_price": tier_cfg["ref_price"],
+            "is_adaptive_tier": is_adaptive,
+            "tier_badge": tier_badge,
             "tdcc_label": "—",
             "tdcc_tone": "unknown",
             "tdcc_week": hist[-1]["week_date"] if hist else "",
@@ -239,13 +424,13 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
             "banner_desc": "尚無足夠歷週集保分散資料可供判斷。",
         }
 
-    o200s = [float(h.get("over_200_ratio") or 0.0) for h in hist]
-    u200_pairs = [extract_tdcc_under_200(h) for h in hist]
-    u200_ratios = [p[0] for p in u200_pairs]
-    u200_cnts = [p[1] for p in u200_pairs]
+    tier_tuples = [extract_tdcc_tier_metrics(h, big_k, small_k) for h in hist]
+    o200s = [t[0] for t in tier_tuples]
+    o200_cnts = [t[1] for t in tier_tuples]
+    u200_ratios = [t[2] for t in tier_tuples]
+    u200_cnts = [t[3] for t in tier_tuples]
 
     last = hist[-1]
-    prev = hist[-2]
     w4_idx = -5 if len(hist) >= 5 else 0
     w12_idx = -13 if len(hist) >= 13 else 0
 
@@ -258,8 +443,8 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
     o200_12w = round(o200 - o200s[w12_idx], 2)
     o200_26w = round(o200 - o200s[0], 2)
 
-    o200_cnt = int(last.get("over_200_count") or 0)
-    o200_cnt_1w = o200_cnt - int(prev.get("over_200_count") or 0)
+    o200_cnt = o200_cnts[-1]
+    o200_cnt_1w = o200_cnt - o200_cnts[-2]
     u200_cnt = u200_cnts[-1]
     u200_cnt_1w = u200_cnt - u200_cnts[-2]
 
@@ -298,8 +483,8 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         b_cls, b_icon = "bull", "🏆"
         b_title = "【鐵板籌碼保護】中鼎／長榮航級大戶鎖碼 × 散戶洗淨"
         b_desc = (
-            f">200張大戶半年位階 {o200_pos:.0f}%（12週 {o200_12w:+.2f}%、26週 {o200_26w:+.2f}%）× "
-            f"<200張散戶人數半年位階僅 {u200_cnt_pos:.0f}%（近4週 {u200_cnt_4w_pct:+.1f}%），"
+            f"{band_prefix}>{big_k}張大戶半年位階 {o200_pos:.0f}%（12週 {o200_12w:+.2f}%、26週 {o200_26w:+.2f}%）× "
+            f"<{small_k}張散戶人數半年位階僅 {u200_cnt_pos:.0f}%（近4週 {u200_cnt_4w_pct:+.1f}%），"
             f"籌碼高度集中、套牢風險低。"
         )
     elif is_retail:
@@ -307,8 +492,8 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         b_cls, b_icon = "warn", "🚨"
         b_title = "【警訊！高檔散戶套牢／浮額重】散戶擁擠 × 大戶未鎖碼"
         b_desc = (
-            f"<200張散戶人數半年位階高達 {u200_cnt_pos:.0f}%（12週 {u200_cnt_12w_pct:+.1f}%、近4週 {u200_cnt_4w_pct:+.1f}%），"
-            f">200張大戶半年位階僅 {o200_pos:.0f}%（12週 {o200_12w:+.2f}%），"
+            f"{band_prefix}<{small_k}張散戶人數半年位階高達 {u200_cnt_pos:.0f}%（12週 {u200_cnt_12w_pct:+.1f}%、近4週 {u200_cnt_4w_pct:+.1f}%），"
+            f">{big_k}張大戶半年位階僅 {o200_pos:.0f}%（12週 {o200_12w:+.2f}%），"
             f"上檔套牢浮額重、勿當籌碼保護。"
         )
     elif is_turning:
@@ -316,8 +501,8 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         b_cls, b_icon = "info", "🔄"
         b_title = "【底部轉折吸籌】大戶回補 × 散戶反轉減少"
         b_desc = (
-            f">200張大戶近4週 {o200_4w:+.2f}%（12週 {o200_12w:+.2f}%），"
-            f"<200張散戶人數近4週減少 {u200_cnt_4w_pct:+.1f}%（半年位階 {u200_cnt_pos:.0f}%），"
+            f"{band_prefix}>{big_k}張大戶近4週 {o200_4w:+.2f}%（12週 {o200_12w:+.2f}%），"
+            f"<{small_k}張散戶人數近4週減少 {u200_cnt_4w_pct:+.1f}%（半年位階 {u200_cnt_pos:.0f}%），"
             f"籌碼初現轉折跡象。"
         )
     else:
@@ -325,14 +510,20 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         b_cls, b_icon = "neutral", "⚖️"
         b_title = "【籌碼中性整理】無明顯鐵板保護或極端浮額"
         b_desc = (
-            f">200張大戶半年位階 {o200_pos:.0f}%（4週 {o200_4w:+.2f}%），"
-            f"<200張散戶人數半年位階 {u200_cnt_pos:.0f}%（近4週 {u200_cnt_4w_pct:+.1f}%），"
+            f"{band_prefix}>{big_k}張大戶半年位階 {o200_pos:.0f}%（4週 {o200_4w:+.2f}%），"
+            f"<{small_k}張散戶人數半年位階 {u200_cnt_pos:.0f}%（近4週 {u200_cnt_4w_pct:+.1f}%），"
             f"回歸神算分點與均線判斷。"
         )
 
     return {
         "available": True,
-        "retail_threshold": 200,
+        "major_threshold": big_k,
+        "retail_threshold": small_k,
+        "price_band_code": band_code,
+        "price_band_label": band_label,
+        "ref_price": tier_cfg["ref_price"],
+        "is_adaptive_tier": is_adaptive,
+        "tier_badge": tier_badge,
         "tdcc_label": label,
         "tdcc_tone": tone,
         "tdcc_week": str(last.get("week_date") or ""),
@@ -353,7 +544,7 @@ def evaluate_tdcc_protection(hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         "u200_cnt_4w_pct": u200_cnt_4w_pct,
         "u200_cnt_12w_pct": u200_cnt_12w_pct,
         "u200_cnt_26w_pct": u200_cnt_26w_pct,
-        # Backward-compatible aliases pointing to the active <200-lot retail metrics
+        # Backward-compatible aliases pointing to the active retail metrics
         "u10_ratio": u200,
         "u10_1w": u200_1w,
         "u10_4w": u200_4w,

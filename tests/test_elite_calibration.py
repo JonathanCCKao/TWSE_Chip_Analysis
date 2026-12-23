@@ -1560,6 +1560,102 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn('id="mTierDeltas"', s3_html)
         self.assertIn('id="mTierTbody"', s3_html)
 
+    def test_price_adaptive_tdcc_tiers_and_reports(self) -> None:
+        from run_elite_broker_radar import build_html_report
+        from src.reporter import ChipReporter
+        from src.stock_detail_page import generate_fubon_style_detail_page
+        from src.tdcc_protection import (
+            compute_ref_price_from_series,
+            evaluate_tdcc_protection,
+            extract_tdcc_tier_metrics,
+            resolve_price_adaptive_tiers,
+        )
+
+        # 1. Verify all 4 price bands + default fallback
+        self.assertEqual(resolve_price_adaptive_tiers(None)["big_threshold"], 200)
+        self.assertEqual(resolve_price_adaptive_tiers(None)["small_threshold"], 200)
+        low_cfg = resolve_price_adaptive_tiers(40.0)
+        self.assertEqual((low_cfg["big_threshold"], low_cfg["small_threshold"]), (400, 200))
+        ml_cfg = resolve_price_adaptive_tiers(100.0)
+        self.assertEqual((ml_cfg["big_threshold"], ml_cfg["small_threshold"]), (200, 200))
+        mh_cfg = resolve_price_adaptive_tiers(260.0)
+        self.assertEqual((mh_cfg["big_threshold"], mh_cfg["small_threshold"]), (100, 50))
+        hi_cfg = resolve_price_adaptive_tiers(1200.0)
+        self.assertEqual((hi_cfg["big_threshold"], hi_cfg["small_threshold"]), (50, 10))
+        self.assertEqual(compute_ref_price_from_series([None, 0, 100.0, 200.0, 300.0]), 200.0)
+
+        # 2. Verify extract_tdcc_tier_metrics & evaluate_tdcc_protection adapt dynamically
+        # 15-tier: <10 = 10%, 10~50 = 10%, 50~100 = 5%, 100~200 = 5%, 200~400 = 5%, >=400 = 65%
+        pct = [2.0, 5.0, 3.0, 2.0, 2.0, 2.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 50.0]
+        cnt = [1000, 800, 300, 100, 80, 60, 40, 20, 120, 80, 40, 20, 10, 8, 50]
+        row = {"week_date": "2026-12-18", "over_200_ratio": 70.0, "over_200_count": 128, "tiers_json": json.dumps({"pct": pct, "cnt": cnt})}
+        self.assertEqual(extract_tdcc_tier_metrics(row, 50, 10), (80.0, 328, 10.0, 2100))
+        self.assertEqual(extract_tdcc_tier_metrics(row, 400, 200), (65.0, 88, 30.0, 2600))
+
+        hist = [dict(row, week_date=f"2026-12-{1+i:02d}") for i in range(5)]
+        d_hi = evaluate_tdcc_protection(hist, ref_price=1200.0)
+        self.assertEqual((d_hi["major_threshold"], d_hi["retail_threshold"]), (50, 10))
+        self.assertEqual(d_hi["o200_ratio"], 80.0)
+        self.assertEqual(d_hi["u10_ratio"], 10.0)
+        self.assertIn(">50張", d_hi["banner_desc"])
+        self.assertIn("<10張", d_hi["banner_desc"])
+
+        d_lo = evaluate_tdcc_protection(hist, ref_price=40.0)
+        self.assertEqual((d_lo["major_threshold"], d_lo["retail_threshold"]), (400, 200))
+        self.assertEqual(d_lo["o200_ratio"], 65.0)
+        self.assertEqual(d_lo["u10_ratio"], 30.0)
+
+        # 3. Verify all 3 reports include 50/100 big buttons and auto-set initial tiers
+        rep = ChipReporter(key_path="", output_dir="reports")
+        disp_hi = {
+            "date": "2026-12-18",
+            "over_200_ratio": 70.0, "over_200_diff": 0.5, "over_200_count": 128, "over_200_count_diff": 2, "avg_shares_over_200": 500.0,
+            "under_10_ratio": 10.0, "under_10_diff": -0.2, "under_10_count": 2100, "under_10_count_diff": -10, "avg_shares_under_10": 0.5,
+            "trend_chart": {
+                "dates": ["2026-12-11", "2026-12-18"],
+                "over_200_pct": [69.5, 70.0], "under_10_pct": [10.2, 10.0],
+                "over_200_cnt": [126, 128], "under_10_cnt": [2110, 2100],
+                "prices": [1180.0, 1220.0], "tiers_pct": [pct, pct],
+                "total_holders": [2728, 2728], "over_400_cnt": [88, 88], "count_is_estimated": [False, False],
+            },
+        }
+        s1_hi = rep._build_dispersion_section("5274", disp_hi)
+        self.assertIn("curBig = 50, curSmall = 10", s1_hi)
+        self.assertIn('data-val="50"', s1_hi)
+        self.assertIn('data-val="100"', s1_hi)
+        self.assertIn("高價/千金", s1_hi)
+
+        disp_lo = json.loads(json.dumps(disp_hi))
+        disp_lo["trend_chart"]["prices"] = [39.0, 41.0]
+        s1_lo = rep._build_dispersion_section("9933", disp_lo)
+        self.assertIn("curBig = 400, curSmall = 200", s1_lo)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p_hi = generate_fubon_style_detail_page("5274", "信驊", [], [row], pd.DataFrame({"Close": [1200.0]}, index=pd.to_datetime(["2026-12-18"])), Path(tmp), "w.html")
+            h_hi = p_hi.read_text(encoding="utf-8")
+            self.assertIn("let curBig = 50;", h_hi)
+            self.assertIn("let curSmall = 10;", h_hi)
+            self.assertIn("setBig(50, this)", h_hi)
+            self.assertIn("setBig(100, this)", h_hi)
+
+            p_lo = generate_fubon_style_detail_page("9933", "中鼎", [], [row], pd.DataFrame({"Close": [40.0]}, index=pd.to_datetime(["2026-12-18"])), Path(tmp), "w.html")
+            h_lo = p_lo.read_text(encoding="utf-8")
+            self.assertIn("let curBig = 400;", h_lo)
+            self.assertIn("let curSmall = 200;", h_lo)
+
+        s3_html = build_html_report(
+            "2026-12-22",
+            [{"broker_name": "永豐金-匯立", "role": "神算", "proof": "測試"}],
+            [], [], [], [], [],
+            {"永豐金-匯立": []}, {"永豐金-匯立": []},
+            {"5274": {"name": "信驊", "cap_yi": 3.8}},
+            tdcc_chart_payload={"5274": {"sid": "5274", "name": "信驊", "major_threshold": 50, "retail_threshold": 10, "price_band_label": "高價/千金(≥500元)"}},
+        )
+        self.assertIn('data-val="50" onclick="setModalBig(50)"', s3_html)
+        self.assertIn('data-val="100" onclick="setModalBig(100)"', s3_html)
+        self.assertIn("modalBig = Number(d.major_threshold || 200);", s3_html)
+        self.assertIn("modalSmall = Number(d.retail_threshold || 200);", s3_html)
+
 
 if __name__ == "__main__":
     unittest.main()

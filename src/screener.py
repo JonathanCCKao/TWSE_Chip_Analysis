@@ -19,7 +19,12 @@ from src.collector import (
 )
 from src.geo_broker import get_company_city, is_geo_broker
 from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
-from src.tdcc_protection import evaluate_tdcc_protection, extract_tdcc_under_200
+from src.tdcc_protection import (
+    evaluate_tdcc_protection,
+    extract_tdcc_tier_metrics,
+    extract_tdcc_under_200,
+    resolve_price_adaptive_tiers,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -374,8 +379,13 @@ def screen_potential_stocks(
         if len(hist) < 5 or df is None or len(df) < 60:
             continue
 
-        o200 = [h["over_200_ratio"] for h in hist]
-        u10 = [extract_tdcc_under_200(h)[0] for h in hist]
+        ref_price = float(df["Close"].astype(float).dropna().tail(130).median())
+        tier_cfg = resolve_price_adaptive_tiers(ref_price)
+        big_k = int(tier_cfg["big_threshold"])
+        small_k = int(tier_cfg["small_threshold"])
+        tier_pairs = [extract_tdcc_tier_metrics(h, big_k, small_k) for h in hist]
+        o200 = [t[0] for t in tier_pairs]
+        u10 = [t[2] for t in tier_pairs]
 
         o200_now = o200[-1]
         o200_1w = round(o200[-1] - o200[-2], 2)
@@ -488,8 +498,8 @@ def screen_potential_stocks(
         if etf_count >= 3:
             score += 5.0
 
-        # v2 26-week TDCC chip protection (9933/2618 benchmark) & paid-in capital weighting
-        tdcc_diag = evaluate_tdcc_protection(hist)
+        # v3 26-week price-adaptive TDCC chip protection & paid-in capital weighting
+        tdcc_diag = evaluate_tdcc_protection(hist, ref_price=ref_price)
         tdcc_tone = tdcc_diag["tdcc_tone"]
         cap_yi = float((cap_map or {}).get(sid) or 0.0)
         if tdcc_tone == "solid":
@@ -518,6 +528,10 @@ def screen_potential_stocks(
             "etfs": meta["etfs"],
             "etf_count": etf_count,
             "cap_yi": cap_yi,
+            "major_threshold": big_k,
+            "retail_threshold": small_k,
+            "price_band_label": tier_cfg["band_label"],
+            "ref_price": tier_cfg["ref_price"],
             "tdcc_label": tdcc_diag["tdcc_label"],
             "tdcc_tone": tdcc_tone,
             "o200_pos": tdcc_diag["o200_pos"],
@@ -621,8 +635,13 @@ def screen_floor_rebound_alerts(
         if not (bias60 <= -10.0 or from_low_pct <= 8.0):
             continue
 
-        o200 = [h["over_200_ratio"] for h in hist]
-        u10 = [extract_tdcc_under_200(h)[0] for h in hist]
+        ref_price = float(closes.dropna().tail(130).median())
+        tier_cfg = resolve_price_adaptive_tiers(ref_price)
+        big_k = int(tier_cfg["big_threshold"])
+        small_k = int(tier_cfg["small_threshold"])
+        tier_pairs = [extract_tdcc_tier_metrics(h, big_k, small_k) for h in hist]
+        o200 = [t[0] for t in tier_pairs]
+        u10 = [t[2] for t in tier_pairs]
         o200_2w = round(o200[-1] - o200[-3], 2)
         o200_4w = round(o200[-1] - o200[-5], 2)
         u10_2w = round(u10[-1] - u10[-3], 2)
@@ -657,6 +676,9 @@ def screen_floor_rebound_alerts(
             "from_low_pct": from_low_pct,
             "o200_now": round(o200[-1], 2),
             "o200_4w": o200_4w,
+            "major_threshold": big_k,
+            "retail_threshold": small_k,
+            "price_band_label": tier_cfg["band_label"],
             "u200_now": round(u10[-1], 2),
             "u200_4w": u10_4w,
             "u10_now": round(u10[-1], 2),
@@ -828,7 +850,19 @@ def update_and_check_screener_history(
         above_ma20 = cur_p >= ma20
 
         hist = db.get_tdcc_weekly_history(sid, limit=6)
-        o200_2w = round(hist[-1]["over_200_ratio"] - hist[-3]["over_200_ratio"], 2) if len(hist) >= 3 else 0.0
+        ref_price = float(closes.dropna().tail(130).median())
+        tier_cfg = resolve_price_adaptive_tiers(ref_price)
+        big_k = int(tier_cfg["big_threshold"])
+        small_k = int(tier_cfg["small_threshold"])
+        o200_2w = (
+            round(
+                extract_tdcc_tier_metrics(hist[-1], big_k, small_k)[0]
+                - extract_tdcc_tier_metrics(hist[-3], big_k, small_k)[0],
+                2,
+            )
+            if len(hist) >= 3
+            else 0.0
+        )
 
         if ret_pct <= -8.0 or (o200_2w < 0 and not above_ma20):
             verdict = "🔴 建議汰弱／停利"
@@ -903,16 +937,24 @@ def run_strategy_backtest(
             if idx - last_trigger_idx < 4:  # 同檔股票 4 週內不重複計算同波段訊號
                 continue
 
-            o200_2w = hist[idx]["over_200_ratio"] - hist[idx - 2]["over_200_ratio"]
-            o200_4w = hist[idx]["over_200_ratio"] - hist[idx - 4]["over_200_ratio"]
-            u10_2w = extract_tdcc_under_200(hist[idx])[0] - extract_tdcc_under_200(hist[idx - 2])[0]
-            u10_4w = extract_tdcc_under_200(hist[idx])[0] - extract_tdcc_under_200(hist[idx - 4])[0]
-
             w_dt = pd.to_datetime(hist[idx]["week_date"])
             pos_list = df.index.searchsorted(w_dt, side="right") - 1
             entry_idx = pos_list + 1
             if pos_list < 60 or pos_list >= len(df) - 10 or entry_idx >= len(df):
                 continue
+
+            # Zero-lookahead ref price: median close up to signal bar `pos_list`
+            bt_ref_p = float(closes.iloc[max(0, pos_list - 120):pos_list + 1].median())
+            bt_tier = resolve_price_adaptive_tiers(bt_ref_p)
+            bk = int(bt_tier["big_threshold"])
+            sk = int(bt_tier["small_threshold"])
+            b_now, _, s_now, _ = extract_tdcc_tier_metrics(hist[idx], bk, sk)
+            b_2p, _, s_2p, _ = extract_tdcc_tier_metrics(hist[idx - 2], bk, sk)
+            b_4p, _, s_4p, _ = extract_tdcc_tier_metrics(hist[idx - 4], bk, sk)
+            o200_2w = b_now - b_2p
+            o200_4w = b_now - b_4p
+            u10_2w = s_now - s_2p
+            u10_4w = s_now - s_4p
 
             if market_filter and df_0050 is not None and ma20_0050 is not None:
                 p0 = df_0050.index.searchsorted(w_dt, side="right") - 1

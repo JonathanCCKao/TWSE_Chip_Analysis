@@ -29,7 +29,7 @@ from src.screener import (
 )
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
-from src.tdcc_protection import extract_tdcc_under_200, fetch_paid_in_capital_map
+from src.tdcc_protection import extract_tdcc_tier_metrics, extract_tdcc_under_200, fetch_paid_in_capital_map
 
 logging.basicConfig(
     level=logging.INFO,
@@ -130,8 +130,8 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
             {_sc_cap_cell(cap_val)}
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
-            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
-            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}% (連{it['fall_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small style="color:#64748b;">&gt;{it.get('major_threshold', 200)}張｜4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small style="color:#64748b;">&lt;{it.get('retail_threshold', 200)}張｜4W {it['u10_4w']:+.2f}% (連{it['fall_streak']}週)</small></td>
             {_sc_tdcc_cell(it)}
             <td style="text-align:right;">{it['vol_ratio']:.2f}x<br><small style="color:#64748b;">扣當沖 {it['net_non_dt_lots']:,}張</small></td>
             <td style="text-align:right;" class="{dt_cls}">{dt_str}</td>
@@ -149,10 +149,17 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
     for idx, it in enumerate(top_items[:6]):
         cid = f"disp_mini_{it['stock_id']}"
         hist = it.get("history", [])
+        big_k = int(it.get("major_threshold") or 200)
+        small_k = int(it.get("retail_threshold") or 200)
+        band_lbl = str(it.get("price_band_label") or "")
         dates = json.dumps([h["week_date"][5:] for h in hist])
-        o200 = json.dumps([h["over_200_ratio"] for h in hist])
-        u10 = json.dumps([extract_tdcc_under_200(h)[0] for h in hist])
+        tier_pairs = [extract_tdcc_tier_metrics(h, big_k, small_k) for h in hist]
+        o200 = json.dumps([t[0] for t in tier_pairs])
+        u10 = json.dumps([t[2] for t in tier_pairs])
         prices = json.dumps([h.get("price") for h in hist])
+        big_lbl = f">{big_k}張大戶%"
+        small_lbl = f"<{small_k}張散戶%"
+        band_tag = f"⚡{band_lbl} >{big_k}/<{small_k}張 ｜ " if band_lbl else ""
         cards += f"""
         <div class="chart-card">
             <div class="chart-card-head">
@@ -160,7 +167,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
                 <span class="score-pill" style="font-size:0.78rem;">評分 {it['score']:.0f}</span>
             </div>
             <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
-                {f"股本 {it['cap_yi']:.1f}億 ｜ " if it.get("cap_yi") else ""}{it.get('tdcc_label','')} ｜ {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}%
+                {band_tag}{f"股本 {it['cap_yi']:.1f}億 ｜ " if it.get("cap_yi") else ""}{it.get('tdcc_label','')} ｜ {it['stage_label']} ｜ 大戶4W {it['o200_4w']:+.2f}%
             </div>
             <div id="{cid}" style="width:100%;height:220px;"></div>
         </div>
@@ -177,7 +184,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
             ch.setOption({{
                 animation: false,
                 tooltip: {{ trigger: 'axis' }},
-                legend: {{ data: ['>200張大戶%', '<200張散戶%', '股價(元)'], top: 0, textStyle: {{ fontSize: 10 }} }},
+                legend: {{ data: ['{big_lbl}', '{small_lbl}', '股價(元)'], top: 0, textStyle: {{ fontSize: 10 }} }},
                 grid: {{ left: 38, right: 38, top: 28, bottom: 24 }},
                 xAxis: {{ type: 'category', data: {dates}, axisLabel: {{ fontSize: 10 }} }},
                 yAxis: [
@@ -186,8 +193,8 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
                     {{ type: 'value', scale: true, show: false }}
                 ],
                 series: [
-                    {{ name: '>200張大戶%', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
-                    {{ name: '<200張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2 }} }},
+                    {{ name: '{big_lbl}', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
+                    {{ name: '{small_lbl}', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2 }} }},
                     {{ name: '股價(元)', type: 'line', yAxisIndex: 2, data: {prices}, itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2, type: 'dashed', color: '#2563eb' }}, symbol: 'circle', symbolSize: 5 }}
                 ]
             }});
@@ -211,8 +218,8 @@ def _render_floor_alert_rows(items: List[Dict[str, Any]]) -> str:
             <td><strong>#{i}</strong></td>
             <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{cb_pill}<br><div style="margin-top:4px;">{etf_html}</div></td>
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#16a34a;">60MA {it['bias60']:+.1f}% ｜ 距半年低 +{it['from_low_pct']:.1f}%</small></td>
-            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small>4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
-            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small>4W {it['u10_4w']:+.2f}%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small style="color:#64748b;">&gt;{it.get('major_threshold', 200)}張｜4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small style="color:#64748b;">&lt;{it.get('retail_threshold', 200)}張｜4W {it['u10_4w']:+.2f}%</small></td>
             <td style="font-size:0.82rem;color:#334155;">{bm_str}</td>
             <td style="text-align:center;"><span class="score-pill">{it['score']:.0f}</span></td>
         </tr>
@@ -432,7 +439,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">潛力評分</th>
                     </tr>
                 </thead>
@@ -471,7 +478,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF</th><th style="text-align:right;">現價 / 超跌位階</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th>
                         <th>買底神手 / 承接共振</th><th style="text-align:center;">反彈評分</th>
                     </tr>
                 </thead>
@@ -487,7 +494,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">評分</th>
                     </tr>
                 </thead>

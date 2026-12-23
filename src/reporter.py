@@ -11,7 +11,11 @@ from bs4 import BeautifulSoup
 import markdown
 from google import genai
 from src.signals import fmt_price, derive_signals, merge_thresholds
-from src.tdcc_protection import build_15tier_weekly_row, evaluate_tdcc_protection
+from src.tdcc_protection import (
+    build_15tier_weekly_row,
+    compute_ref_price_from_series,
+    evaluate_tdcc_protection,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1622,7 +1626,24 @@ class ChipReporter:
             tier_rows.append(build_15tier_weekly_row(row, wp))
 
         disp_date = dispersion_data.get("date", "最新週")
-        tdcc_v2 = evaluate_tdcc_protection(hist_rows)
+        ref_price = compute_ref_price_from_series(prices_list)
+        if not ref_price and dispersion_data.get("close_price"):
+            try:
+                ref_price = float(dispersion_data.get("close_price"))
+            except Exception:
+                ref_price = None
+        tdcc_v2 = evaluate_tdcc_protection(hist_rows, ref_price=ref_price)
+        init_big = int(tdcc_v2.get("major_threshold") or 200)
+        init_small = int(tdcc_v2.get("retail_threshold") or 200)
+        band_label = str(tdcc_v2.get("price_band_label") or "標準(>200/<200)")
+        big_btns_html = "\n                        ".join(
+            f'<button type="button" data-val="{k}" style="flex:1;border:1px solid {"#7dd3fc" if k == init_big else "#e2e8f0"};background:{"#e0f2fe" if k == init_big else "#fff"};color:{"#0284c7" if k == init_big else "#64748b"};padding:4px;border-radius:6px;font-size:0.78rem;font-weight:{"800" if k == init_big else "600"};cursor:pointer;">{k}</button>'
+            for k in (50, 100, 200, 400, 600, 800, 1000)
+        )
+        small_btns_html = "\n                        ".join(
+            f'<button type="button" data-val="{k}" style="flex:1;border:1px solid {"#7dd3fc" if k == init_small else "#e2e8f0"};background:{"#e0f2fe" if k == init_small else "#fff"};color:{"#0284c7" if k == init_small else "#64748b"};padding:4px;border-radius:6px;font-size:0.78rem;font-weight:{"800" if k == init_small else "600"};cursor:pointer;">{k}</button>'
+            for k in (10, 50, 100, 200, 400)
+        )
 
         o200_ratio = tdcc_v2["o200_ratio"] if tdcc_v2.get("available") else dispersion_data.get("over_200_ratio", 0.0)
         o200_diff = tdcc_v2["o200_1w"] if tdcc_v2.get("available") else dispersion_data.get("over_200_diff", 0.0)
@@ -1676,10 +1697,10 @@ class ChipReporter:
             <div class="disp-header">
                 <div class="disp-title">
                     <span>🏛️</span>
-                    <span>集保股權巨細動態：主力大戶(&gt;200張) ✕ 散戶(&lt;200張) 6個月趨勢戰情室</span>
+                    <span>集保股權巨細動態：主力大戶(&gt;{init_big}張) ✕ 散戶(&lt;{init_small}張) 6個月趨勢戰情室</span>
                 </div>
                 <div style="font-size:0.84rem; color:var(--text-muted);">
-                    基準週：<strong>{disp_date}</strong> ｜ 每週五盤後更新
+                    基準週：<strong>{disp_date}</strong> ｜ ⚡ 等市值自動門檻：<strong>{band_label}</strong> ｜ 每週五盤後更新
                 </div>
             </div>
 
@@ -1687,7 +1708,7 @@ class ChipReporter:
             <div class="disp-grid">
                 <div class="disp-col disp-col-major">
                     <div class="disp-col-title">
-                        <span class="disp-major-title" id="dbig_t_{safe_id}">🔴 【主力大戶 (&gt;200張)】 高度鎖碼看板</span>
+                        <span class="disp-major-title" id="dbig_t_{safe_id}">🔴 【主力大戶 (&gt;{init_big}張)】 高度鎖碼看板</span>
                         <span id="dbig_d_{safe_id}" style="font-size:0.82rem; font-weight:600; color:{diff_o200_color};">週增減 {o200_diff:+.2f}%</span>
                     </div>
                     <div class="disp-metrics-row">
@@ -1708,7 +1729,7 @@ class ChipReporter:
 
                 <div class="disp-col disp-col-retail">
                     <div class="disp-col-title">
-                        <span class="disp-retail-title" id="dsm_t_{safe_id}">🟢 【散戶 (&lt;200張)】 浮額清洗看板</span>
+                        <span class="disp-retail-title" id="dsm_t_{safe_id}">🟢 【散戶 (&lt;{init_small}張)】 浮額清洗看板</span>
                         <span id="dsm_d_{safe_id}" style="font-size:0.82rem; font-weight:600; color:{diff_u200_color};">週增減 {u200_diff:+.2f}%</span>
                     </div>
                     <div class="disp-metrics-row">
@@ -1737,21 +1758,13 @@ class ChipReporter:
                 <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
                     <span style="font-size:0.78rem;font-weight:700;color:#334155;min-width:48px;">大戶 &gt;</span>
                     <div id="dbig_btns_{safe_id}" style="display:flex;flex:1;gap:4px;min-width:220px;">
-                        <button type="button" data-val="200" style="flex:1;border:1px solid #7dd3fc;background:#e0f2fe;color:#0284c7;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:800;cursor:pointer;">200</button>
-                        <button type="button" data-val="400" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">400</button>
-                        <button type="button" data-val="600" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">600</button>
-                        <button type="button" data-val="800" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">800</button>
-                        <button type="button" data-val="1000" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">1000</button>
+                        {big_btns_html}
                     </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span style="font-size:0.78rem;font-weight:700;color:#334155;min-width:48px;">散戶 &lt;</span>
                     <div id="dsm_btns_{safe_id}" style="display:flex;flex:1;gap:4px;min-width:220px;">
-                        <button type="button" data-val="10" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">10</button>
-                        <button type="button" data-val="50" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">50</button>
-                        <button type="button" data-val="100" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">100</button>
-                        <button type="button" data-val="200" style="flex:1;border:1px solid #7dd3fc;background:#e0f2fe;color:#0284c7;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:800;cursor:pointer;">200</button>
-                        <button type="button" data-val="400" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">400</button>
+                        {small_btns_html}
                     </div>
                 </div>
             </div>
@@ -1767,9 +1780,9 @@ class ChipReporter:
                     <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
                         <thead><tr style="background:#f1f5f9;color:#475569;">
                             <th style="padding:6px;text-align:left;">日期</th>
-                            <th id="dth_b_{safe_id}" style="padding:6px;text-align:right;">大戶&gt;200(%)</th>
+                            <th id="dth_b_{safe_id}" style="padding:6px;text-align:right;">大戶&gt;{init_big}(%)</th>
                             <th id="dth_bd_{safe_id}" style="padding:6px;text-align:right;">大戶增減</th>
-                            <th id="dth_s_{safe_id}" style="padding:6px;text-align:right;">散戶&lt;200(%)</th>
+                            <th id="dth_s_{safe_id}" style="padding:6px;text-align:right;">散戶&lt;{init_small}(%)</th>
                             <th id="dth_sd_{safe_id}" style="padding:6px;text-align:right;">散戶增減</th>
                             <th style="padding:6px;text-align:right;">收盤價</th>
                         </tr></thead>
@@ -1791,9 +1804,9 @@ class ChipReporter:
             if (!chartDom) return;
             var ROWS = {tier_rows_json};
             var DELTAS = {deltas_json};
-            var BIG_START = {{ 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
+            var BIG_START = {{ 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
             var SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
-            var curMode = 'pct', curBig = 200, curSmall = 200, myChart = null;
+            var curMode = 'pct', curBig = {init_big}, curSmall = {init_small}, myChart = null;
 
             function calcRow(item, mode, bigK, smallK) {{
                 var bs = BIG_START[bigK] || 10, se = SMALL_END[smallK] || 10;
@@ -1810,7 +1823,13 @@ class ChipReporter:
                 }} else {{
                     if (bigK === 200 && item.o200c > 0) {{ bigV = item.o200c; bigEst = Boolean(item.est); }}
                     else if (bigK === 400 && item.o400c > 0) {{ bigV = item.o400c; }}
-                    else {{
+                    else if (bigK < 200 && item.o200c > 0) {{
+                        var ps2 = 0, p2 = 0;
+                        for (var i3a = bs; i3a < 15; i3a++) ps2 += (pct[i3a] || 0);
+                        for (var i4a = 10; i4a < 15; i4a++) p2 += (pct[i4a] || 0);
+                        bigV = p2 > 0 ? Math.round(item.o200c * (ps2 / p2)) : item.o200c;
+                        bigEst = true;
+                    }} else {{
                         var ps = 0, p4 = 0;
                         for (var i3 = bs; i3 < 15; i3++) ps += (pct[i3] || 0);
                         for (var i4 = 11; i4 < 15; i4++) p4 += (pct[i4] || 0);

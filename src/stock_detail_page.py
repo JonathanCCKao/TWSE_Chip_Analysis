@@ -7,6 +7,7 @@ import pandas as pd
 
 from src.db import ChipDatabase
 from src.screener import _fetch_norway_tdcc_history
+from src.tdcc_protection import resolve_price_adaptive_tiers
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,19 @@ def generate_fubon_style_detail_page(
     prev_price = round(float(closes.iloc[-2]), 2) if closes is not None and len(closes) > 1 else latest_price
     chg = round(latest_price - prev_price, 2)
     chg_pct = round(chg / prev_price * 100.0, 2) if prev_price > 0 else 0.0
+    ref_price = float(closes.dropna().tail(130).median()) if (closes is not None and not closes.dropna().empty) else None
+    tier_cfg = resolve_price_adaptive_tiers(ref_price)
+    init_big = int(tier_cfg["big_threshold"])
+    init_small = int(tier_cfg["small_threshold"])
+    band_label = str(tier_cfg["band_label"])
+    big_btns_html = "\n                ".join(
+        f'<button type="button" class="tier-btn{" active-big" if k == init_big else ""}" onclick="setBig({k}, this)">{k}</button>'
+        for k in (50, 100, 200, 400, 600, 800, 1000)
+    )
+    small_btns_html = "\n                ".join(
+        f'<button type="button" class="tier-btn{" active-small" if k == init_small else ""}" onclick="setSmall({k}, this)">{k}</button>'
+        for k in (10, 50, 100, 200, 400)
+    )
 
     weekly_payload: List[Dict[str, Any]] = []
     for h in hist:
@@ -161,6 +175,9 @@ def generate_fubon_style_detail_page(
             最新收盤：<span class="{chg_cls}">{latest_price} ({chg_sign}{chg} / {chg_sign}{chg_pct}%)</span>
         </div>
         <div class="etf-row">{etf_pills}</div>
+        <div style="margin-top:8px;display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:3px 10px;font-size:0.74rem;font-weight:700;">
+            ⚡ 依股價自動對齊：{band_label}（預設 大戶 &gt;{init_big}張 ／ 散戶 &lt;{init_small}張）
+        </div>
     </div>
 
     <div class="seg-wrap">
@@ -174,21 +191,13 @@ def generate_fubon_style_detail_page(
         <div class="filter-row">
             <span class="filter-lbl">大戶 &gt;</span>
             <div class="tier-group" id="big-group">
-                <button class="tier-btn active-big" onclick="setBig(200, this)">200</button>
-                <button class="tier-btn" onclick="setBig(400, this)">400</button>
-                <button class="tier-btn" onclick="setBig(600, this)">600</button>
-                <button class="tier-btn" onclick="setBig(800, this)">800</button>
-                <button class="tier-btn" onclick="setBig(1000, this)">1000</button>
+                {big_btns_html}
             </div>
         </div>
         <div class="filter-row">
             <span class="filter-lbl">散戶 &lt;</span>
             <div class="tier-group" id="small-group">
-                <button class="tier-btn" onclick="setSmall(10, this)">10</button>
-                <button class="tier-btn" onclick="setSmall(50, this)">50</button>
-                <button class="tier-btn" onclick="setSmall(100, this)">100</button>
-                <button class="tier-btn active-small" onclick="setSmall(200, this)">200</button>
-                <button class="tier-btn" onclick="setSmall(400, this)">400</button>
+                {small_btns_html}
             </div>
         </div>
     </div>
@@ -227,12 +236,12 @@ def generate_fubon_style_detail_page(
 <script>
 const RAW = {payload_json};
 let curMode = 'pct';
-let curBig = 200;
-let curSmall = 200;
+let curBig = {init_big};
+let curSmall = {init_small};
 let chartInstance = null;
 
 // 15 級距索引: 0:<1, 1:1-5, 2:5-10, 3:10-15, 4:15-20, 5:20-30, 6:30-40, 7:40-50, 8:50-100, 9:100-200, 10:200-400, 11:400-600, 12:600-800, 13:800-1000, 14:>1000
-const BIG_START = {{ 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
+const BIG_START = {{ 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
 const SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
 
 function calcRow(item) {{
@@ -258,6 +267,13 @@ function calcRow(item) {{
             }} else if (curBig === 400 && item.o400_c > 0) {{
                 bigVal = item.o400_c;
                 bigEst = false;
+            }} else if (curBig < 200 && item.o200_c > 0) {{
+                let pctSum = 0;
+                for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
+                let pct200 = 0;
+                for (let i = 10; i < 15; i++) pct200 += (item.pcts[i] || 0);
+                bigVal = pct200 > 0 ? Math.round(item.o200_c * (pctSum / pct200)) : item.o200_c;
+                bigEst = true;
             }} else {{
                 let pctSum = 0;
                 for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);

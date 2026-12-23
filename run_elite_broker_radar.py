@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.collector import fetch_latest_trade_date
-from src.tdcc_protection import evaluate_tdcc_protection
+from src.tdcc_protection import build_15tier_weekly_row, evaluate_tdcc_protection
 
 REGISTRY_PATH = ROOT / "data" / "elite_brokers_registry.json"
 OUT_DIR = ROOT / "reports" / "elite_radar"
@@ -690,6 +690,7 @@ def enrich_tdcc_and_charts(
         over200_cnt: List[int] = []
         under10_cnt: List[int] = []
         prices: List[Optional[float]] = []
+        tiers_rows: List[Dict[str, Any]] = []
 
         for h in hist:
             wd = str(h.get("week_date") or "")
@@ -708,6 +709,7 @@ def enrich_tdcc_and_charts(
                 except Exception:
                     wp = None
             prices.append(wp)
+            tiers_rows.append(build_15tier_weekly_row(h, wp))
 
         meta = unique_meta[sid]
         chart_payload[sid] = {
@@ -743,6 +745,8 @@ def enrich_tdcc_and_charts(
             "prices": prices,
             "over200_cnt": over200_cnt,
             "under10_cnt": under10_cnt,
+            "tiers": tiers_rows,
+            "tier_deltas_4w": diag.get("tier_deltas_4w", []),
         }
 
     print(f"[INFO] TDCC 保護診斷完成：{ok_cnt}/{len(target_sids)} 檔具備完整趨勢圖")
@@ -1492,6 +1496,23 @@ def build_html_report(
     .disp-banner.bull {{ background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }}
     .disp-banner.info {{ background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; }}
     .disp-banner.neutral {{ background:#f8fafc; border:1px solid #cbd5e1; color:#334155; }}
+    .tier-ctrl {{ margin:8px 0 6px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; }}
+    .tier-seg {{ display:flex; background:#e2e8f0; border-radius:18px; padding:2px; margin-bottom:7px; max-width:260px; }}
+    .tier-seg button {{ flex:1; border:none; background:transparent; padding:4px 8px; border-radius:16px; font-size:0.78rem; font-weight:700; color:#475569; cursor:pointer; }}
+    .tier-seg button.active {{ background:#0284c7; color:#fff; }}
+    .tier-row {{ display:flex; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap; }}
+    .tier-lbl {{ font-size:0.76rem; font-weight:700; color:#334155; min-width:48px; }}
+    .tier-btns {{ display:flex; flex:1; gap:3px; min-width:200px; }}
+    .tier-btns button {{ flex:1; border:1px solid #e2e8f0; background:#fff; padding:4px 3px; border-radius:6px; font-size:0.76rem; font-weight:600; color:#64748b; cursor:pointer; }}
+    .tier-btns button.active {{ background:#e0f2fe; border-color:#7dd3fc; color:#0284c7; font-weight:800; }}
+    .tier-delta-grid {{ display:grid; grid-template-columns:repeat(6,1fr); gap:5px; margin:6px 0 8px; }}
+    .tdelta-cell {{ border-radius:7px; padding:4px 5px; text-align:center; font-size:0.72rem; }}
+    .tier-tbl-wrap {{ max-height:220px; overflow:auto; margin-top:8px; border:1px solid #e2e8f0; border-radius:8px; }}
+    .tier-tbl {{ width:100%; border-collapse:collapse; font-size:0.76rem; min-width:420px; }}
+    .tier-tbl th {{ position:sticky; top:0; background:#f1f5f9; color:#475569; padding:5px 6px; text-align:right; }}
+    .tier-tbl th:first-child, .tier-tbl td:first-child {{ text-align:left; }}
+    .tier-tbl td {{ padding:4px 6px; border-top:1px solid #f1f5f9; text-align:right; font-variant-numeric:tabular-nums; }}
+    @media (max-width:640px) {{ .tier-delta-grid {{ grid-template-columns:repeat(3,1fr); }} }}
   </style>
 </head>
 <body>
@@ -1597,28 +1618,63 @@ def build_html_report(
       <div class="disp-grid">
         <div class="disp-col disp-col-major">
           <div class="disp-col-title">
-            <span class="disp-major-title">🔴 【主力大戶 (&gt;200張)】 高度鎖碼看板</span>
+            <span class="disp-major-title" id="mBigTitle">🔴 【主力大戶 (&gt;200張)】 高度鎖碼看板</span>
             <span id="mO200Diff" style="font-size:0.8rem;"></span>
           </div>
           <div class="disp-metrics-row">
-            <div><span class="disp-m-label">持股比例</span><span class="disp-m-val" id="mO200Pct">—</span></div>
+            <div><span class="disp-m-label" id="mBigMetricLbl">持股比例</span><span class="disp-m-val" id="mO200Pct">—</span></div>
             <div><span class="disp-m-label">大戶人數 (週增減)</span><span class="disp-m-val" id="mO200Cnt">—</span></div>
             <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mO200W4">—</span></div>
           </div>
         </div>
         <div class="disp-col disp-col-retail">
           <div class="disp-col-title">
-            <span class="disp-retail-title">🟢 【純散戶 (&lt;10張)】 浮額清洗看板</span>
+            <span class="disp-retail-title" id="mSmallTitle">🟢 【散戶 (&lt;200張)】 浮額清洗看板</span>
             <span id="mU10Diff" style="font-size:0.8rem;"></span>
           </div>
           <div class="disp-metrics-row">
-            <div><span class="disp-m-label">持股比例</span><span class="disp-m-val" id="mU10Pct">—</span></div>
+            <div><span class="disp-m-label" id="mSmallMetricLbl">持股比例</span><span class="disp-m-val" id="mU10Pct">—</span></div>
             <div><span class="disp-m-label">散戶人數 (週增減)</span><span class="disp-m-val" id="mU10Cnt">—</span></div>
             <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mU10W4">—</span></div>
           </div>
         </div>
       </div>
-      <div id="tdccChartCanvas" style="width:100%;height:390px;"></div>
+      <div class="tier-ctrl">
+        <div class="tier-seg">
+          <button type="button" id="mModePct" class="active" onclick="setModalTierMode('pct')">持股比例</button>
+          <button type="button" id="mModeCnt" onclick="setModalTierMode('cnt')">持股人數</button>
+        </div>
+        <div class="tier-row">
+          <span class="tier-lbl">大戶 &gt;</span>
+          <div class="tier-btns" id="mBigBtns">
+            <button type="button" data-val="200" class="active" onclick="setModalBig(200)">200</button>
+            <button type="button" data-val="400" onclick="setModalBig(400)">400</button>
+            <button type="button" data-val="600" onclick="setModalBig(600)">600</button>
+            <button type="button" data-val="800" onclick="setModalBig(800)">800</button>
+            <button type="button" data-val="1000" onclick="setModalBig(1000)">1000</button>
+          </div>
+        </div>
+        <div class="tier-row" style="margin-bottom:0;">
+          <span class="tier-lbl">散戶 &lt;</span>
+          <div class="tier-btns" id="mSmallBtns">
+            <button type="button" data-val="10" onclick="setModalSmall(10)">10</button>
+            <button type="button" data-val="50" onclick="setModalSmall(50)">50</button>
+            <button type="button" data-val="100" onclick="setModalSmall(100)">100</button>
+            <button type="button" data-val="200" class="active" onclick="setModalSmall(200)">200</button>
+            <button type="button" data-val="400" onclick="setModalSmall(400)">400</button>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:0.74rem;font-weight:700;color:#475569;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
+      <div class="tier-delta-grid" id="mTierDeltas"></div>
+      <div id="tdccChartCanvas" style="width:100%;height:340px;"></div>
+      <div class="tier-tbl-wrap">
+        <table class="tier-tbl">
+          <thead><tr><th>日期</th><th id="mtBig">大戶(%)</th><th id="mtBigD">大戶增減</th><th id="mtSmall">散戶(%)</th><th id="mtSmallD">散戶增減</th><th>收盤價</th></tr></thead>
+          <tbody id="mTierTbody"></tbody>
+        </table>
+      </div>
+      <div id="mEstNote" style="display:none;margin-top:6px;font-size:0.72rem;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;">⚠️ 標示「估」之歷史週次人數係依集保總人數與級距比例推估；切換「持股比例」為全期精確值。</div>
       <div id="mBanner" class="disp-banner neutral"></div>
     </div>
   </div>
@@ -1666,9 +1722,188 @@ def build_html_report(
       return s + v.toFixed(2) + (suffix || '');
     }}
 
+    const BIG_START = {{ 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
+    const SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
+    let modalSid = '';
+    let modalMode = 'pct';
+    let modalBig = 200;
+    let modalSmall = 200;
+
+    function calcTierRow(item, mode, bigK, smallK) {{
+      const bs = BIG_START[bigK] || 10;
+      const se = SMALL_END[smallK] || 10;
+      const pct = item.pct || [];
+      const cnt = item.cnt || [];
+      let bigV = 0, smallV = 0, bigEst = false, smallEst = false;
+      if (mode === 'pct') {{
+        for (let i = bs; i < 15; i++) bigV += (pct[i] || 0);
+        for (let i = 0; i < se; i++) smallV += (pct[i] || 0);
+        bigV = Math.round(bigV * 100) / 100;
+        smallV = Math.round(smallV * 100) / 100;
+      }} else {{
+        if (cnt.length === 15) {{
+          for (let i = bs; i < 15; i++) bigV += (cnt[i] || 0);
+          for (let i = 0; i < se; i++) smallV += (cnt[i] || 0);
+        }} else {{
+          if (bigK === 200 && item.o200c > 0) {{ bigV = item.o200c; bigEst = Boolean(item.est); }}
+          else if (bigK === 400 && item.o400c > 0) {{ bigV = item.o400c; }}
+          else {{
+            let ps = 0, p4 = 0;
+            for (let i = bs; i < 15; i++) ps += (pct[i] || 0);
+            for (let i = 11; i < 15; i++) p4 += (pct[i] || 0);
+            bigV = (item.o400c > 0 && p4 > 0) ? Math.round(item.o400c * (ps / p4)) : 0;
+            bigEst = true;
+          }}
+          if (smallK === 10 && item.u10c > 0) {{ smallV = item.u10c; smallEst = Boolean(item.est); }}
+          else {{
+            const th = item.th || 0;
+            const nonBig = Math.max(0, th - (item.o200c || 0));
+            smallV = th > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+            smallEst = true;
+          }}
+        }}
+      }}
+      return {{ d: item.d, p: item.p, big: bigV, small: smallV, bigEst, smallEst }};
+    }}
+
+    function syncModalCtrlButtons() {{
+      document.getElementById('mModePct').classList.toggle('active', modalMode === 'pct');
+      document.getElementById('mModeCnt').classList.toggle('active', modalMode === 'cnt');
+      document.querySelectorAll('#mBigBtns button').forEach(b => b.classList.toggle('active', Number(b.dataset.val) === modalBig));
+      document.querySelectorAll('#mSmallBtns button').forEach(b => b.classList.toggle('active', Number(b.dataset.val) === modalSmall));
+    }}
+
+    function setModalTierMode(m) {{ modalMode = m; syncModalCtrlButtons(); renderModalTierView(); }}
+    function setModalBig(v) {{ modalBig = v; syncModalCtrlButtons(); renderModalTierView(); }}
+    function setModalSmall(v) {{ modalSmall = v; syncModalCtrlButtons(); renderModalTierView(); }}
+
+    function renderModalTierView() {{
+      const d = TDCC_DATA[modalSid];
+      if (!d) return;
+      const tiers = d.tiers || [];
+      const rowsPct = tiers.map(t => calcTierRow(t, 'pct', modalBig, modalSmall));
+      const rowsCnt = tiers.map(t => calcTierRow(t, 'cnt', modalBig, modalSmall));
+      const activeRows = modalMode === 'pct' ? rowsPct : rowsCnt;
+
+      // Update KPI cards dynamically for selected tier
+      document.getElementById('mBigTitle').textContent = '🔴 【主力大戶 (>' + modalBig + '張)】 鎖碼看板';
+      document.getElementById('mSmallTitle').textContent = '🟢 【散戶 (<' + modalSmall + '張)】 浮額看板';
+      document.getElementById('mBigMetricLbl').textContent = modalMode === 'pct' ? '持股比例' : '目前人數';
+      document.getElementById('mSmallMetricLbl').textContent = modalMode === 'pct' ? '持股比例' : '目前人數';
+
+      if (rowsPct.length) {{
+        const lastP = rowsPct[rowsPct.length - 1];
+        const prevP = rowsPct.length >= 2 ? rowsPct[rowsPct.length - 2] : lastP;
+        const w4P = rowsPct.length >= 5 ? rowsPct[rowsPct.length - 5] : rowsPct[0];
+        const lastC = rowsCnt[rowsCnt.length - 1];
+        const prevC = rowsCnt.length >= 2 ? rowsCnt[rowsCnt.length - 2] : lastC;
+        const w4C = rowsCnt.length >= 5 ? rowsCnt[rowsCnt.length - 5] : rowsCnt[0];
+
+        const b1 = modalMode === 'pct' ? (lastP.big - prevP.big) : (lastC.big - prevC.big);
+        const s1 = modalMode === 'pct' ? (lastP.small - prevP.small) : (lastC.small - prevC.small);
+        const b4 = modalMode === 'pct' ? (lastP.big - w4P.big) : (lastC.big - w4C.big);
+        const s4 = modalMode === 'pct' ? (lastP.small - w4P.small) : (lastC.small - w4C.small);
+        const unit = modalMode === 'pct' ? '%' : '人';
+        const fNum = v => modalMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + ' 人';
+        const fDiff = v => (v > 0 ? '+' : '') + (modalMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + unit);
+
+        document.getElementById('mO200Diff').innerHTML = '週增減 <b style="color:' + (b1 >= 0 ? '#d93025' : '#059669') + '">' + fDiff(b1) + '</b>';
+        document.getElementById('mO200Pct').textContent = fNum(modalMode === 'pct' ? lastP.big : lastC.big);
+        document.getElementById('mO200Cnt').innerHTML = lastC.big.toLocaleString() + ' <small style="font-size:0.74rem;color:' + ((lastC.big - prevC.big) >= 0 ? '#2563eb' : '#d93025') + '">(' + ((lastC.big - prevC.big) >= 0 ? '+' : '') + (lastC.big - prevC.big).toLocaleString() + ')</small>';
+        document.getElementById('mO200W4').innerHTML = '<span style="color:' + (b4 >= 0 ? '#d93025' : '#059669') + '">' + fDiff(b4) + '</span>';
+
+        document.getElementById('mU10Diff').innerHTML = '週增減 <b style="color:' + (s1 <= 0 ? '#059669' : '#d93025') + '">' + fDiff(s1) + '</b>';
+        document.getElementById('mU10Pct').textContent = fNum(modalMode === 'pct' ? lastP.small : lastC.small);
+        document.getElementById('mU10Cnt').innerHTML = lastC.small.toLocaleString() + ' <small style="font-size:0.74rem;color:' + ((lastC.small - prevC.small) > 0 ? '#d93025' : '#059669') + '">(' + ((lastC.small - prevC.small) >= 0 ? '+' : '') + (lastC.small - prevC.small).toLocaleString() + ')</small>';
+        document.getElementById('mU10W4').innerHTML = '<span style="color:' + (s4 <= 0 ? '#059669' : '#d93025') + '">' + fDiff(s4) + '</span>';
+      }}
+
+      // Render 6-bucket 4W tier deltas
+      const dBox = document.getElementById('mTierDeltas');
+      const deltas = d.tier_deltas_4w || [];
+      if (dBox) {{
+        if (deltas.length) {{
+          dBox.innerHTML = deltas.map(it => {{
+            const c = it.delta_4w > 0 ? '#dc2626' : (it.delta_4w < 0 ? '#16a34a' : '#64748b');
+            const bg = it.delta_4w > 0 ? '#fef2f2' : (it.delta_4w < 0 ? '#ecfdf5' : '#f1f5f9');
+            return '<div class="tdelta-cell" style="background:' + bg + ';"><div style="color:#475569;font-weight:600;">' + it.label + '</div><div style="font-weight:800;color:' + c + ';">' + (it.delta_4w > 0 ? '+' : '') + it.delta_4w.toFixed(2) + '%</div><div style="font-size:0.65rem;color:#64748b;">現 ' + it.now_pct.toFixed(1) + '%</div></div>';
+          }}).join('');
+        }} else {{
+          dBox.innerHTML = '<div style="grid-column:1/-1;font-size:0.74rem;color:#94a3b8;">暫無 15 級距明細資料</div>';
+        }}
+      }}
+
+      // Render 12-week breakdown table (newest first)
+      const uLbl = modalMode === 'pct' ? '(%)' : '(人)';
+      document.getElementById('mtBig').textContent = '大戶>' + modalBig + uLbl;
+      document.getElementById('mtBigD').textContent = '大戶增減' + uLbl;
+      document.getElementById('mtSmall').textContent = '散戶<' + modalSmall + uLbl;
+      document.getElementById('mtSmallD').textContent = '散戶增減' + uLbl;
+      const estTag = '<sup style="color:#d97706;font-weight:700;margin-left:2px;">估</sup>';
+      let hasEst = false;
+      const tb = document.getElementById('mTierTbody');
+      if (tb) {{
+        const startIdx = Math.max(0, activeRows.length - 12);
+        let h = '';
+        for (let i = activeRows.length - 1; i >= startIdx; i--) {{
+          const cur = activeRows[i];
+          const prev = i > 0 ? activeRows[i - 1] : cur;
+          const bd = cur.big - prev.big;
+          const sd = cur.small - prev.small;
+          if (modalMode === 'cnt' && (cur.bigEst || cur.smallEst)) hasEst = true;
+          const fV = v => modalMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString();
+          const fD = v => (v > 0 ? '+' : '') + (modalMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString());
+          h += '<tr><td>' + cur.d.slice(5) + '</td><td><b>' + fV(cur.big) + '</b>' + (modalMode === 'cnt' && cur.bigEst ? estTag : '') + '</td><td style="color:' + (bd > 0 ? '#dc2626' : (bd < 0 ? '#16a34a' : '#64748b')) + '">' + (i === 0 ? '—' : fD(bd)) + '</td><td><b>' + fV(cur.small) + '</b>' + (modalMode === 'cnt' && cur.smallEst ? estTag : '') + '</td><td style="color:' + (sd > 0 ? '#dc2626' : (sd < 0 ? '#16a34a' : '#64748b')) + '">' + (i === 0 ? '—' : fD(sd)) + '</td><td>' + (cur.p ? cur.p : '—') + '</td></tr>';
+        }}
+        tb.innerHTML = h;
+      }}
+      const estEl = document.getElementById('mEstNote');
+      if (estEl) estEl.style.display = hasEst ? 'block' : 'none';
+
+      // Render ECharts chart
+      const dom = document.getElementById('tdccChartCanvas');
+      if (!dom || typeof echarts === 'undefined') {{
+        if (dom) dom.innerHTML = '<div style="padding:40px;text-align:center;color:#64748b;">⚠️ ECharts 圖表元件未載入，請確認網路連線。</div>';
+        return;
+      }}
+      if (tdccChartInstance) tdccChartInstance.dispose();
+      tdccChartInstance = echarts.init(dom);
+      const dates = activeRows.map(r => r.d);
+      const bArr = activeRows.map(r => r.big);
+      const sArr = activeRows.map(r => r.small);
+      const pArr = activeRows.map(r => r.p);
+      const bName = '>' + modalBig + '張大戶' + (modalMode === 'pct' ? '(%)' : '(人)');
+      const sName = '<' + modalSmall + '張散戶' + (modalMode === 'pct' ? '(%)' : '(人)');
+      tdccChartInstance.setOption({{
+        backgroundColor: 'transparent',
+        animationDuration: 350,
+        tooltip: {{ trigger: 'axis', backgroundColor: 'rgba(15,23,42,0.94)', borderColor: '#334155', textStyle: {{ color: '#f8fafc', fontSize: 12 }} }},
+        legend: {{ data: [bName, sName, '週收盤價'], top: 0, textStyle: {{ color: '#475569', fontSize: 11.5 }} }},
+        grid: {{ left: '5%', right: '5%', bottom: '6%', top: '16%', containLabel: true }},
+        xAxis: {{ type: 'category', data: dates, axisLine: {{ lineStyle: {{ color: '#cbd5e1' }} }}, axisLabel: {{ color: '#64748b', fontSize: 10.5 }} }},
+        yAxis: [
+          {{ type: 'value', name: modalMode === 'pct' ? '大戶(%)' : '大戶(人)', scale: true, position: 'left', axisLabel: {{ color: '#dc2626', fontSize: 10.5 }}, axisLine: {{ show: true, lineStyle: {{ color: '#dc2626' }} }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
+          {{ type: 'value', name: modalMode === 'pct' ? '散戶(%)' : '散戶(人)', scale: true, position: 'right', axisLabel: {{ color: '#16a34a', fontSize: 10.5 }}, axisLine: {{ show: true, lineStyle: {{ color: '#16a34a' }} }}, splitLine: {{ show: false }} }},
+          {{ type: 'value', name: '收盤價', scale: true, show: false }}
+        ],
+        series: [
+          {{ name: bName, type: 'line', yAxisIndex: 0, smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: {{ width: 2.6, color: '#dc2626' }}, itemStyle: {{ color: '#dc2626' }}, data: bArr }},
+          {{ name: sName, type: 'line', yAxisIndex: 1, smooth: true, symbol: 'rect', symbolSize: 5, lineStyle: {{ width: 2.2, color: '#16a34a', type: 'dashed' }}, itemStyle: {{ color: '#16a34a' }}, data: sArr }},
+          {{ name: '週收盤價', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'none', lineStyle: {{ width: 2, color: '#2563eb', type: 'dashed' }}, itemStyle: {{ color: '#2563eb' }}, data: pArr }}
+        ]
+      }});
+      tdccChartInstance.resize();
+    }}
+
     function openTdccModal(sid) {{
       const d = TDCC_DATA[sid];
       if (!d) return;
+      modalSid = sid;
+      modalMode = 'pct';
+      modalBig = 200;
+      modalSmall = 200;
+      syncModalCtrlButtons();
+
       const mTitleEl = document.getElementById('mTitle');
       mTitleEl.textContent = '';
       const mLink = document.createElement('a');
@@ -1678,89 +1913,16 @@ def build_html_report(
       mLink.rel = 'noopener noreferrer';
       mLink.textContent = d.sid + ' ' + d.name + ' ↗';
       mTitleEl.appendChild(mLink);
-      mTitleEl.appendChild(document.createTextNode('｜主力大戶(>200張) ✕ 散戶(<10張) 6個月趨勢'));
+      mTitleEl.appendChild(document.createTextNode('｜大戶 ✕ 散戶級距分析（預設 >200 / <200）'));
       const costTxt = d.avg_cost ? ('｜神算均價 ' + d.avg_cost.toFixed(1) + '元') : '';
       document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt;
-
-      const o1Color = d.o200_1w > 0 ? '#d93025' : (d.o200_1w < 0 ? '#059669' : '#64748b');
-      const u1Color = d.u10_1w < 0 ? '#059669' : (d.u10_1w > 0 ? '#d93025' : '#64748b');
-      const o4Color = d.o200_4w > 0 ? '#d93025' : (d.o200_4w < 0 ? '#059669' : '#64748b');
-      const u4Color = d.u10_4w < 0 ? '#059669' : (d.u10_4w > 0 ? '#d93025' : '#64748b');
-
-      document.getElementById('mO200Diff').innerHTML = '週增減 <b style="color:' + o1Color + '">' + fmtSigned(d.o200_1w, '%') + '</b>';
-      document.getElementById('mO200Pct').textContent = d.o200.toFixed(2) + '%';
-      const oCntDiff = (d.o200_cnt_1w >= 0 ? '+' : '') + d.o200_cnt_1w.toLocaleString();
-      document.getElementById('mO200Cnt').innerHTML = d.o200_cnt.toLocaleString() + ' <small style="font-size:0.74rem;color:' + (d.o200_cnt_1w >= 0 ? '#2563eb' : '#d93025') + '">(' + oCntDiff + ')</small>';
-      document.getElementById('mO200W4').innerHTML = '<span style="color:' + o4Color + '">' + fmtSigned(d.o200_4w, '%') + '</span>';
-
-      document.getElementById('mU10Diff').innerHTML = '週增減 <b style="color:' + u1Color + '">' + fmtSigned(d.u10_1w, '%') + '</b>';
-      document.getElementById('mU10Pct').textContent = d.u10.toFixed(2) + '%';
-      const uCntDiff = (d.u10_cnt_1w >= 0 ? '+' : '') + d.u10_cnt_1w.toLocaleString();
-      document.getElementById('mU10Cnt').innerHTML = d.u10_cnt.toLocaleString() + ' <small style="font-size:0.74rem;color:' + (d.u10_cnt_1w > 0 ? '#d93025' : '#059669') + '">(' + uCntDiff + ')</small>';
-      document.getElementById('mU10W4').innerHTML = '<span style="color:' + u4Color + '">' + fmtSigned(d.u10_4w, '%') + '</span>';
 
       const banner = document.getElementById('mBanner');
       banner.className = 'disp-banner ' + (d.banner_cls || 'neutral');
       banner.innerHTML = '<span>' + d.banner_icon + '</span><div><strong>' + d.banner_title + '</strong>：' + d.banner_desc + '</div>';
 
       document.getElementById('tdccModal').classList.add('open');
-
-      setTimeout(function() {{
-        const dom = document.getElementById('tdccChartCanvas');
-        if (!dom || typeof echarts === 'undefined') {{
-          if (dom) dom.innerHTML = '<div style="padding:40px;text-align:center;color:#64748b;">⚠️ ECharts 圖表元件未載入，請確認網路連線。</div>';
-          return;
-        }}
-        if (tdccChartInstance) tdccChartInstance.dispose();
-        tdccChartInstance = echarts.init(dom);
-        const allPcts = d.over200.concat(d.under10).filter(function(v) {{ return v !== null && !isNaN(v); }});
-        const minPct = allPcts.length ? Math.max(0, Math.floor(Math.min.apply(null, allPcts) - 2)) : 0;
-        const maxPct = allPcts.length ? Math.min(100, Math.ceil(Math.max.apply(null, allPcts) + 2)) : 100;
-        tdccChartInstance.setOption({{
-          backgroundColor: 'transparent',
-          animationDuration: 450,
-          tooltip: {{
-            trigger: 'axis',
-            backgroundColor: 'rgba(15,23,42,0.94)',
-            borderColor: '#334155',
-            textStyle: {{ color: '#f8fafc', fontSize: 12 }},
-            formatter: function(params) {{
-              if (!params || !params.length) return '';
-              let h = '<div style="font-weight:700;margin-bottom:6px;border-bottom:1px solid #475569;padding-bottom:4px;">📅 ' + params[0].axisValue + '</div>';
-              let o200 = 0, u10 = 0;
-              params.forEach(function(it) {{
-                const v = (it.value !== undefined && it.value !== null) ? it.value : '-';
-                if (it.seriesName.indexOf('大戶持股比') !== -1) {{ o200 = it.value; h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#fca5a5;"><span>' + it.marker + ' >200張大戶比:</span><b>' + v + '%</b></div>'; }}
-                else if (it.seriesName.indexOf('散戶持股比') !== -1) {{ u10 = it.value; h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#86efac;"><span>' + it.marker + ' <10張散戶比:</span><b>' + v + '%</b></div>'; }}
-                else if (it.seriesName.indexOf('收盤價') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#93c5fd;"><span>' + it.marker + ' 週收盤價:</span><b>' + v + ' 元</b></div>'; }}
-                else if (it.seriesName.indexOf('大戶人數') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#fdba74;"><span>' + it.marker + ' 大戶人數:</span><b>' + (typeof v === 'number' ? v.toLocaleString() : v) + ' 人</b></div>'; }}
-                else if (it.seriesName.indexOf('散戶人數') !== -1) {{ h += '<div style="display:flex;justify-content:space-between;gap:14px;color:#d8b4fe;"><span>' + it.marker + ' 散戶人數:</span><b>' + (typeof v === 'number' ? v.toLocaleString() : v) + ' 人</b></div>'; }}
-              }});
-              if (o200 > 0 && u10 > 0) {{
-                h += '<div style="margin-top:5px;padding-top:4px;border-top:1px dashed #475569;color:#e2e8f0;font-size:11px;">主力散戶淨差: <b>' + ((o200 - u10) >= 0 ? '+' : '') + (o200 - u10).toFixed(2) + '%</b></div>';
-              }}
-              return h;
-            }}
-          }},
-          legend: {{ data: ['>200張主力大戶持股比', '<10張純散戶持股比', '週收盤價', '>200張大戶人數', '<10張散戶人數'], top: 0, textStyle: {{ color: '#475569', fontSize: 11.5 }} }},
-          grid: {{ left: '5%', right: '5%', bottom: '6%', top: '18%', containLabel: true }},
-          xAxis: {{ type: 'category', data: d.dates, axisLine: {{ lineStyle: {{ color: '#cbd5e1' }} }}, axisLabel: {{ color: '#64748b', fontSize: 10.5 }} }},
-          yAxis: [
-            {{ type: 'value', name: '持股比(%)', nameGap: 14, position: 'left', min: minPct, max: maxPct, axisLabel: {{ formatter: '{{value}}%', color: '#dc2626' }}, axisLine: {{ show: true, lineStyle: {{ color: '#dc2626' }} }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
-            {{ type: 'value', name: '收盤價', nameGap: 14, position: 'right', scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#2563eb' }} }}, axisLabel: {{ formatter: '{{value}}元', color: '#2563eb' }} }},
-            {{ type: 'value', name: '大戶人數', nameGap: 14, position: 'left', offset: 58, scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#ea580c' }} }}, axisLabel: {{ formatter: '{{value}}人', color: '#ea580c' }} }},
-            {{ type: 'value', name: '散戶人數', nameGap: 14, position: 'right', offset: 60, scale: true, splitLine: {{ show: false }}, axisLine: {{ show: true, lineStyle: {{ color: '#7c3aed' }} }}, axisLabel: {{ formatter: '{{value}}人', color: '#7c3aed' }} }}
-          ],
-          series: [
-            {{ name: '>200張主力大戶持股比', type: 'line', yAxisIndex: 0, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: {{ width: 2.8, color: '#dc2626' }}, itemStyle: {{ color: '#dc2626' }}, data: d.over200 }},
-            {{ name: '<10張純散戶持股比', type: 'line', yAxisIndex: 0, smooth: true, symbol: 'rect', symbolSize: 6, lineStyle: {{ width: 2.2, color: '#16a34a', type: 'dashed' }}, itemStyle: {{ color: '#16a34a' }}, data: d.under10 }},
-            {{ name: '週收盤價', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', lineStyle: {{ width: 1.8, color: '#2563eb' }}, areaStyle: {{ color: new echarts.graphic.LinearGradient(0,0,0,1,[{{offset:0,color:'rgba(37,99,235,0.20)'}},{{offset:1,color:'rgba(37,99,235,0.01)'}}]) }}, itemStyle: {{ color: '#2563eb' }}, data: d.prices }},
-            {{ name: '>200張大戶人數', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: {{ width: 2, color: '#ea580c', type: 'dotted' }}, itemStyle: {{ color: '#ea580c' }}, data: d.over200_cnt }},
-            {{ name: '<10張散戶人數', type: 'line', yAxisIndex: 3, smooth: true, symbol: 'triangle', symbolSize: 6, lineStyle: {{ width: 1.8, color: '#7c3aed' }}, itemStyle: {{ color: '#7c3aed' }}, data: d.under10_cnt }}
-          ]
-        }});
-        tdccChartInstance.resize();
-      }}, 40);
+      setTimeout(renderModalTierView, 40);
     }}
 
     function closeTdccModal() {{
@@ -1903,6 +2065,9 @@ def main():
         for msg in data_quality["notices"]:
             print(f"[DATA_GATE] INFO: {msg}")
 
+    rendered_sids = {str(x.get("sid") or "") for x in rendered_items if x.get("sid")}
+    tdcc_chart_payload_trimmed = {k: v for k, v in tdcc_chart_payload.items() if k in rendered_sids}
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ymd = anchor.replace("-", "")
     html_name = f"elite_broker_daily_{ymd}.html"
@@ -1910,7 +2075,7 @@ def main():
     html_content = build_html_report(
         anchor, brokers_meta, small_10d, large_10d, sells_10d, small_1d, sells_1d,
         per_broker_1d, per_broker_10d, master,
-        tdcc_chart_payload=tdcc_chart_payload,
+        tdcc_chart_payload=tdcc_chart_payload_trimmed,
         market_regime=market_regime_public,
         data_quality=data_quality,
     )

@@ -29,7 +29,7 @@ from src.screener import (
 )
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
-from src.tdcc_protection import fetch_paid_in_capital_map
+from src.tdcc_protection import extract_tdcc_under_200, fetch_paid_in_capital_map
 
 logging.basicConfig(
     level=logging.INFO,
@@ -151,7 +151,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
         hist = it.get("history", [])
         dates = json.dumps([h["week_date"][5:] for h in hist])
         o200 = json.dumps([h["over_200_ratio"] for h in hist])
-        u10 = json.dumps([h["under_10_ratio"] for h in hist])
+        u10 = json.dumps([extract_tdcc_under_200(h)[0] for h in hist])
         prices = json.dumps([h.get("price") for h in hist])
         cards += f"""
         <div class="chart-card">
@@ -177,7 +177,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
             ch.setOption({{
                 animation: false,
                 tooltip: {{ trigger: 'axis' }},
-                legend: {{ data: ['>200張大戶%', '<10張散戶%', '股價(元)'], top: 0, textStyle: {{ fontSize: 10 }} }},
+                legend: {{ data: ['>200張大戶%', '<200張散戶%', '股價(元)'], top: 0, textStyle: {{ fontSize: 10 }} }},
                 grid: {{ left: 38, right: 38, top: 28, bottom: 24 }},
                 xAxis: {{ type: 'category', data: {dates}, axisLabel: {{ fontSize: 10 }} }},
                 yAxis: [
@@ -187,7 +187,7 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
                 ],
                 series: [
                     {{ name: '>200張大戶%', type: 'line', data: {o200}, itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 2.5 }} }},
-                    {{ name: '<10張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2 }} }},
+                    {{ name: '<200張散戶%', type: 'line', yAxisIndex: 1, data: {u10}, itemStyle: {{ color: '#16a34a' }}, lineStyle: {{ width: 2 }} }},
                     {{ name: '股價(元)', type: 'line', yAxisIndex: 2, data: {prices}, itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2, type: 'dashed', color: '#2563eb' }}, symbol: 'circle', symbolSize: 5 }}
                 ]
             }});
@@ -432,7 +432,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">潛力評分</th>
                     </tr>
                 </thead>
@@ -471,7 +471,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF</th><th style="text-align:right;">現價 / 超跌位階</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th>
                         <th>買底神手 / 承接共振</th><th style="text-align:center;">反彈評分</th>
                     </tr>
                 </thead>
@@ -487,7 +487,7 @@ def generate_screener_html(
                 <thead>
                     <tr>
                         <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
-                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;10張散戶</th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">&gt;200張大戶</th><th style="text-align:right;">&lt;200張散戶</th><th>26W 籌碼保護</th>
                         <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">評分</th>
                     </tr>
                 </thead>

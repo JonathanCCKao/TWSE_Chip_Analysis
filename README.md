@@ -63,7 +63,7 @@
 │   ├── collector.py / db.py / quant.py / reporter.py / signals.py
 │   ├── cb_tracker.py                # TPEx CB 主檔、快取備援與狀態診斷
 │   ├── etf_pool.py / screener.py / stock_detail_page.py
-│   ├── tdcc_protection.py           # 大戶/散戶趨勢保護分級與股本查詢
+│   ├── tdcc_protection.py           # >200 vs <200 大戶/散戶趨勢保護分級、15 級距轉換與股本查詢
 │   ├── custom_broker_watch.py / geo_broker.py / broker_kb.py
 │   ├── stock_resolver.py / portal_builder.py / mailer.py / line_notifier.py / gdrive_sync.py
 ├── data/
@@ -86,7 +86,7 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試（目前 53 項，含跨檔案文件／設定一致性與月度健檢測試）
+# 執行全部單元測試（目前 55 項，含跨檔案文件／設定一致性、月度健檢與 15 級距切換器測試）
 python -m unittest discover -s tests -v
 
 # 重建 GitHub Pages 總覽首頁

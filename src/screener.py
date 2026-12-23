@@ -19,7 +19,7 @@ from src.collector import (
 )
 from src.geo_broker import get_company_city, is_geo_broker
 from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
-from src.tdcc_protection import evaluate_tdcc_protection
+from src.tdcc_protection import evaluate_tdcc_protection, extract_tdcc_under_200
 
 logger = logging.getLogger(__name__)
 
@@ -375,7 +375,7 @@ def screen_potential_stocks(
             continue
 
         o200 = [h["over_200_ratio"] for h in hist]
-        u10 = [h["under_10_ratio"] for h in hist]
+        u10 = [extract_tdcc_under_200(h)[0] for h in hist]
 
         o200_now = o200[-1]
         o200_1w = round(o200[-1] - o200[-2], 2)
@@ -551,6 +551,10 @@ def screen_potential_stocks(
             "o200_1w": o200_1w,
             "o200_2w": o200_2w,
             "o200_4w": o200_4w,
+            "u200_now": u10_now,
+            "u200_1w": u10_1w,
+            "u200_2w": u10_2w,
+            "u200_4w": u10_4w,
             "u10_now": u10_now,
             "u10_1w": u10_1w,
             "u10_2w": u10_2w,
@@ -618,7 +622,7 @@ def screen_floor_rebound_alerts(
             continue
 
         o200 = [h["over_200_ratio"] for h in hist]
-        u10 = [h["under_10_ratio"] for h in hist]
+        u10 = [extract_tdcc_under_200(h)[0] for h in hist]
         o200_2w = round(o200[-1] - o200[-3], 2)
         o200_4w = round(o200[-1] - o200[-5], 2)
         u10_2w = round(u10[-1] - u10[-3], 2)
@@ -653,6 +657,8 @@ def screen_floor_rebound_alerts(
             "from_low_pct": from_low_pct,
             "o200_now": round(o200[-1], 2),
             "o200_4w": o200_4w,
+            "u200_now": round(u10[-1], 2),
+            "u200_4w": u10_4w,
             "u10_now": round(u10[-1], 2),
             "u10_4w": u10_4w,
             "rise_streak": rise_streak,
@@ -899,8 +905,8 @@ def run_strategy_backtest(
 
             o200_2w = hist[idx]["over_200_ratio"] - hist[idx - 2]["over_200_ratio"]
             o200_4w = hist[idx]["over_200_ratio"] - hist[idx - 4]["over_200_ratio"]
-            u10_2w = hist[idx]["under_10_ratio"] - hist[idx - 2]["under_10_ratio"]
-            u10_4w = hist[idx]["under_10_ratio"] - hist[idx - 4]["under_10_ratio"]
+            u10_2w = extract_tdcc_under_200(hist[idx])[0] - extract_tdcc_under_200(hist[idx - 2])[0]
+            u10_4w = extract_tdcc_under_200(hist[idx])[0] - extract_tdcc_under_200(hist[idx - 4])[0]
 
             w_dt = pd.to_datetime(hist[idx]["week_date"])
             pos_list = df.index.searchsorted(w_dt, side="right") - 1

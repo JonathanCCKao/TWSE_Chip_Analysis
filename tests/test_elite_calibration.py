@@ -1472,6 +1472,94 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn("異常警戒", sub_f)
         self.assertIn("health_202701.html", body_f)
 
+    def test_tdcc_under200_default_and_4w_tier_deltas(self) -> None:
+        from src.tdcc_protection import compute_4w_tier_deltas, evaluate_tdcc_protection, extract_tdcc_under_200
+
+        # Exact 15-tier pct & cnt row
+        pct_old = [2.0, 4.0, 3.0, 2.0, 1.0, 2.0, 2.0, 1.0, 4.0, 6.0, 5.0, 3.0, 2.0, 2.0, 61.0]  # <200 = 27.0%
+        cnt_old = [20000, 18000, 4000, 1800, 700, 900, 500, 250, 580, 400, 180, 60, 30, 20, 100]  # <200 = 47130
+        pct_new = [1.5, 3.5, 2.5, 2.0, 1.0, 2.0, 1.5, 1.0, 4.0, 5.0, 5.0, 3.0, 2.0, 2.0, 64.0]  # <200 = 24.0%
+        cnt_new = [19000, 17500, 3800, 1700, 680, 880, 480, 240, 560, 360, 185, 62, 32, 20, 105]  # <200 = 45200
+
+        r_old = {"week_date": "2026-11-20", "over_200_ratio": 73.0, "over_200_count": 390, "tiers_json": json.dumps({"pct": pct_old, "cnt": cnt_old})}
+        r_new = {"week_date": "2026-12-18", "over_200_ratio": 76.0, "over_200_count": 404, "tiers_json": json.dumps({"pct": pct_new, "cnt": cnt_new})}
+        self.assertEqual(extract_tdcc_under_200(r_new), (24.0, 45200))
+
+        # Fallback using total_holders - over_200_count when cnt array absent
+        r_fb = {"week_date": "2026-12-18", "over_200_ratio": 76.0, "over_200_count": 404, "tiers_json": json.dumps({"pct": pct_new, "total_holders": 45604})}
+        self.assertEqual(extract_tdcc_under_200(r_fb), (24.0, 45200))
+
+        hist = [dict(r_old, week_date=f"2026-11-{10+i:02d}") for i in range(4)] + [r_new]
+        deltas = compute_4w_tier_deltas(hist)
+        self.assertEqual(len(deltas), 6)
+        self.assertEqual(deltas[0]["label"], ">1000張")
+        self.assertEqual(deltas[0]["delta_4w"], 3.0)
+        self.assertEqual(deltas[3]["label"], "50~200張")
+        self.assertEqual(deltas[3]["delta_4w"], -1.0)
+
+        diag = evaluate_tdcc_protection(hist)
+        self.assertEqual(diag["retail_threshold"], 200)
+        self.assertEqual(diag["u200_ratio"], 24.0)
+        self.assertEqual(diag["u200_cnt"], 45200)
+        self.assertEqual(diag["u10_ratio"], 24.0)  # alias preserved
+        self.assertIn("<200張散戶人數", diag["banner_desc"])
+
+    def test_interactive_tier_switcher_in_all_three_reports(self) -> None:
+        from run_elite_broker_radar import build_html_report
+        from src.reporter import ChipReporter
+        from src.stock_detail_page import generate_fubon_style_detail_page
+
+        pct = [1.5, 3.5, 2.5, 2.0, 1.0, 2.0, 1.5, 1.0, 4.0, 5.0, 5.0, 3.0, 2.0, 2.0, 64.0]
+        cnt = [19000, 17500, 3800, 1700, 680, 880, 480, 240, 560, 360, 185, 62, 32, 20, 105]
+
+        # 1. Strategy 1 (reporter.py)
+        rep = ChipReporter(key_path="", output_dir="reports")
+        disp = {
+            "date": "2026-12-18",
+            "over_200_ratio": 76.0, "over_200_diff": 0.5, "over_200_count": 404, "over_200_count_diff": 2, "avg_shares_over_200": 500.0,
+            "under_10_ratio": 7.5, "under_10_diff": -0.2, "under_10_count": 40300, "under_10_count_diff": -100, "avg_shares_under_10": 0.5,
+            "trend_chart": {
+                "dates": ["2026-12-11", "2026-12-18"],
+                "over_200_pct": [75.5, 76.0], "under_10_pct": [7.7, 7.5],
+                "over_200_cnt": [402, 404], "under_10_cnt": [40400, 40300],
+                "prices": [58.0, 58.8], "tiers_pct": [pct, pct],
+                "total_holders": [45700, 45604], "over_400_cnt": [218, 219], "count_is_estimated": [False, False],
+            },
+        }
+        s1_html = rep._build_dispersion_section("9933", disp)
+        self.assertIn("散戶(&lt;200張)", s1_html)
+        self.assertIn("curSmall = 200", s1_html)
+        self.assertIn("近 4 週各級距持股變化", s1_html)
+        for k in ("200", "400", "600", "800", "1000"):
+            self.assertIn(f'data-val="{k}"', s1_html)
+
+        # 2. Strategy 2 (stock_detail_page.py)
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = [{
+                "week_date": "2026-12-18", "over_200_ratio": 76.0, "under_10_ratio": 7.5,
+                "over_200_count": 404, "under_10_count": 40300,
+                "tiers_json": json.dumps({"pct": pct, "cnt": cnt}),
+            }]
+            df_p = pd.DataFrame({"Close": [58.8]}, index=pd.to_datetime(["2026-12-18"]))
+            out_p = generate_fubon_style_detail_page("9933", "中鼎", [], hist, df_p, Path(tmp), "weekly.html")
+            s2_html = out_p.read_text(encoding="utf-8")
+            self.assertIn("let curSmall = 200;", s2_html)
+            self.assertIn("active-small\" onclick=\"setSmall(200, this)\"", s2_html)
+            self.assertIn("近 4 週各級距持股變化", s2_html)
+
+        # 3. Strategy 3 (run_elite_broker_radar.py)
+        s3_html = build_html_report(
+            "2026-12-22",
+            [{"broker_name": "永豐金-匯立", "role": "神算", "proof": "測試"}],
+            [], [], [], [], [],
+            {"永豐金-匯立": []}, {"永豐金-匯立": []},
+            {"9933": {"name": "中鼎", "cap_yi": 96.2}},
+        )
+        self.assertIn("let modalSmall = 200;", s3_html)
+        self.assertIn('id="mModePct"', s3_html)
+        self.assertIn('id="mTierDeltas"', s3_html)
+        self.assertIn('id="mTierTbody"', s3_html)
+
 
 if __name__ == "__main__":
     unittest.main()

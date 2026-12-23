@@ -184,13 +184,18 @@ def generate_fubon_style_detail_page(
         <div class="filter-row">
             <span class="filter-lbl">散戶 &lt;</span>
             <div class="tier-group" id="small-group">
-                <button class="tier-btn active-small" onclick="setSmall(10, this)">10</button>
+                <button class="tier-btn" onclick="setSmall(10, this)">10</button>
                 <button class="tier-btn" onclick="setSmall(50, this)">50</button>
                 <button class="tier-btn" onclick="setSmall(100, this)">100</button>
-                <button class="tier-btn" onclick="setSmall(200, this)">200</button>
+                <button class="tier-btn active-small" onclick="setSmall(200, this)">200</button>
                 <button class="tier-btn" onclick="setSmall(400, this)">400</button>
             </div>
         </div>
+    </div>
+
+    <div id="tier-delta-box" style="margin:0 16px 8px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+        <div style="font-size:0.76rem;font-weight:700;color:#475569;margin-bottom:6px;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
+        <div id="tier-delta-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;"></div>
     </div>
 
     <div class="chart-box">
@@ -223,7 +228,7 @@ def generate_fubon_style_detail_page(
 const RAW = {payload_json};
 let curMode = 'pct';
 let curBig = 200;
-let curSmall = 10;
+let curSmall = 200;
 let chartInstance = null;
 
 // 15 級距索引: 0:<1, 1:1-5, 2:5-10, 3:10-15, 4:15-20, 5:20-30, 6:30-40, 7:40-50, 8:50-100, 9:100-200, 10:200-400, 11:400-600, 12:600-800, 13:800-1000, 14:>1000
@@ -275,7 +280,34 @@ function calcRow(item) {{
     return {{ date: item.date, price: item.price, big: bigVal, small: smallVal, bigEst, smallEst }};
 }}
 
+function renderTierDeltas() {{
+    const box = document.getElementById('tier-delta-grid');
+    if (!box || !RAW.length) return;
+    const last = RAW[RAW.length - 1].pcts || [];
+    const w4Idx = RAW.length >= 5 ? RAW.length - 5 : 0;
+    const prev = RAW[w4Idx].pcts || [];
+    const buckets = [
+        ['>1000張', 14, 15], ['400~1000張', 11, 14], ['200~400張', 10, 11],
+        ['50~200張', 8, 10], ['10~50張', 3, 8], ['<10張', 0, 3],
+    ];
+    let html = '';
+    buckets.forEach(([lbl, s, e]) => {{
+        let nowV = 0, prevV = 0;
+        for (let i = s; i < e; i++) {{ nowV += (last[i] || 0); prevV += (prev[i] || 0); }}
+        const diff = Math.round((nowV - prevV) * 100) / 100;
+        const c = diff > 0 ? '#dc2626' : (diff < 0 ? '#16a34a' : '#64748b');
+        const bg = diff > 0 ? '#fef2f2' : (diff < 0 ? '#ecfdf5' : '#f1f5f9');
+        html += `<div style="background:${{bg}};border-radius:7px;padding:5px 6px;text-align:center;">
+            <div style="font-size:0.7rem;color:#475569;font-weight:600;">${{lbl}}</div>
+            <div style="font-size:0.82rem;font-weight:800;color:${{c}};">${{diff > 0 ? '+' : ''}}${{diff.toFixed(2)}}%</div>
+            <div style="font-size:0.66rem;color:#64748b;">現 ${{nowV.toFixed(1)}}%</div>
+        </div>`;
+    }});
+    box.innerHTML = html;
+}}
+
 function renderAll() {{
+    renderTierDeltas();
     const series = RAW.map(calcRow);
     const dates = series.map(s => s.date.slice(2).replace('-', '/'));
     const bigArr = series.map(s => s.big);

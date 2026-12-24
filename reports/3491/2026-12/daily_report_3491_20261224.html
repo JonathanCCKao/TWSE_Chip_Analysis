@@ -1,0 +1,2276 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【3491】多維度籌碼主力意圖診斷看板 - 2026-12-24</title>
+    <!-- ECharts CDN for lightweight interactive candlestick & volume chart -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></scr' + 'ipt>');
+        }
+    </script>
+    <style>
+        :root {
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --primary: #2563eb;
+            --primary-light: #eff6ff;
+            --tw-red: #dc2626;
+            --tw-red-bg: #fef2f2;
+            --tw-red-border: #fecaca;
+            --tw-green: #16a34a;
+            --tw-green-bg: #f0fdf4;
+            --tw-green-border: #bbf7d0;
+            --border: #e2e8f0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Microsoft JhengHei", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            margin: 0;
+            padding: 24px 12px;
+        }
+        .container {
+            max-width: 1040px;
+            margin: 0 auto;
+        }
+        .header-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 24px 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+            border: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .header-title h1 {
+            margin: 0;
+            font-size: 1.7rem;
+            color: #0f172a;
+        }
+        .header-subtitle {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-top: 6px;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .report-timestamp {
+            color: #1e40af;
+            background: #dbeafe;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            display: inline-block;
+        }
+        .mode-badge {
+            padding: 2px 9px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            display: inline-block;
+        }
+        .mode-daily {
+            background: #fef3c7;
+            color: #b45309;
+            border: 1px solid #fde68a;
+        }
+        .mode-weekly {
+            background: #ede9fe;
+            color: #6d28d9;
+            border: 1px solid #ddd6fe;
+        }
+        .sep {
+            color: #cbd5e1;
+            margin: 0 2px;
+        }
+        .price-badge {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            padding: 10px 18px;
+            border-radius: 10px;
+            text-align: right;
+        }
+        .price-label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        .price-val {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: var(--tw-red);
+        }
+
+        /* 3個月 K線圖與成交量樣式 */
+        .kline-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 18px 20px 12px 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+            border: 1px solid var(--border);
+        }
+        .kline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .kline-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .kline-tags {
+            display: inline-flex;
+            gap: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        .k-tag {
+            padding: 1px 6px;
+            border-radius: 4px;
+        }
+        .k-ma5 { background: #fef3c7; color: #b45309; }
+        .k-ma20 { background: #dbeafe; color: #1d4ed8; }
+        .k-ma60 { background: #f3e8ff; color: #7e22ce; }
+        .kline-note {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* 宏觀雷達卡片 (4欄 Grid) */
+        .radar-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 768px) {
+            .radar-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .radar-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 18px 22px;
+            border: 1px solid var(--border);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+        }
+        .radar-card-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .radar-items {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+        .radar-item {
+            background: #f8fafc;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .radar-label {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+        .radar-val {
+            font-size: 0.96rem;
+            font-weight: 700;
+        }
+        .macro-alert-box {
+            background: #fffbeb;
+            border: 1px solid #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+            font-size: 0.95rem;
+            color: #92400e;
+            font-weight: 600;
+        }
+
+        /* 總覽表格 */
+        .section-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 24px 30px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+            border: 1px solid var(--border);
+        }
+        .section-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-top: 0;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .matrix-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+        }
+        .matrix-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-weight: 600;
+            padding: 12px 10px;
+            border-bottom: 2px solid var(--border);
+            text-align: center;
+        }
+        .matrix-table td {
+            padding: 12px 10px;
+            border-bottom: 1px solid var(--border);
+            text-align: center;
+        }
+        .matrix-table tr:hover td {
+            background-color: #f8fafc;
+        }
+        .val-red {
+            color: var(--tw-red);
+            font-weight: 600;
+        }
+        .val-green {
+            color: var(--tw-green);
+            font-weight: 600;
+        }
+
+        /* 週期 Tabs 與分點對照卡片 */
+        .tabs-header {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+        }
+        .tab-btn {
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #f8fafc;
+            color: #475569;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .tab-btn:hover {
+            background: #e2e8f0;
+        }
+        .tab-btn.active {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+        }
+        .period-panel {
+            display: none;
+        }
+        .period-panel.active {
+            display: block;
+        }
+
+        .broker-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 768px) {
+            .broker-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .side-card {
+            border-radius: 10px;
+            padding: 18px;
+            border: 1px solid var(--border);
+        }
+        .side-card.buy {
+            background: var(--tw-red-bg);
+            border-color: var(--tw-red-border);
+        }
+        .side-card.sell {
+            background: var(--tw-green-bg);
+            border-color: var(--tw-green-border);
+        }
+        .side-header {
+            font-weight: 700;
+            font-size: 1.05rem;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .side-header.buy {
+            color: var(--tw-red);
+        }
+        .side-header.sell {
+            color: var(--tw-green);
+        }
+        .broker-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.92rem;
+            background: #ffffff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+        }
+        .broker-table th {
+            background: #f8fafc;
+            padding: 8px 10px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #64748b;
+            border-bottom: 1px solid var(--border);
+        }
+        .broker-table td {
+            padding: 9px 10px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .broker-table tr:last-child td {
+            border-bottom: none;
+        }
+        .badge {
+            display: inline-block;
+            font-size: 0.72rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .badge-daytrader {
+            background: #fee2e2;
+            color: #b91c1c;
+            border: 1px solid #fca5a5;
+        }
+        .badge-fake-foreign {
+            background: #fdf4ff;
+            color: #a21caf;
+            border: 1px solid #f0abfc;
+        }
+        .badge-foreign {
+            background: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+        }
+        .badge-gov {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+        .badge-disc {
+            background: #eef2ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+            font-weight: 700;
+        }
+        .badge-hoarder {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #93c5fd;
+            font-weight: 700;
+        }
+        .badge-new-hoarder {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #6ee7b7;
+            font-weight: 700;
+        }
+        .badge-geo {
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fdba74;
+            font-weight: 700;
+        }
+        .badge-harvest {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fca5a5;
+            font-weight: 700;
+        }
+        .badge-swing-buy {
+            background: #faf5ff;
+            color: #7e22ce;
+            border: 1px solid #d8b4fe;
+            font-weight: 700;
+        }
+        .badge-swing-sell {
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+            font-weight: 700;
+        }
+        .badge-swing-warn {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+            font-weight: 700;
+        }
+
+        /* 分點雙欄對照表格容器 */
+        .table-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 768px) {
+            .table-container {
+                grid-template-columns: 1fr;
+            }
+        }
+        .table-box {
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .table-header-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            border-bottom: 1px solid var(--border);
+        }
+        .buyer-title {
+            background: #fef2f2;
+            color: #b91c1c;
+        }
+        .seller-title {
+            background: #f0fdf4;
+            color: #15803d;
+        }
+
+        /* 關鍵核心主力分點動態雷達 (Smart Brokers Grid) */
+        .smart-brokers-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 768px) {
+            .smart-brokers-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .sb-column {
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 16px;
+            border: 1px solid var(--border);
+        }
+        .sb-col-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+        }
+        .sb-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .sb-item {
+            background: #ffffff;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+        .sb-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .sb-item-name {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .sb-item-desc {
+            font-size: 0.84rem;
+            color: #64748b;
+        }
+        .sb-empty {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 0.88rem;
+            padding: 20px 10px;
+        }
+
+        /* 1.2 集保股權巨細動態戰情室 (Dispersion Section) */
+        .disp-card {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+        .disp-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 12px;
+        }
+        .disp-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .disp-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 768px) {
+            .disp-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .disp-col {
+            border-radius: 10px;
+            padding: 14px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .disp-col-major {
+            background: #fff5f5;
+            border: 1px solid #fecaca;
+        }
+        .disp-col-retail {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+        }
+        .disp-col-title {
+            font-size: 0.96rem;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .disp-major-title { color: #991b1b; }
+        .disp-retail-title { color: #166534; }
+        .disp-metrics-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 4px;
+        }
+        .disp-metric-item {
+            display: flex;
+            flex-direction: column;
+        }
+        .disp-m-label {
+            font-size: 0.78rem;
+            color: #64748b;
+        }
+        .disp-m-val {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .disp-m-diff {
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin-left: 4px;
+        }
+        .disp-banner {
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .disp-banner-bull {
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+        .disp-banner-bear {
+            background: #fefce8;
+            color: #854d0e;
+            border: 1px solid #fef08a;
+        }
+        .disp-banner-neutral {
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+        }
+
+        /* ==================== 視覺語意高亮元件 (UI Enhancement) ==================== */
+        .hero-decision,
+        .hero-decision-card {
+            background: linear-gradient(135deg, #f8fafc 0%, #edf2f7 100%);
+            border: 1px solid #cbd5e1;
+            border-left: 6px solid var(--primary);
+            border-radius: 12px;
+            padding: 18px 22px;
+            margin-bottom: 24px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+        }
+        .hero-decision.banner-bull {
+            background: linear-gradient(135deg, #fff5f5 0%, #fee2e2 100%);
+            border-color: #fca5a5;
+            border-left: 6px solid #dc2626;
+        }
+        .hero-decision.banner-caution {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            border-color: #fcd34d;
+            border-left: 6px solid #d97706;
+        }
+        .hero-decision.banner-danger {
+            background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+            border-color: #f87171;
+            border-left: 6px solid #b91c1c;
+        }
+        .hero-title,
+        .hero-decision-title {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .hero-desc {
+            font-size: 0.94rem;
+            color: #334155;
+            line-height: 1.65;
+        }
+        .hero-decision-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            text-align: center;
+        }
+        @media (max-width: 768px) {
+            .hero-decision-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .hero-decision-item {
+            background: #ffffff;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+        }
+        .hero-decision-lbl {
+            font-size: 0.78rem;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .hero-decision-val {
+            font-size: 1.05rem;
+            font-weight: 800;
+        }
+
+        /* 文字內容與語意高亮標籤 */
+        .analysis-content {
+            font-size: 1.02rem;
+            color: #334155;
+            line-height: 1.85;
+        }
+        .analysis-content h2 {
+            color: #0f172a;
+            font-size: 1.35rem;
+            margin-top: 32px;
+            margin-bottom: 14px;
+            border-left: 4px solid var(--primary);
+            padding-left: 12px;
+        }
+        .analysis-content h3 {
+            color: #1e293b;
+            font-size: 1.15rem;
+            margin-top: 24px;
+            margin-bottom: 12px;
+        }
+        .analysis-content ul {
+            padding-left: 22px;
+        }
+        .analysis-content li {
+            margin-bottom: 10px;
+        }
+
+        /* 語意高亮膠囊 */
+        .broker-pill {
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-weight: 600;
+            border: 1px solid #bae6fd;
+            display: inline-block;
+            margin: 0 2px;
+            font-size: 0.95em;
+        }
+        .price-pill {
+            background: #fef3c7;
+            color: #92400e;
+            padding: 1px 7px;
+            border-radius: 6px;
+            font-weight: 700;
+            border: 1px solid #fde68a;
+            display: inline-block;
+            margin: 0 2px;
+            font-family: monospace, sans-serif;
+            font-size: 0.96em;
+        }
+        .bullish-tag {
+            color: #dc2626;
+            font-weight: 700;
+            background: #fef2f2;
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+        .bearish-tag {
+            color: #16a34a;
+            font-weight: 700;
+            background: #f0fdf4;
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+        .val-pos {
+            color: #dc2626;
+            font-weight: 700;
+        }
+        .val-neg {
+            color: #16a34a;
+            font-weight: 700;
+        }
+        .alert-pill {
+            background: #fee2e2;
+            color: #b91c1c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+            border: 1px solid #fca5a5;
+        }
+
+        /* 權威財經新聞與催化劑雷達 (Top 5) */
+        .news-resonance-banner {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .news-res-warn {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 4px solid #d97706;
+            color: #92400e;
+        }
+        .news-res-bull {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 4px solid #dc2626;
+            color: #991b1b;
+        }
+        .news-res-bear {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-left: 4px solid #16a34a;
+            color: #166534;
+        }
+        .news-res-neutral {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #3b82f6;
+            color: #334155;
+        }
+        .news-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .news-card {
+            display: flex;
+            align-items: flex-start;
+            justify-content: flex-start;
+            gap: 14px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            transition: all 0.15s ease;
+        }
+        .news-card:hover {
+            background: #ffffff;
+            border-color: #cbd5e1;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        }
+        .news-rank {
+            min-width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            background: #1e293b;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+        .news-rank.top1 {
+            background: #dc2626;
+        }
+        .news-rank.top2 {
+            background: #2563eb;
+        }
+        .news-body {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            min-width: 0;
+            text-align: left;
+        }
+        .news-title-link {
+            font-size: 0.98rem;
+            font-weight: 600;
+            color: #0f172a;
+            text-decoration: none;
+            line-height: 1.45;
+            text-align: left;
+            display: block;
+        }
+        .news-title-link:hover {
+            color: #2563eb;
+            text-decoration: underline;
+        }
+        .news-meta-row, .news-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            text-align: left;
+        }
+        .news-badge {
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 5px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .news-badge-stock, .nb-stock {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+        .news-badge-macro, .nb-macro {
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+        }
+        .news-badge-bull, .nb-bull {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+        .news-badge-bear, .nb-bear {
+            background: #f0fdf4;
+            color: #15803d;
+            border: 1px solid #bbf7d0;
+        }
+        .news-badge-catalyst {
+            background: #fefce8;
+            color: #a16207;
+            border: 1px solid #fde047;
+        }
+        .news-badge-neutral, .nb-neutral {
+            background: #f8fafc;
+            color: #475569;
+            border: 1px solid #e2e8f0;
+        }
+        .news-badge-source, .news-source-tag {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #0369a1;
+            background: #e0f2fe;
+            border: 1px solid #bae6fd;
+            padding: 2px 8px;
+            border-radius: 5px;
+        }
+        .news-time {
+            font-size: 0.78rem;
+            color: #64748b;
+            white-space: nowrap;
+            font-family: inherit;
+        }
+
+        .footer {
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 30px;
+            padding-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 頂部股票基本資訊 -->
+        <div class="header-card">
+            <div class="header-title">
+                <h1>【3491 昇達科】籌碼主力當日戰術快報 (Daily)</h1>
+                <div class="header-subtitle">
+                    <span class="mode-badge mode-daily">🌅 每日戰術快報</span>
+                    <span class="report-timestamp">🕒 產出時間：2026-12-24 13:48</span>
+                    <span class="sep">｜</span>
+                    <span>資料基準日：2026-12-24</span>
+                    <span class="sep">｜</span>
+                    <span>產業：Technology</span>
+                    <span class="sep">｜</span>
+                    <span>分析引擎：⚠️ 本地量化備援 (Gemini 暫時異常)</span>
+                </div>
+            </div>
+            <div class="price-badge">
+                <div class="price-label">當日收盤價</div>
+                <div class="price-val">1550 元</div>
+            </div>
+        </div>
+
+        <!-- 頂部 3 個月 K 線圖與均線成交量 -->
+        
+        <div class="kline-card">
+            <div class="kline-header">
+                <div class="kline-title">
+                    <span>📈</span>
+                    <span>【3491 昇達科】近 3 個月技術 K 線與均線成交量</span>
+                    <span class="kline-tags">
+                        <span class="k-tag k-ma5">● MA5</span>
+                        <span class="k-tag k-ma20">● MA20(月線)</span>
+                        <span class="k-tag k-ma60">● MA60(季線)</span>
+                    </span>
+                </div>
+                <div class="kline-note">
+                    紅漲 綠跌 ｜ 滾輪縮放 ｜ 移動游標查看逐日明細
+                </div>
+            </div>
+            <div id="kline_chart_3491_昇達科" style="width: 100%; height: 320px;">
+                <noscript><div style="padding:40px 16px;text-align:center;color:#64748b;font-size:13px;">⚠️ 目前預覽環境已停用 JavaScript，請改用 Chrome / Safari 開啟網頁版以查看互動 K 線圖。</div></noscript>
+            </div>
+        </div>
+
+        <script>
+        (function initKlineChart(retryCount) {
+            var chartDom = document.getElementById('kline_chart_3491_昇達科');
+            if (!chartDom) return;
+            if (typeof echarts === 'undefined') {
+                if ((retryCount || 0) < 15) {
+                    setTimeout(function() { initKlineChart((retryCount || 0) + 1); }, 200);
+                } else {
+                    chartDom.innerHTML = '<div style="padding:40px 16px;text-align:center;color:#64748b;font-size:13px;">⚠️ 圖表元件載入受限（可能處於預覽沙盒或離線狀態），請改以瀏覽器開啟完整網頁檢視 K 線圖。</div>';
+                }
+                return;
+            }
+            var myChart = echarts.init(chartDom);
+
+            var dates = ["2026-09-23", "2026-09-24", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+            var candles = [[1490.0, 1565.0, 1490.0, 1575.0], [1545.0, 1555.0, 1520.0, 1565.0], [1595.0, 1510.0, 1510.0, 1630.0], [1540.0, 1500.0, 1480.0, 1540.0], [1510.0, 1490.0, 1450.0, 1510.0], [1480.0, 1485.0, 1475.0, 1510.0], [1530.0, 1630.0, 1515.0, 1630.0], [1710.0, 1715.0, 1645.0, 1755.0], [1745.0, 1705.0, 1680.0, 1760.0], [1685.0, 1685.0, 1670.0, 1730.0], [1600.0, 1525.0, 1525.0, 1600.0], [1465.0, 1450.0, 1395.0, 1495.0], [1425.0, 1410.0, 1410.0, 1445.0], [1350.0, 1325.0, 1320.0, 1370.0], [1340.0, 1455.0, 1330.0, 1455.0], [1395.0, 1385.0, 1360.0, 1415.0], [1395.0, 1330.0, 1315.0, 1410.0], [1425.0, 1430.0, 1400.0, 1460.0], [1460.0, 1320.0, 1320.0, 1470.0], [1320.0, 1320.0, 1320.0, 1320.0], [1325.0, 1275.0, 1225.0, 1325.0], [1330.0, 1340.0, 1310.0, 1350.0], [1340.0, 1290.0, 1270.0, 1340.0], [1225.0, 1255.0, 1195.0, 1295.0], [1240.0, 1300.0, 1215.0, 1310.0], [1290.0, 1260.0, 1260.0, 1330.0], [1285.0, 1225.0, 1135.0, 1295.0], [1200.0, 1180.0, 1155.0, 1290.0], [1065.0, 1085.0, 1065.0, 1150.0], [1130.0, 1190.0, 1105.0, 1190.0], [1250.0, 1305.0, 1250.0, 1305.0], [1355.0, 1435.0, 1325.0, 1435.0], [1450.0, 1455.0, 1435.0, 1575.0], [1495.0, 1430.0, 1390.0, 1570.0], [1480.0, 1405.0, 1380.0, 1530.0], [1335.0, 1445.0, 1315.0, 1445.0], [1520.0, 1510.0, 1350.0, 1585.0], [1470.0, 1360.0, 1360.0, 1490.0], [1240.0, 1225.0, 1225.0, 1315.0], [1105.0, 1260.0, 1105.0, 1320.0], [1385.0, 1385.0, 1365.0, 1385.0], [1270.0, 1255.0, 1250.0, 1320.0], [1360.0, 1380.0, 1300.0, 1380.0], [1420.0, 1480.0, 1420.0, 1515.0], [1550.0, 1625.0, 1490.0, 1625.0], [1690.0, 1720.0, 1660.0, 1785.0], [1770.0, 1635.0, 1595.0, 1845.0], [1680.0, 1795.0, 1600.0, 1795.0], [1750.0, 1620.0, 1620.0, 1750.0], [1515.0, 1470.0, 1460.0, 1565.0], [1450.0, 1615.0, 1435.0, 1615.0], [1585.0, 1550.0, 1515.0, 1610.0], [1595.0, 1555.0, 1545.0, 1630.0], [1460.0, 1410.0, 1400.0, 1480.0], [1475.0, 1380.0, 1370.0, 1505.0], [1350.0, 1430.0, 1340.0, 1475.0], [1405.0, 1470.0, 1290.0, 1515.0], [1490.0, 1555.0, 1490.0, 1600.0], [1610.0, 1640.0, 1520.0, 1640.0], [1660.0, 1600.0, 1580.0, 1680.0], [1610.0, 1620.0, 1590.0, 1740.0], [1625.0, 1525.0, 1525.0, 1680.0], [1580.0, 1550.0, 1525.0, 1620.0]];
+            var volumes = [1811, 838, 1502, 804, 666, 561, 2060, 4242, 1683, 1046, 1764, 1424, 916, 767, 1383, 1218, 983, 1288, 1095, 0, 1660, 620, 676, 1098, 932, 1018, 1558, 1730, 1165, 910, 831, 1795, 3851, 3604, 5035, 4389, 5367, 1124, 508, 871, 376, 495, 878, 1117, 4102, 5618, 4205, 3989, 3051, 2445, 3368, 2103, 2032, 1433, 2100, 3116, 2871, 2851, 3333, 2367, 4309, 4069, 2272];
+            var ma5 = [1523.0, 1537.0, 1526.0, 1522.0, 1524.0, 1508.0, 1523.0, 1564.0, 1605.0, 1644.0, 1652.0, 1616.0, 1555.0, 1479.0, 1433.0, 1405.0, 1381.0, 1385.0, 1384.0, 1357.0, 1335.0, 1337.0, 1309.0, 1296.0, 1292.0, 1289.0, 1266.0, 1244.0, 1210.0, 1188.0, 1197.0, 1239.0, 1294.0, 1363.0, 1406.0, 1434.0, 1449.0, 1430.0, 1389.0, 1360.0, 1348.0, 1297.0, 1301.0, 1352.0, 1425.0, 1492.0, 1568.0, 1651.0, 1679.0, 1648.0, 1627.0, 1610.0, 1562.0, 1520.0, 1502.0, 1465.0, 1449.0, 1449.0, 1495.0, 1539.0, 1577.0, 1588.0, 1587.0];
+            var ma20 = [1458.75, 1465.25, 1465.25, 1471.25, 1471.75, 1473.75, 1485.0, 1495.5, 1505.25, 1515.0, 1518.5, 1523.25, 1523.0, 1519.75, 1524.75, 1522.0, 1514.25, 1507.5, 1497.5, 1489.5, 1475.0, 1464.25, 1453.25, 1441.0, 1431.5, 1420.25, 1400.0, 1373.25, 1342.25, 1317.5, 1306.5, 1305.75, 1308.0, 1313.25, 1310.75, 1313.75, 1322.75, 1319.25, 1314.5, 1311.5, 1317.0, 1312.75, 1317.25, 1328.5, 1344.75, 1367.75, 1388.25, 1419.0, 1445.75, 1459.75, 1475.25, 1481.0, 1486.0, 1485.0, 1483.75, 1483.0, 1481.0, 1490.75, 1511.5, 1528.5, 1540.25, 1553.75, 1562.25];
+            var ma60 = [1309.63, 1314.66, 1318.85, 1321.64, 1324.92, 1329.86, 1335.97, 1343.49, 1351.02, 1359.29, 1364.89, 1367.34, 1368.38, 1370.23, 1374.84, 1376.37, 1376.87, 1380.87, 1383.62, 1387.45, 1391.62, 1398.57, 1403.92, 1407.08, 1409.25, 1408.83, 1406.75, 1405.83, 1403.33, 1401.92, 1401.67, 1403.17, 1404.5, 1406.17, 1408.75, 1412.42, 1416.17, 1417.5, 1416.42, 1416.25, 1416.92, 1414.08, 1411.92, 1413.58, 1416.0, 1420.58, 1424.42, 1429.25, 1431.08, 1430.75, 1433.42, 1436.67, 1439.0, 1439.33, 1439.75, 1439.58, 1439.33, 1439.17, 1441.17, 1443.17, 1444.08, 1443.58, 1444.25];
+
+            var volData = volumes.map(function(val, idx) {
+                var c = candles[idx];
+                var isUp = c ? (c[1] >= c[0]) : true;
+                return {
+                    value: val,
+                    itemStyle: {
+                        color: isUp ? '#ef4444' : '#22c55e',
+                        borderColor: isUp ? '#ef4444' : '#22c55e'
+                    }
+                };
+            });
+
+            var option = {
+                animation: false,
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: {
+                        type: 'cross',
+                        link: [{ xAxisIndex: 'all' }],
+                        label: { backgroundColor: '#334155' }
+                    },
+                    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                    borderColor: '#334155',
+                    textStyle: { color: '#ffffff', fontSize: 12 },
+                    formatter: function(params) {
+                        if (!params || !params.length) return '';
+                        var idx = params[0].dataIndex;
+                        var d = dates[idx];
+                        var c = candles[idx];
+                        if (!c) return '';
+                        var o = c[0], cl = c[1], l = c[2], h = c[3];
+                        var v = volumes[idx] || 0;
+                        var prevCl = (idx > 0 && candles[idx - 1]) ? candles[idx - 1][1] : o;
+                        var pct = prevCl > 0 ? ((cl - prevCl) / prevCl * 100).toFixed(2) : '0.00';
+                        var isUp = cl >= prevCl;
+                        var chgColor = isUp ? '#f87171' : '#4ade80';
+                        var sign = isUp ? '+' : '';
+
+                        var res = '<div style="font-weight:700; margin-bottom:4px; border-bottom:1px solid #475569; padding-bottom:3px;">' + d + '</div>';
+                        res += '開盤: <b>' + o + '</b> ｜ 最高: <b>' + h + '</b><br/>';
+                        res += '收盤: <b style="color:' + chgColor + '">' + cl + ' (' + sign + pct + '%)</b> ｜ 最低: <b>' + l + '</b><br/>';
+                        res += '成交量: <b>' + v.toLocaleString() + ' 張</b><br/>';
+                        
+                        var v5 = (ma5[idx] !== null && ma5[idx] !== undefined) ? ma5[idx] : '-';
+                        var v20 = (ma20[idx] !== null && ma20[idx] !== undefined) ? ma20[idx] : '-';
+                        var v60 = (ma60[idx] !== null && ma60[idx] !== undefined) ? ma60[idx] : '-';
+                        res += '<span style="color:#f59e0b">MA5: ' + v5 + '</span> ｜ <span style="color:#60a5fa">MA20: ' + v20 + '</span> ｜ <span style="color:#c084fc">MA60: ' + v60 + '</span>';
+                        return res;
+                    }
+                },
+                legend: {
+                    data: ['日K', 'MA5', 'MA20', 'MA60'],
+                    top: 0,
+                    right: 15,
+                    textStyle: { color: '#64748b', fontSize: 11 },
+                    itemWidth: 14,
+                    itemHeight: 8
+                },
+                grid: [
+                    { left: 52, right: 20, top: 26, height: '56%' },
+                    { left: 52, right: 20, top: '72%', height: '20%' }
+                ],
+                xAxis: [
+                    {
+                        type: 'category',
+                        data: dates,
+                        boundaryGap: true,
+                        axisLine: { lineStyle: { color: '#cbd5e1' } },
+                        splitLine: { show: false },
+                        axisLabel: { show: false }
+                    },
+                    {
+                        type: 'category',
+                        gridIndex: 1,
+                        data: dates,
+                        boundaryGap: true,
+                        axisLine: { lineStyle: { color: '#cbd5e1' } },
+                        axisTick: { show: false },
+                        splitLine: { show: false },
+                        axisLabel: {
+                            color: '#64748b',
+                            fontSize: 10,
+                            formatter: function(val) { return val.substring(5); }
+                        }
+                    }
+                ],
+                yAxis: [
+                    {
+                        scale: true,
+                        splitArea: { show: true, areaStyle: { color: ['rgba(248,250,252,0.5)', 'rgba(255,255,255,0.2)'] } },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                        axisLabel: { color: '#64748b', fontSize: 11 }
+                    },
+                    {
+                        gridIndex: 1,
+                        scale: true,
+                        splitNumber: 2,
+                        splitLine: { show: false },
+                        axisLabel: {
+                            color: '#64748b',
+                            fontSize: 9,
+                            formatter: function(val) {
+                                return val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val;
+                            }
+                        }
+                    }
+                ],
+                dataZoom: [
+                    {
+                        type: 'inside',
+                        xAxisIndex: [0, 1],
+                        start: 0,
+                        end: 100
+                    }
+                ],
+                series: [
+                    {
+                        name: '日K',
+                        type: 'candlestick',
+                        data: candles,
+                        itemStyle: {
+                            color: '#ef4444',
+                            color0: '#22c55e',
+                            borderColor: '#ef4444',
+                            borderColor0: '#22c55e'
+                        }
+                    },
+                    {
+                        name: 'MA5',
+                        type: 'line',
+                        data: ma5,
+                        smooth: true,
+                        showSymbol: false,
+                        lineStyle: { width: 1.2, color: '#f59e0b' }
+                    },
+                    {
+                        name: 'MA20',
+                        type: 'line',
+                        data: ma20,
+                        smooth: true,
+                        showSymbol: false,
+                        lineStyle: { width: 1.2, color: '#2563eb' }
+                    },
+                    {
+                        name: 'MA60',
+                        type: 'line',
+                        data: ma60,
+                        smooth: true,
+                        showSymbol: false,
+                        lineStyle: { width: 1.2, color: '#9333ea' }
+                    },
+                    {
+                        name: '成交量',
+                        type: 'bar',
+                        xAxisIndex: 1,
+                        yAxisIndex: 1,
+                        data: volData
+                    }
+                ]
+            };
+
+            myChart.setOption(option);
+            window.addEventListener('resize', function() {
+                myChart.resize();
+            });
+        })();
+        </script>
+        
+
+        <!-- 0. 宏觀籌碼看板 (日報 2欄 / 週報 4欄) -->
+        <div class="radar-grid">
+            
+            <div class="radar-card">
+                <div class="radar-card-title">🏛️ 三大法人買賣超與連買趨勢</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">外資 (連賣2日)</div>
+                        <div class="radar-val val-green">-56 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D +56)</span></div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">投信 (連買5日)</div>
+                        <div class="radar-val val-red">+33 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D +312)</span></div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">自營商</div>
+                        <div class="radar-val val-green">-11 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">法人合計</div>
+                        <div class="radar-val val-green">-34 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">外資持股比</div>
+                        <div class="radar-val">28.50%</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">法人總持股</div>
+                        <div class="radar-val">42.76%</div>
+                    </div>
+                </div>
+            </div>
+        
+
+            <div class="radar-card">
+                <div class="radar-card-title">🏛️ 八大官股與國家隊/代操動態</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">官股單日買賣超</div>
+                        <div class="radar-val val-green">-9 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">官股近5日累計</div>
+                        <div class="radar-val val-red">+35 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">官股態度評級</div>
+                        <div class="radar-val" style="font-size:0.83rem;">⚪ 官股中性觀望</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">代操單日買賣超</div>
+                        <div class="radar-val val-green">-35 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">代操近5日累計</div>
+                        <div class="radar-val val-red">+206 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">代操鎖碼評級</div>
+                        <div class="radar-val" style="font-size:0.83rem;">🔥 代操波段重倉鎖碼</div>
+                    </div>
+                </div>
+            </div>
+        
+
+            <div class="radar-card">
+                <div class="radar-card-title">📈 融資融券散戶動態</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">融資餘額</div>
+                        <div class="radar-val">2,350 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">融資增減</div>
+                        <div class="radar-val val-green">-7 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">融券餘額</div>
+                        <div class="radar-val">71 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">融券增減</div>
+                        <div class="radar-val val-red">+2 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">券資比</div>
+                        <div class="radar-val">3.02%</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">籌碼沉澱訊號</div>
+                        <div class="radar-val" style="font-size:0.85rem;">中性觀望</div>
+                    </div>
+                </div>
+                <div style="margin-top:8px;padding:7px 10px;border-radius:6px;font-size:0.78rem;line-height:1.45;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;"><strong>💎 CB潛在作價</strong>｜昇達科三(34913) 未轉換 12.0億(100.0%)｜賣回日 2029-06-09</div>
+            </div>
+        
+
+            <div class="radar-card">
+                <div class="radar-card-title">🏦 借券與借券賣出 (大戶空方/避險)</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">借券總餘額</div>
+                        <div class="radar-val">6,407 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券淨增減</div>
+                        <div class="radar-val val-red">-367 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券賣出餘額</div>
+                        <div class="radar-val">6,254 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">借券賣出淨增減</div>
+                        <div class="radar-val val-green">+9 張<span style="font-size:0.74rem;color:var(--text-muted);"> (5D +36)</span></div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">當日賣出 / 還券</div>
+                        <div class="radar-val" style="font-size:0.85rem;">28 / 19 張</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">大戶借券意象</div>
+                        <div class="radar-val" style="font-size:0.85rem;"><span class='val-red'>🧹借券收斂</span></div>
+                    </div>
+                </div>
+            </div>
+        
+
+            <div class="radar-card">
+                <div class="radar-card-title">⚡ 技術面均線、當沖與營收動能</div>
+                <div class="radar-items">
+                    <div class="radar-item">
+                        <div class="radar-label">均線型態</div>
+                        <div class="radar-val val-green" style="font-weight:700;">⚠️ 月線下方整理</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">成交放量比 / 真實當沖比</div>
+                        <div class="radar-val ">0.69 倍 (量縮整理) <span style="font-size:0.75rem;color:var(--text-muted);">｜ 當沖 77.3% (1,757張)</span></div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">5MA / 20MA (月線)</div>
+                        <div class="radar-val">1587 / 1562.25 元</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">最新月營收動能</div>
+                        <div class="radar-val" style="font-size:0.83rem;">115/11 YoY +21.8% / MoM +26.5%</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">60MA (季線生命線)</div>
+                        <div class="radar-val">1444.25 元</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">20MA 月線斜率</div>
+                        <div class="radar-val val-red">↗️ 翻揚助漲</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">當日成交張數</div>
+                        <div class="radar-val">2,272 張</div>
+                    </div>
+                </div>
+            </div>
+        
+        </div>
+
+        <div class="macro-alert-box">🎯 【1年認證賣頂高手出貨】過去1年 11 度精準賣頂之「凱基」(勝率 53%、正價差 +7.0%)，今日單日轉賣 -13 張 (近5日累計 +8 張)，嚴防高檔見頂賣壓！<br>🎯 【1年認證賣頂高手出貨】過去1年 9 度精準賣頂之「凱基-三重」(勝率 80%、正價差 +6.1%)，近5日再度連賣 32 張 (今日 +0 張)，嚴防高檔見頂賣壓！<br>🎯 【1年認證賣頂高手出貨】過去1年 11 度精準賣頂之「摩根大通」(勝率 79%、正價差 +1.4%)，近5日再度連賣 61 張 (今日 +3 張)，嚴防高檔見頂賣壓！<br>🧹借券部位收斂：借券總餘額減少 367 張（餘 6,407 張），整體借券部位收斂<br>⚡ 【高當沖過熱警戒】當沖成交佔比達 77.3% (1,757 張)，盤中短線沖刷劇烈，切忌盲目追高<br>💼 【代操機構波段重倉】總公司/委外代操席位近5日累計淨買超 +206 張 (近20日累計 +825 張)，籌碼展現高度穩定度！<br>💎 【CB潛在作價觀察】昇達科三(34913) 未轉換 12.0億(100.0%)｜賣回日 2029-06-09；尚有大額未轉換且無明顯券償壓盤，留意拉抬作價行情。<br>👁️ 【專屬關鍵分點提醒】國泰證券(高勝率點火分點) 1D -1 / 5D +105張 ➔ 高勝率買盤出現（歷史T+5均+10.2%），若非當日爆量長紅可逢震盪關注。</div><div style="margin-top:12px;background:#f0fdf4;border:1px solid #16a34a;border-left:5px solid #16a34a;border-radius:10px;padding:12px 14px;"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;"><strong style="color:#166534;font-size:0.95rem;">👁️ 專屬關鍵分點異動追蹤 ✕ 走勢推演與進出場建議</strong><span style="font-size:0.74rem;padding:2px 8px;border-radius:999px;background:#ffffff;color:#334155;border:1px solid #cbd5e1;font-weight:700;">6.9億小股本 ✕ CB作價觀察 ✕ 高當沖震盪股</span></div><div style="font-size:0.82rem;color:#166534;font-weight:700;margin-bottom:8px;">偏多共振（1 家鎖碼/點火訊號 vs 0 家調節）：籌碼具支撐，逢震盪回測均線可偏多留意。</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:#ffffff;border-radius:6px;overflow:hidden;"><thead><tr style="background:#f8fafc;color:#475569;font-size:0.76rem;text-align:left;"><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">關鍵分點與定位</th><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">1D / 5D (張)</th><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">後續走勢推演與進出場建議</th></tr></thead><tbody><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>國泰證券</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:700;">高勝率點火分點</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-green"><strong>-1</strong></span><br>5D <span class="val-red"><strong>+105</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">高勝率買盤出現（歷史T+5均+10.2%），若非當日爆量長紅可逢震盪關注。</td></tr></tbody></table></div></div>
+
+        <!-- 1. 多週期量化指標矩陣看板 -->
+        <div class="section-card">
+            <div class="section-title">⚡ 當日與短線 (1日 / 5日) 主力加權成本與集中度矩陣</div>
+            <table class="matrix-table">
+                <thead>
+                    <tr>
+                        <th>週期</th>
+                        <th>主力買超均價 (VWAP)</th>
+                        <th>現價乖離率</th>
+                        <th>前 5 大買方佔比</th>
+                        <th>前 5 大賣方佔比</th>
+                        <th>淨集中度 (買-賣)</th>
+                        <th>狀態備註</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    
+            <tr>
+                <td><strong>1 日</strong></td>
+                <td>1565.01 元</td>
+                <td class="val-green">-0.96%</td>
+                <td>5.93%</td>
+                <td>5.64%</td>
+                <td class="val-red">+0.29%</td>
+                <td></td>
+            </tr>
+            
+            <tr>
+                <td><strong>5 日</strong></td>
+                <td>1628.77 元</td>
+                <td class="val-green">-4.84%</td>
+                <td>2.91%</td>
+                <td>1.48%</td>
+                <td class="val-red">+1.43%</td>
+                <td></td>
+            </tr>
+            
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 1.2 集保股權巨細動態：主力大戶(>200張) ✕ 散戶(<10張) 6個月趨勢戰情室 -->
+        
+        <div class="disp-card" id="disp_card_3491_昇達科">
+            <div class="disp-header">
+                <div class="disp-title">
+                    <span>🏛️</span>
+                    <span>集保股權巨細動態：主力大戶(&gt;50張) ✕ 散戶(&lt;10張) 6個月趨勢戰情室</span>
+                </div>
+                <div style="font-size:0.84rem; color:var(--text-muted);">
+                    基準週：<strong>2026-12-18</strong> ｜ ⚡ 等市值自動門檻：<strong>高價/千金(≥500元)</strong> ｜ 每週五盤後更新
+                </div>
+            </div>
+
+            <!-- 1. 雙欄巨細數據對照卡 (隨級距切換即時更新) -->
+            <div class="disp-grid">
+                <div class="disp-col disp-col-major">
+                    <div class="disp-col-title">
+                        <span class="disp-major-title" id="dbig_t_3491_昇達科">🔴 【主力大戶 (&gt;50張)】 高度鎖碼看板</span>
+                        <span id="dbig_d_3491_昇達科" style="font-size:0.82rem; font-weight:600; color:#16a34a;">週增減 -0.41%</span>
+                    </div>
+                    <div class="disp-metrics-row">
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label" id="dbig_ml_3491_昇達科">持股比例</span>
+                            <span class="disp-m-val" id="dbig_v_3491_昇達科">66.73%</span>
+                        </div>
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label">大戶人數 (週增減)</span>
+                            <span class="disp-m-val" id="dbig_c_3491_昇達科">72 <small style="font-size:0.75rem; color:#2563eb;">(+0)</small></span>
+                        </div>
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label">人均持股</span>
+                            <span class="disp-m-val">641.9 <small style="font-size:0.75rem; color:#64748b;">張/人</small></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="disp-col disp-col-retail">
+                    <div class="disp-col-title">
+                        <span class="disp-retail-title" id="dsm_t_3491_昇達科">🟢 【散戶 (&lt;10張)】 浮額清洗看板</span>
+                        <span id="dsm_d_3491_昇達科" style="font-size:0.82rem; font-weight:600; color:#dc2626;">週增減 +0.54%</span>
+                    </div>
+                    <div class="disp-metrics-row">
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label" id="dsm_ml_3491_昇達科">持股比例</span>
+                            <span class="disp-m-val" id="dsm_v_3491_昇達科">23.17%</span>
+                        </div>
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label">散戶人數 (週增減)</span>
+                            <span class="disp-m-val" id="dsm_c_3491_昇達科">58,106 <small style="font-size:0.75rem; color:#dc2626;">(+1,033)</small></span>
+                        </div>
+                        <div class="disp-metric-item">
+                            <span class="disp-m-label">近 4 週變化</span>
+                            <span class="disp-m-val" id="dsm_w4_3491_昇達科" style="color:#16a34a;">-0.88%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 1.5 富邦風格 15 級距互動切換器 + 近 4 週各級距持股變化 -->
+            <div style="margin:10px 0 6px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                <div style="display:flex; background:#e2e8f0; border-radius:18px; padding:2px; margin-bottom:7px; max-width:260px;">
+                    <button type="button" id="dm_pct_3491_昇達科" style="flex:1;border:none;background:#0284c7;color:#fff;padding:4px 8px;border-radius:16px;font-size:0.78rem;font-weight:700;cursor:pointer;">持股比例</button>
+                    <button type="button" id="dm_cnt_3491_昇達科" style="flex:1;border:none;background:transparent;color:#475569;padding:4px 8px;border-radius:16px;font-size:0.78rem;font-weight:700;cursor:pointer;">持股人數</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                    <span style="font-size:0.78rem;font-weight:700;color:#334155;min-width:48px;">大戶 &gt;</span>
+                    <div id="dbig_btns_3491_昇達科" style="display:flex;flex:1;gap:4px;min-width:220px;">
+                        <button type="button" data-val="50" style="flex:1;border:1px solid #7dd3fc;background:#e0f2fe;color:#0284c7;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:800;cursor:pointer;">50</button>
+                        <button type="button" data-val="100" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">100</button>
+                        <button type="button" data-val="200" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">200</button>
+                        <button type="button" data-val="400" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">400</button>
+                        <button type="button" data-val="600" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">600</button>
+                        <button type="button" data-val="800" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">800</button>
+                        <button type="button" data-val="1000" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">1000</button>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:0.78rem;font-weight:700;color:#334155;min-width:48px;">散戶 &lt;</span>
+                    <div id="dsm_btns_3491_昇達科" style="display:flex;flex:1;gap:4px;min-width:220px;">
+                        <button type="button" data-val="10" style="flex:1;border:1px solid #7dd3fc;background:#e0f2fe;color:#0284c7;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:800;cursor:pointer;">10</button>
+                        <button type="button" data-val="50" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">50</button>
+                        <button type="button" data-val="100" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">100</button>
+                        <button type="button" data-val="200" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">200</button>
+                        <button type="button" data-val="400" style="flex:1;border:1px solid #e2e8f0;background:#fff;color:#64748b;padding:4px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;">400</button>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size:0.75rem;font-weight:700;color:#475569;margin:6px 0 4px;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
+            <div id="ddelta_3491_昇達科" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:8px;"></div>
+
+            <!-- 2. 6 個月互動趨勢圖 -->
+            <div id="dispersion_chart_3491_昇達科" style="width: 100%; height: 360px;"></div>
+
+            <details style="margin-top:8px;">
+                <summary style="cursor:pointer;font-size:0.82rem;font-weight:700;color:#334155;">📋 展開近 10 週各級距持股明細表</summary>
+                <div style="overflow-x:auto;margin-top:6px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+                        <thead><tr style="background:#f1f5f9;color:#475569;">
+                            <th style="padding:6px;text-align:left;">日期</th>
+                            <th id="dth_b_3491_昇達科" style="padding:6px;text-align:right;">大戶&gt;50(%)</th>
+                            <th id="dth_bd_3491_昇達科" style="padding:6px;text-align:right;">大戶增減</th>
+                            <th id="dth_s_3491_昇達科" style="padding:6px;text-align:right;">散戶&lt;10(%)</th>
+                            <th id="dth_sd_3491_昇達科" style="padding:6px;text-align:right;">散戶增減</th>
+                            <th style="padding:6px;text-align:right;">收盤價</th>
+                        </tr></thead>
+                        <tbody id="dtbody_3491_昇達科"></tbody>
+                    </table>
+                </div>
+            </details>
+
+            <!-- 3. 籌碼結構診斷條 -->
+            <div class="disp-banner disp-banner-neutral">
+                <span>⚖️</span>
+                <div><strong>【籌碼中性整理】無明顯鐵板保護或極端浮額</strong>：[高價/千金(≥500元)] >50張大戶半年位階 82%（4週 +0.96%），<10張散戶人數半年位階 23%（近4週 +1.4%），回歸神算分點與均線判斷。</div>
+            </div>
+        </div>
+
+        <script>
+        (function initDispersion_3491_昇達科(retryCount) {
+            var chartDom = document.getElementById('dispersion_chart_3491_昇達科');
+            if (!chartDom) return;
+            var ROWS = [{"d": "2026-06-26", "p": 1230.0, "pct": [6.77, 17.63, 4.22, 2.37, 1.62, 2.6, 2.29, 1.84, 6.98, 8.86, 11.59, 6.52, 9.23, 2.71, 14.7], "cnt": [], "th": 74477, "o200c": 55, "o400c": 27, "u10c": 70383, "est": true}, {"d": "2026-07-03", "p": 1340.0, "pct": [7.05, 17.58, 4.3, 2.4, 1.46, 2.77, 2.1, 1.95, 6.71, 9.27, 10.3, 7.51, 9.33, 2.71, 14.49], "cnt": [], "th": 74613, "o200c": 53, "o400c": 28, "u10c": 70528, "est": true}, {"d": "2026-07-09", "p": 1270.0, "pct": [7.16, 17.5, 4.45, 2.31, 1.44, 2.82, 2.22, 1.87, 7.05, 8.68, 10.78, 7.86, 8.38, 2.71, 14.68], "cnt": [], "th": 74336, "o200c": 54, "o400c": 28, "u10c": 70276, "est": true}, {"d": "2026-07-17", "p": 1355.0, "pct": [7.17, 17.29, 4.35, 2.3, 1.5, 2.59, 2.19, 2.41, 6.33, 8.19, 12.11, 8.17, 5.98, 3.93, 15.41], "cnt": [], "th": 73963, "o200c": 57, "o400c": 27, "u10c": 69907, "est": true}, {"d": "2026-07-24", "p": 1190.0, "pct": [7.15, 17.26, 4.29, 2.31, 1.5, 2.81, 2.05, 2.28, 6.46, 9.03, 10.5, 10.5, 4.12, 4.12, 15.54], "cnt": [], "th": 73584, "o200c": 54, "o400c": 28, "u10c": 69544, "est": true}, {"d": "2026-07-31", "p": 969.0, "pct": [7.22, 17.15, 4.31, 2.36, 1.42, 2.78, 2.01, 2.39, 6.4, 10.98, 6.82, 11.83, 3.18, 5.4, 15.66], "cnt": [], "th": 72767, "o200c": 47, "o400c": 30, "u10c": 68770, "est": true}, {"d": "2026-08-07", "p": 1235.0, "pct": [7.09, 16.43, 4.31, 2.24, 1.44, 2.71, 1.95, 2.37, 6.02, 9.31, 9.68, 10.88, 4.14, 4.19, 17.16], "cnt": [], "th": 71456, "o200c": 54, "o400c": 30, "u10c": 67489, "est": true}, {"d": "2026-08-14", "p": 1375.0, "pct": [7.03, 16.83, 4.41, 2.26, 1.54, 2.71, 1.96, 2.44, 6.71, 8.42, 10.12, 11.6, 4.21, 4.19, 15.5], "cnt": [], "th": 70999, "o200c": 55, "o400c": 30, "u10c": 67079, "est": true}, {"d": "2026-08-21", "p": 1280.0, "pct": [7.05, 16.9, 4.32, 2.42, 1.51, 2.71, 1.92, 1.97, 7.07, 8.98, 10.62, 11.6, 3.1, 4.21, 15.54], "cnt": [], "th": 70948, "o200c": 55, "o400c": 29, "u10c": 67031, "est": true}, {"d": "2026-08-28", "p": 1510.0, "pct": [6.86, 16.36, 4.4, 2.27, 1.68, 2.65, 1.75, 2.04, 6.9, 8.95, 10.82, 10.68, 4.19, 2.76, 17.62], "cnt": [], "th": 69272, "o200c": 56, "o400c": 29, "u10c": 65416, "est": true}, {"d": "2026-09-04", "p": 1505.0, "pct": [6.69, 16.09, 4.34, 2.16, 1.57, 2.73, 2.04, 1.72, 6.99, 9.57, 9.22, 10.0, 3.99, 1.31, 21.51], "cnt": [], "th": 68153, "o200c": 52, "o400c": 29, "u10c": 64335, "est": true}, {"d": "2026-09-11", "p": 1415.0, "pct": [6.65, 16.33, 4.37, 2.12, 1.63, 2.65, 2.04, 1.71, 6.82, 9.8, 9.81, 7.83, 5.07, 1.31, 21.8], "cnt": [], "th": 67929, "o200c": 51, "o400c": 27, "u10c": 64135, "est": true}, {"d": "2026-09-18", "p": 1565.0, "pct": [6.49, 15.8, 4.28, 2.04, 1.76, 2.5, 1.86, 2.24, 6.47, 9.95, 10.8, 7.22, 3.99, 2.6, 21.91], "cnt": [], "th": 66366, "o200c": 53, "o400c": 26, "u10c": 62623, "est": true}, {"d": "2026-09-24", "p": 1555.0, "pct": [6.21, 15.28, 4.12, 2.0, 1.78, 2.66, 1.75, 1.84, 6.39, 8.99, 12.38, 7.27, 3.99, 2.6, 22.66], "cnt": [], "th": 64003, "o200c": 56, "o400c": 26, "u10c": 60350, "est": true}, {"d": "2026-10-02", "p": 1485.0, "pct": [6.27, 15.71, 4.08, 2.11, 1.79, 2.67, 1.7, 1.92, 6.6, 8.87, 11.33, 7.28, 4.01, 2.6, 22.99], "cnt": [], "th": 64708, "o200c": 54, "o400c": 26, "u10c": 61035, "est": true}, {"d": "2026-10-08", "p": 1685.0, "pct": [5.79, 15.03, 3.87, 2.02, 1.92, 2.57, 1.71, 2.19, 6.36, 9.79, 10.91, 8.13, 4.01, 2.6, 23.02], "cnt": [], "th": 61603, "o200c": 54, "o400c": 27, "u10c": 58047, "est": true}, {"d": "2026-10-16", "p": 1455.0, "pct": [6.15, 16.05, 3.99, 1.94, 2.03, 2.39, 1.72, 1.94, 6.29, 9.73, 10.55, 8.71, 4.02, 1.31, 23.09], "cnt": [], "th": 64561, "o200c": 53, "o400c": 27, "u10c": 60903, "est": true}, {"d": "2026-10-22", "p": 1320.0, "pct": [6.18, 15.79, 3.91, 2.08, 1.85, 2.3, 2.13, 1.93, 6.22, 10.04, 11.43, 7.35, 4.02, 1.31, 23.37], "cnt": [], "th": 64449, "o200c": 53, "o400c": 25, "u10c": 60783, "est": true}, {"d": "2026-10-30", "p": 1255.0, "pct": [6.35, 16.17, 3.98, 2.06, 1.83, 2.51, 1.72, 1.98, 6.35, 9.21, 10.12, 8.65, 4.02, 1.31, 23.67], "cnt": [], "th": 65426, "o200c": 52, "o400c": 27, "u10c": 61733, "est": true}, {"d": "2026-11-06", "p": 1085.0, "pct": [6.35, 15.95, 3.93, 2.09, 1.92, 2.64, 1.82, 2.01, 6.36, 8.76, 11.48, 6.41, 4.05, 2.5, 23.65], "cnt": [], "th": 65050, "o200c": 53, "o400c": 25, "u10c": 61366, "est": true}, {"d": "2026-11-13", "p": 1430.0, "pct": [5.86, 14.47, 3.63, 2.01, 1.86, 2.67, 1.91, 1.93, 6.73, 8.45, 12.69, 7.26, 4.05, 2.5, 23.9], "cnt": [], "th": 60971, "o200c": 57, "o400c": 26, "u10c": 57421, "est": true}, {"d": "2026-11-20", "p": 1225.0, "pct": [5.81, 14.68, 3.56, 2.03, 1.78, 2.49, 1.81, 1.98, 7.24, 7.67, 13.61, 5.86, 4.04, 2.5, 24.85], "cnt": [], "th": 60824, "o200c": 57, "o400c": 24, "u10c": 57286, "est": true}, {"d": "2026-11-27", "p": 1480.0, "pct": [5.84, 14.73, 3.6, 1.9, 1.89, 2.73, 1.94, 1.91, 6.84, 7.73, 13.12, 5.74, 4.04, 2.68, 25.23], "cnt": [], "th": 60851, "o200c": 56, "o400c": 24, "u10c": 57317, "est": true}, {"d": "2026-12-04", "p": 1620.0, "pct": [4.94, 12.87, 3.44, 1.72, 1.72, 2.57, 2.0, 2.47, 6.21, 8.48, 13.7, 8.08, 4.03, 2.6, 25.12], "cnt": [], "th": 54871, "o200c": 58, "o400c": 27, "u10c": 54404, "est": true}, {"d": "2026-12-11", "p": 1410.0, "pct": [5.09, 13.92, 3.62, 1.8, 1.72, 2.43, 1.84, 2.35, 6.75, 8.9, 11.77, 7.2, 5.08, 3.98, 23.46], "cnt": [], "th": 57543, "o200c": 55, "o400c": 27, "u10c": 57073, "est": true}, {"d": "2026-12-18", "p": 1640.0, "pct": [5.26, 14.11, 3.8, 1.78, 1.84, 2.52, 2.02, 1.87, 7.12, 9.28, 11.22, 8.11, 4.92, 4.13, 21.95], "cnt": [], "th": 58579, "o200c": 54, "o400c": 27, "u10c": 58106, "est": true}];
+            var DELTAS = [{"label": ">1000張", "now_pct": 21.95, "delta_4w": -2.9, "delta_1w": -1.51}, {"label": "400~1000張", "now_pct": 17.16, "delta_4w": 4.76, "delta_1w": 0.9}, {"label": "200~400張", "now_pct": 11.22, "delta_4w": -2.39, "delta_1w": -0.55}, {"label": "50~200張", "now_pct": 16.4, "delta_4w": 1.49, "delta_1w": 0.75}, {"label": "10~50張", "now_pct": 10.03, "delta_4w": -0.06, "delta_1w": -0.11}, {"label": "<10張", "now_pct": 23.17, "delta_4w": -0.88, "delta_1w": 0.54}];
+            var BIG_START = { 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
+            var SMALL_END = { 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 };
+            var curMode = 'pct', curBig = 50, curSmall = 10, myChart = null;
+
+            function calcRow(item, mode, bigK, smallK) {
+                var bs = BIG_START[bigK] || 10, se = SMALL_END[smallK] || 10;
+                var pct = item.pct || [], cnt = item.cnt || [];
+                var bigV = 0, smallV = 0, bigEst = false, smallEst = false;
+                if (mode === 'pct') {
+                    for (var i = bs; i < 15; i++) bigV += (pct[i] || 0);
+                    for (var j = 0; j < se; j++) smallV += (pct[j] || 0);
+                    bigV = Math.round(bigV * 100) / 100;
+                    smallV = Math.round(smallV * 100) / 100;
+                } else if (cnt.length === 15) {
+                    for (var i2 = bs; i2 < 15; i2++) bigV += (cnt[i2] || 0);
+                    for (var j2 = 0; j2 < se; j2++) smallV += (cnt[j2] || 0);
+                } else {
+                    if (bigK === 200 && item.o200c > 0) { bigV = item.o200c; bigEst = Boolean(item.est); }
+                    else if (bigK === 400 && item.o400c > 0) { bigV = item.o400c; }
+                    else if (bigK < 200 && item.o200c > 0) {
+                        var ps2 = 0, p2 = 0;
+                        for (var i3a = bs; i3a < 15; i3a++) ps2 += (pct[i3a] || 0);
+                        for (var i4a = 10; i4a < 15; i4a++) p2 += (pct[i4a] || 0);
+                        bigV = p2 > 0 ? Math.round(item.o200c * (ps2 / p2)) : item.o200c;
+                        bigEst = true;
+                    } else {
+                        var ps = 0, p4 = 0;
+                        for (var i3 = bs; i3 < 15; i3++) ps += (pct[i3] || 0);
+                        for (var i4 = 11; i4 < 15; i4++) p4 += (pct[i4] || 0);
+                        bigV = (item.o400c > 0 && p4 > 0) ? Math.round(item.o400c * (ps / p4)) : 0;
+                        bigEst = true;
+                    }
+                    if (smallK === 10 && item.u10c > 0) { smallV = item.u10c; smallEst = Boolean(item.est); }
+                    else {
+                        var th = item.th || 0;
+                        var nonBig = Math.max(0, th - (item.o200c || 0));
+                        smallV = th > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+                        smallEst = true;
+                    }
+                }
+                return { d: item.d, p: item.p, big: bigV, small: smallV, bigEst: bigEst, smallEst: smallEst };
+            }
+
+            function renderDeltas() {
+                var el = document.getElementById('ddelta_3491_昇達科');
+                if (!el) return;
+                if (!DELTAS.length) { el.innerHTML = '<div style="font-size:0.74rem;color:#94a3b8;">暫無 15 級距明細資料</div>'; return; }
+                el.innerHTML = DELTAS.map(function(it) {
+                    var c = it.delta_4w > 0 ? '#dc2626' : (it.delta_4w < 0 ? '#16a34a' : '#64748b');
+                    var bg = it.delta_4w > 0 ? '#fef2f2' : (it.delta_4w < 0 ? '#ecfdf5' : '#f1f5f9');
+                    return '<div style="background:' + bg + ';border-radius:7px;padding:5px 6px;text-align:center;">'
+                        + '<div style="font-size:0.7rem;color:#475569;font-weight:600;">' + it.label + '</div>'
+                        + '<div style="font-size:0.8rem;font-weight:800;color:' + c + ';">' + (it.delta_4w > 0 ? '+' : '') + it.delta_4w.toFixed(2) + '%</div>'
+                        + '<div style="font-size:0.65rem;color:#64748b;">現 ' + it.now_pct.toFixed(1) + '%</div></div>';
+                }).join('');
+            }
+
+            function syncBtns() {
+                var bPct = document.getElementById('dm_pct_3491_昇達科');
+                var bCnt = document.getElementById('dm_cnt_3491_昇達科');
+                if (bPct && bCnt) {
+                    bPct.style.background = curMode === 'pct' ? '#0284c7' : 'transparent';
+                    bPct.style.color = curMode === 'pct' ? '#fff' : '#475569';
+                    bCnt.style.background = curMode === 'cnt' ? '#0284c7' : 'transparent';
+                    bCnt.style.color = curMode === 'cnt' ? '#fff' : '#475569';
+                }
+                document.querySelectorAll('#dbig_btns_3491_昇達科 button').forEach(function(b) {
+                    var act = Number(b.getAttribute('data-val')) === curBig;
+                    b.style.background = act ? '#e0f2fe' : '#fff';
+                    b.style.borderColor = act ? '#7dd3fc' : '#e2e8f0';
+                    b.style.color = act ? '#0284c7' : '#64748b';
+                    b.style.fontWeight = act ? '800' : '600';
+                });
+                document.querySelectorAll('#dsm_btns_3491_昇達科 button').forEach(function(b) {
+                    var act = Number(b.getAttribute('data-val')) === curSmall;
+                    b.style.background = act ? '#e0f2fe' : '#fff';
+                    b.style.borderColor = act ? '#7dd3fc' : '#e2e8f0';
+                    b.style.color = act ? '#0284c7' : '#64748b';
+                    b.style.fontWeight = act ? '800' : '600';
+                });
+            }
+
+            function renderAll() {
+                var rowsPct = ROWS.map(function(r) { return calcRow(r, 'pct', curBig, curSmall); });
+                var rowsCnt = ROWS.map(function(r) { return calcRow(r, 'cnt', curBig, curSmall); });
+                var active = curMode === 'pct' ? rowsPct : rowsCnt;
+                var bt = document.getElementById('dbig_t_3491_昇達科');
+                var st = document.getElementById('dsm_t_3491_昇達科');
+                if (bt) bt.textContent = '🔴 【主力大戶 (>' + curBig + '張)】 鎖碼看板';
+                if (st) st.textContent = '🟢 【散戶 (<' + curSmall + '張)】 浮額看板';
+                var bml = document.getElementById('dbig_ml_3491_昇達科');
+                var sml = document.getElementById('dsm_ml_3491_昇達科');
+                if (bml) bml.textContent = curMode === 'pct' ? '持股比例' : '目前人數';
+                if (sml) sml.textContent = curMode === 'pct' ? '持股比例' : '目前人數';
+
+                if (rowsPct.length) {
+                    var lp = rowsPct[rowsPct.length - 1], pp = rowsPct.length >= 2 ? rowsPct[rowsPct.length - 2] : lp;
+                    var w4p = rowsPct.length >= 5 ? rowsPct[rowsPct.length - 5] : rowsPct[0];
+                    var lc = rowsCnt[rowsCnt.length - 1], pc = rowsCnt.length >= 2 ? rowsCnt[rowsCnt.length - 2] : lc;
+                    var w4c = rowsCnt.length >= 5 ? rowsCnt[rowsCnt.length - 5] : rowsCnt[0];
+                    var b1 = curMode === 'pct' ? (lp.big - pp.big) : (lc.big - pc.big);
+                    var s1 = curMode === 'pct' ? (lp.small - pp.small) : (lc.small - pc.small);
+                    var s4 = curMode === 'pct' ? (lp.small - w4p.small) : (lc.small - w4c.small);
+                    var fV = function(v) { return curMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + ' 人'; };
+                    var fD = function(v) { return (v > 0 ? '+' : '') + (curMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + '人'); };
+                    document.getElementById('dbig_d_3491_昇達科').innerHTML = '週增減 <span style="color:' + (b1 >= 0 ? '#dc2626' : '#16a34a') + '">' + fD(b1) + '</span>';
+                    document.getElementById('dbig_v_3491_昇達科').textContent = fV(curMode === 'pct' ? lp.big : lc.big);
+                    document.getElementById('dbig_c_3491_昇達科').innerHTML = lc.big.toLocaleString() + ' <small style="font-size:0.75rem;color:' + ((lc.big - pc.big) >= 0 ? '#2563eb' : '#dc2626') + '">(' + ((lc.big - pc.big) >= 0 ? '+' : '') + (lc.big - pc.big).toLocaleString() + ')</small>';
+                    document.getElementById('dsm_d_3491_昇達科').innerHTML = '週增減 <span style="color:' + (s1 <= 0 ? '#16a34a' : '#dc2626') + '">' + fD(s1) + '</span>';
+                    document.getElementById('dsm_v_3491_昇達科').textContent = fV(curMode === 'pct' ? lp.small : lc.small);
+                    document.getElementById('dsm_c_3491_昇達科').innerHTML = lc.small.toLocaleString() + ' <small style="font-size:0.75rem;color:' + ((lc.small - pc.small) > 0 ? '#dc2626' : '#16a34a') + '">(' + ((lc.small - pc.small) >= 0 ? '+' : '') + (lc.small - pc.small).toLocaleString() + ')</small>';
+                    document.getElementById('dsm_w4_3491_昇達科').innerHTML = '<span style="color:' + (s4 <= 0 ? '#16a34a' : '#dc2626') + '">' + fD(s4) + '</span>';
+                }
+
+                // Table (last 10 weeks)
+                var uL = curMode === 'pct' ? '(%)' : '(人)';
+                document.getElementById('dth_b_3491_昇達科').textContent = '大戶>' + curBig + uL;
+                document.getElementById('dth_bd_3491_昇達科').textContent = '大戶增減' + uL;
+                document.getElementById('dth_s_3491_昇達科').textContent = '散戶<' + curSmall + uL;
+                document.getElementById('dth_sd_3491_昇達科').textContent = '散戶增減' + uL;
+                var estTag = '<sup style="color:#d97706;font-weight:700;margin-left:2px;">估</sup>';
+                var startI = Math.max(0, active.length - 10), thtml = '';
+                for (var k = active.length - 1; k >= startI; k--) {
+                    var cRow = active[k], pRow = k > 0 ? active[k - 1] : cRow;
+                    var bd = cRow.big - pRow.big, sd = cRow.small - pRow.small;
+                    var fv = function(v) { return curMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString(); };
+                    var fd = function(v) { return (v > 0 ? '+' : '') + (curMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString()); };
+                    thtml += '<tr style="border-top:1px solid #f1f5f9;">'
+                        + '<td style="padding:5px 6px;">' + cRow.d.slice(5) + '</td>'
+                        + '<td style="padding:5px 6px;text-align:right;"><b>' + fv(cRow.big) + '</b>' + (curMode === 'cnt' && cRow.bigEst ? estTag : '') + '</td>'
+                        + '<td style="padding:5px 6px;text-align:right;color:' + (bd > 0 ? '#dc2626' : (bd < 0 ? '#16a34a' : '#64748b')) + '">' + (k === 0 ? '—' : fd(bd)) + '</td>'
+                        + '<td style="padding:5px 6px;text-align:right;"><b>' + fv(cRow.small) + '</b>' + (curMode === 'cnt' && cRow.smallEst ? estTag : '') + '</td>'
+                        + '<td style="padding:5px 6px;text-align:right;color:' + (sd > 0 ? '#dc2626' : (sd < 0 ? '#16a34a' : '#64748b')) + '">' + (k === 0 ? '—' : fd(sd)) + '</td>'
+                        + '<td style="padding:5px 6px;text-align:right;">' + (cRow.p ? cRow.p : '—') + '</td></tr>';
+                }
+                document.getElementById('dtbody_3491_昇達科').innerHTML = thtml;
+
+                if (typeof echarts === 'undefined') {
+                    if ((retryCount || 0) < 15) {
+                        setTimeout(function() { initDispersion_3491_昇達科((retryCount || 0) + 1); }, 200);
+                    } else {
+                        chartDom.innerHTML = '<div style="padding:40px 16px;text-align:center;color:#64748b;font-size:13px;">⚠️ 圖表元件載入受限，請改以瀏覽器開啟完整網頁檢視趨勢圖。</div>';
+                    }
+                    return;
+                }
+                if (!myChart) {
+                    myChart = echarts.init(chartDom);
+                    window.addEventListener('resize', function() { myChart && myChart.resize(); });
+                }
+                var bN = '>' + curBig + '張大戶' + (curMode === 'pct' ? '(%)' : '(人)');
+                var sN = '<' + curSmall + '張散戶' + (curMode === 'pct' ? '(%)' : '(人)');
+                myChart.setOption({
+                    backgroundColor: 'transparent',
+                    animationDuration: 350,
+                    tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.94)', borderColor: '#334155', textStyle: { color: '#f8fafc', fontSize: 12 } },
+                    legend: { data: [bN, sN, '週收盤價'], top: 0, textStyle: { color: '#475569', fontSize: 12 } },
+                    grid: { left: '5%', right: '5%', bottom: '6%', top: '16%', containLabel: true },
+                    xAxis: { type: 'category', data: active.map(function(r) { return r.d; }), axisLine: { lineStyle: { color: '#cbd5e1' } }, axisLabel: { color: '#64748b', fontSize: 11 } },
+                    yAxis: [
+                        { type: 'value', name: curMode === 'pct' ? '大戶(%)' : '大戶(人)', scale: true, position: 'left', axisLabel: { color: '#dc2626' }, axisLine: { show: true, lineStyle: { color: '#dc2626' } }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+                        { type: 'value', name: curMode === 'pct' ? '散戶(%)' : '散戶(人)', scale: true, position: 'right', axisLabel: { color: '#16a34a' }, axisLine: { show: true, lineStyle: { color: '#16a34a' } }, splitLine: { show: false } },
+                        { type: 'value', name: '收盤價', scale: true, show: false }
+                    ],
+                    series: [
+                        { name: bN, type: 'line', yAxisIndex: 0, smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { width: 2.6, color: '#dc2626' }, itemStyle: { color: '#dc2626' }, data: active.map(function(r) { return r.big; }) },
+                        { name: sN, type: 'line', yAxisIndex: 1, smooth: true, symbol: 'rect', symbolSize: 5, lineStyle: { width: 2.2, color: '#16a34a', type: 'dashed' }, itemStyle: { color: '#16a34a' }, data: active.map(function(r) { return r.small; }) },
+                        { name: '週收盤價', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'none', lineStyle: { width: 2, color: '#2563eb', type: 'dashed' }, itemStyle: { color: '#2563eb' }, data: active.map(function(r) { return r.p; }) }
+                    ]
+                }, true);
+            }
+
+            document.getElementById('dm_pct_3491_昇達科').onclick = function() { curMode = 'pct'; syncBtns(); renderAll(); };
+            document.getElementById('dm_cnt_3491_昇達科').onclick = function() { curMode = 'cnt'; syncBtns(); renderAll(); };
+            document.querySelectorAll('#dbig_btns_3491_昇達科 button').forEach(function(b) {
+                b.onclick = function() { curBig = Number(b.getAttribute('data-val')); syncBtns(); renderAll(); };
+            });
+            document.querySelectorAll('#dsm_btns_3491_昇達科 button').forEach(function(b) {
+                b.onclick = function() { curSmall = Number(b.getAttribute('data-val')); syncBtns(); renderAll(); };
+            });
+            renderDeltas();
+            syncBtns();
+            renderAll();
+        })();
+        </script>
+        
+
+        <!-- 1.5 關鍵核心主力分點動態雷達 (長線囤貨大戶 ✕ 波段神算高手) -->
+        
+        <div class="section-card">
+            <div class="section-title">🌟 關鍵核心主力分點動態雷達 (長線囤貨大戶 ✕ 1年歷史認證波段高手)</div>
+            <div class="smart-brokers-grid">
+                <div class="sb-column">
+                    <div class="sb-col-title">
+                        <span>🔒 長線囤貨大戶 (中長期鎖碼底氣)</span>
+                        <span style="font-size:0.8rem;color:var(--text-muted);font-weight:normal;">120~240日囤貨純度高</span>
+                    </div>
+                    <div class="sb-list">
+                        
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 富邦證券</span>
+                            <span class="badge badge-hoarder">🔒長線囤貨</span>
+                            <span class="badge badge-disc" style="margin-left:4px;">💼代操鎖碼</span>
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#2563eb;">
+                            純度 59.9%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        120日淨買入 <strong>+1,412 張</strong> (佔比 <strong>0.60%</strong>) ｜ <span style="color:#64748b;font-size:0.78rem;">● 獨立波段囤貨</span>
+                    </div>
+                </div>
+                
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 元大證券</span>
+                            <span class="badge badge-hoarder">🔒長線囤貨</span>
+                            <span class="badge badge-disc" style="margin-left:4px;">💼代操鎖碼</span>
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#2563eb;">
+                            純度 51.4%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        120日淨買入 <strong>+1,266 張</strong> (佔比 <strong>0.54%</strong>) ｜ <span style="color:#2563eb;font-weight:600;font-size:0.78rem;">● 跨週期持續鎖碼</span>
+                    </div>
+                </div>
+                
+                    </div>
+                </div>
+                <div class="sb-column">
+                    <div class="sb-col-title">
+                        <span>🎯 波段神算高手 (1年期逐日帳本回測認證)</span>
+                        <span style="font-size:0.8rem;color:var(--text-muted);font-weight:normal;">歷史波段轉折勝率 ✕ 本波最新動態</span>
+                    </div>
+                    <div class="sb-list">
+                        
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 國泰-松江</span>
+                            <span class="badge badge-swing-sell">🎯高檔了結</span>
+                            
+                            
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#c2410c;">
+                            1年賣頂勝率 100%｜正價差 +11.4%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>9 度</strong>精準於波段高點大賣 (高檔狙擊率 <strong>100%</strong>、賣後回檔勝率 <strong>100%</strong>)，1年買均 <strong>1441.3元</strong> ➔ 賣均 <strong>1605.7元</strong> (正價差 <strong style='color:#dc2626;'>+164.4元 / +11.4%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 08-21~09-04 均價 1397.75元 抄底 +51張 (後20日漲 +25.6%) ➔ 高檔 09-18~10-05 均價 1533.58元 (最高 1630元) 賣出 -130張 (波段回檔 -19.3%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：12-16起買 54張、剩餘 <strong>11張 (20%)</strong> ｜ 均價 <strong>1595.37元</strong> ｜ 帳面未實現 <strong style='color:#16a34a;'>-2.8%</strong></div><div style='margin-top:3px;'><span style='color:#64748b;'>⏳ 本波最新動態：近5日(12-18~12-24)累計 -2張 (今日 +6張)，目前按兵不動，常駐監控下次關鍵轉折出手訊號。</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 13 次歷史訊號驗證中，直接命中 4 次、左側提早出手(先逆風後應驗) 8 次、失準 1 次 (綜合波段勝率 92%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                    </div>
+                </div>
+                
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 康和</span>
+                            <span class="badge badge-swing-sell">🎯高檔了結</span>
+                            
+                            
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#c2410c;">
+                            1年賣頂勝率 70%｜正價差 +9.0%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>8 度</strong>精準於波段高點大賣 (高檔狙擊率 <strong>95%</strong>、賣後回檔勝率 <strong>70%</strong>)，1年買均 <strong>1379.2元</strong> ➔ 賣均 <strong>1503.9元</strong> (正價差 <strong style='color:#dc2626;'>+124.7元 / +9.0%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 07-30~07-31 均價 954.76元 抄底 +126張 (後20日漲 +59.3%) ➔ 高檔 05-28~06-09 均價 1865.28元 (最高 2153.68元) 賣出 -349張 (波段回檔 -37.4%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：11-26起買 185張、剩餘 <strong>150張 (81%)</strong> ｜ 均價 <strong>1547.19元</strong> ｜ 帳面未實現 <strong style='color:#dc2626;'>+0.2%</strong></div><div style='margin-top:3px;'><span style='color:#2563eb;font-weight:700;'>🔥 本波最新動態：近5日(12-18~12-24)於 1525~1640元 積極買超 +34張 (今日 -2張)，展開波段低檔建倉佈局！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 14 次歷史訊號驗證中，直接命中 5 次、左側提早出手(先逆風後應驗) 8 次、失準 1 次 (綜合波段勝率 93%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                    </div>
+                </div>
+                
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 凱基</span>
+                            <span class="badge badge-swing-sell">🎯波段賣頂神手 (🚨本波出貨)</span>
+                            
+                            
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#dc2626;">
+                            1年賣頂勝率 53%｜正價差 +7.0%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>11 度</strong>精準於波段高點大賣 (高檔狙擊率 <strong>87%</strong>、賣後回檔勝率 <strong>53%</strong>)，1年買均 <strong>1296.1元</strong> ➔ 賣均 <strong>1387.2元</strong> (正價差 <strong style='color:#dc2626;'>+91.1元 / +7.0%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 08-06~09-09 均價 1432.12元 抄底 +373張 (後20日漲 +28.2%) ➔ 高檔 11-12~11-20 均價 1397.52元 (最高 1455元) 賣出 -141張 (波段回檔 -24.1%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：12-17起買 58張、剩餘 <strong>34張 (59%)</strong> ｜ 均價 <strong>1583.97元</strong> ｜ 帳面未實現 <strong style='color:#16a34a;'>-2.1%</strong></div><div style='margin-top:3px;'><span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日(12-18~12-24)於 1525~1640元 再度密集賣超 +8張 (今日 -13張)，重現歷史高勝率賣頂訊號！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 13 次歷史訊號驗證中，直接命中 3 次、左側提早出手(先逆風後應驗) 8 次、失準 2 次 (綜合波段勝率 85%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                    </div>
+                </div>
+                
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 凱基-三重</span>
+                            <span class="badge badge-swing-sell">🎯波段賣頂神手 (🚨本波出貨)</span>
+                            
+                            
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#dc2626;">
+                            1年賣頂勝率 80%｜正價差 +6.1%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>9 度</strong>精準於波段高點大賣 (高檔狙擊率 <strong>86%</strong>、賣後回檔勝率 <strong>80%</strong>)，1年買均 <strong>1428.3元</strong> ➔ 賣均 <strong>1516.0元</strong> (正價差 <strong style='color:#dc2626;'>+87.8元 / +6.1%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 05-13~05-19 均價 1697.82元 抄底 +77張 (後20日漲 +35.4%) ➔ 高檔 10-05 均價 1630元 (最高 1630元) 賣出 -14張 (波段回檔 -19.3%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：11-19起買 24張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>1403.33元</strong> ｜ 帳面未實現 <strong style='color:#dc2626;'>+10.4%</strong></div><div style='margin-top:3px;'><span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日(12-18~12-24)於 1525~1640元 再度密集賣超 -32張 (今日 +0張)，重現歷史高勝率賣頂訊號！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 14 次歷史訊號驗證中，直接命中 3 次、左側提早出手(先逆風後應驗) 10 次、失準 1 次 (綜合波段勝率 93%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                    </div>
+                </div>
+                
+                <div class="sb-item">
+                    <div class="sb-item-header">
+                        <div class="sb-item-name">
+                            <span>🏢 摩根大通</span>
+                            <span class="badge badge-swing-sell">🎯波段賣頂神手 (🚨本波出貨)</span>
+                            
+                            
+                            
+                        </div>
+                        <div style="font-size:0.85rem;font-weight:700;color:#dc2626;">
+                            1年賣頂勝率 79%｜正價差 +1.4%
+                        </div>
+                    </div>
+                    <div class="sb-item-desc">
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>11 度</strong>精準於波段高點大賣 (高檔狙擊率 <strong>96%</strong>、賣後回檔勝率 <strong>79%</strong>)，1年買均 <strong>1383.5元</strong> ➔ 賣均 <strong>1403.4元</strong> (正價差 <strong style='color:#dc2626;'>+20.0元 / +1.4%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 08-20 均價 1285元 抄底 +81張 (後20日漲 +22.2%) ➔ 高檔 12-03 均價 1795元 (最高 1795元) 賣出 -157張 (波段回檔 -28.1%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：12-02起買 110張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>1603.18元</strong> ｜ 帳面未實現 <strong style='color:#16a34a;'>-3.3%</strong></div><div style='margin-top:3px;'><span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日(12-18~12-24)於 1525~1640元 再度密集賣超 -61張 (今日 +3張)，重現歷史高勝率賣頂訊號！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 16 次歷史訊號驗證中，直接命中 6 次、左側提早出手(先逆風後應驗) 9 次、失準 1 次 (綜合波段勝率 94%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                    </div>
+                </div>
+                
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+
+        <!-- 1.8 權威財經新聞與催化劑雷達 (Top 5 ｜ MoneyDJ 理財網 ✕ 鉅亨網 Anue) -->
+        
+        <div class="section-card">
+            <h2 class="section-title">
+                📰 權威財經新聞與催化劑雷達 (Top 5)
+                <span style="font-size:0.84rem;color:var(--text-muted);font-weight:normal;margin-left:auto;">當日個股/供應鏈催化劑 ✕ 台股總經焦點 (MoneyDJ / 鉅亨網 權威白名單)</span>
+            </h2>
+            <div class="news-resonance-banner news-res-neutral">
+                <div>💡 <strong>消息 ✕ 籌碼共振檢驗：【📊 消息與籌碼中性驗證】</strong> — 近期權威財經消息與籌碼進出維持常態換手，建議以 5D/20D 主力成本 (VWAP) 與 1 年認證高手動向為核心操作依據。</div>
+            </div>
+            <div class="news-list">
+                
+                <div class="news-card">
+                    <div class="news-rank top1">1</div>
+                    <div class="news-body">
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiS0FVX3lxTFB1NlVHa1BfV0tKQjlGWTVpMHpQVnpCWjJJcTQ2VmVrcC1zb1BYLWREWno0UU9ZaWdKcGMtRnEyZ0lpNk5uT004YU13bw?oc=5" target="_blank" rel="noopener noreferrer">台股連假前站回3萬8 外資加碼253億、三大法人買超246.59億元</a>
+                        <div class="news-meta-row">
+                            <span class="news-badge news-badge-macro">🌐 台股總經</span>
+                            <span class="news-badge news-badge-bull">🔥 利多催化</span>
+                            <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
+                            <span class="news-time">🕒 12/24</span>
+                        </div>
+                    </div>
+                </div>
+            
+                <div class="news-card">
+                    <div class="news-rank top2">2</div>
+                    <div class="news-body">
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMikgFBVV95cUxOV3NYYmp3UzUyZERTQWhLbUFSZkdhdUlqd3d2dnBBTWlqZ0VyYURhMVdhQXl0ZFRQRVM5WVN3eldZTnZ1czJfS2Y1eC1ROXp3b3Z1dG0tQXVScXNia2pybmo2cTVUaHNCa0dDYlVrbXhIZGpPTUxrLUJLM1FEUXhvZXg3V2FoQWpsQ290YUZCUVpPdw?oc=5" target="_blank" rel="noopener noreferrer">昇達科自結11月合併獲利8000萬元，每股稅後1.17元 - 頭條新聞</a>
+                        <div class="news-meta-row">
+                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
+                            <span class="news-badge news-badge-neutral">📊 焦點動態</span>
+                            <span class="news-badge news-badge-source">🏛️ MoneyDJ 理財網</span>
+                            <span class="news-time">🕒 12/24</span>
+                        </div>
+                    </div>
+                </div>
+            
+                <div class="news-card">
+                    <div class="news-rank">3</div>
+                    <div class="news-body">
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiT0FVX3lxTE45cGUtN1NOejNxRzhrd2N3VnZ6WnJWRG1Gc1RaSGZJcTNkeFFHZGhiemZWSnNXSkNWSHlYQU55SUhabUt5Znd6ODRnZUg2a2M?oc=5" target="_blank" rel="noopener noreferrer">昇達科:本公司有價證券近期有股價變動幅度較大情形，應櫃買中心要求公告相關訊息，以利投資人區別暸解</a>
+                        <div class="news-meta-row">
+                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
+                            <span class="news-badge news-badge-neutral">📢 重訊/法說</span>
+                            <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
+                            <span class="news-time">🕒 12/24</span>
+                        </div>
+                    </div>
+                </div>
+            
+                <div class="news-card">
+                    <div class="news-rank">4</div>
+                    <div class="news-body">
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiWkFVX3lxTE5CNU1YN2F4QjhkXzRNVlFqLVU5YWtYdi1xN1o3UWdaMC1XSWFyUUlOdjF4TnN3WktwaUNUdHBaXy1fWVJNNWg0YUNVQ3o1eWI4dGcxZG5sNDFoZ9IBX0FVX3lxTE1fbVBRRERBb0ZHWTh0NUN4ZTZsczZXNDZwWHJ3SldJZFptckVmbzhrZ3pxemJacV94dWpHQS02T3VrX1ZaU2xnV3ZQXzhicjR5WFVLalpNUmJJYzFSLVhv?oc=5" target="_blank" rel="noopener noreferrer">量子金鑰分發躍明日之星 華通、昇達科獲經部欽點</a>
+                        <div class="news-meta-row">
+                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
+                            <span class="news-badge news-badge-neutral">📊 焦點動態</span>
+                            <span class="news-badge news-badge-source">🏛️ 經濟日報</span>
+                            <span class="news-time">🕒 12/23</span>
+                        </div>
+                    </div>
+                </div>
+            
+                <div class="news-card">
+                    <div class="news-rank">5</div>
+                    <div class="news-body">
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiWkFVX3lxTE1hTURNcllnY3NLdUZoZWpVcTFTMEdxeXFKX3g1V2ZqUW9RMXJPZWZhM1dGZHZpd3VPcGJUa2U1ZzFnRlY3dUNoNF94OXhPMF9vT0lkdXRfMjUyZ9IBX0FVX3lxTE9nS1BUa28yR0ZrWVZuTEpUQnltQzBYaVBVVngzMGh5QXBXanBLWmtPS3BnT2o0UzRBT2N4eFZGalM3Y1VPUzNGQkZaUlpOdXQxUTZOOU5tMjlqb0oxck5r?oc=5" target="_blank" rel="noopener noreferrer">QKD 有望躍資安新寵兒 華通、昇達科是經濟部唯二點名廠商 後市俏</a>
+                        <div class="news-meta-row">
+                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
+                            <span class="news-badge news-badge-neutral">📊 焦點動態</span>
+                            <span class="news-badge news-badge-source">🏛️ 經濟日報</span>
+                            <span class="news-time">🕒 12/23</span>
+                        </div>
+                    </div>
+                </div>
+            
+            </div>
+        </div>
+        
+
+        <!-- 2. 分點進出紅綠雙欄對照看板 (Tabs) -->
+        <div class="section-card">
+            <div class="section-title">👥 各週期關鍵主力分點進出對照看板</div>
+            <div class="tabs-header">
+                <button class="tab-btn active" id="btn-1" onclick="openTab('1')">1 日週期</button><button class="tab-btn " id="btn-5" onclick="openTab('5')">5 日週期</button>
+            </div>
+            
+            <div id="panel-1" class="period-panel active">
+                <div class="table-container">
+                    <div class="table-box">
+                        <div class="table-header-title buyer-title">
+                            <span>🔴 前 5 大買超券商</span>
+                            <span>買方前五佔比: 5.93%</span>
+                        </div>
+                        <table class="broker-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:12%;">名次</th>
+                                    <th>券商分點名稱</th>
+                                    <th style="text-align:right;width:25%;">淨買超</th>
+                                    <th style="text-align:right;width:20%;">比重</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                
+                <tr>
+                    <td><strong>#1</strong></td>
+                    <td>台新-高雄 <span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 46 / 賣出 6 張">⚡雙向沖 6張</span></td>
+                    <td style="text-align:right;" class="val-red">+40</td>
+                    <td style="text-align:right;">1.76%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#2</strong></td>
+                    <td>美林 <span class="badge badge-fake-foreign">⚡短線假外資</span></td>
+                    <td style="text-align:right;" class="val-red">+33</td>
+                    <td style="text-align:right;">1.45%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#3</strong></td>
+                    <td>(牛牛牛)亞證券 </td>
+                    <td style="text-align:right;" class="val-red">+30</td>
+                    <td style="text-align:right;">1.32%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#4</strong></td>
+                    <td>永豐金-中正 <span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 21 / 賣出 5 張">⚡雙向沖 5張</span></td>
+                    <td style="text-align:right;" class="val-red">+16</td>
+                    <td style="text-align:right;">0.70%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#5</strong></td>
+                    <td>新光-台南 <span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 18 / 賣出 2 張">⚡雙向沖 2張</span></td>
+                    <td style="text-align:right;" class="val-red">+16</td>
+                    <td style="text-align:right;">0.70%</td>
+                </tr>
+                
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="table-box">
+                        <div class="table-header-title seller-title">
+                            <span>🟢 前 5 大賣超券商</span>
+                            <span>賣方前五佔比: 5.64%</span>
+                        </div>
+                        <table class="broker-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:12%;">名次</th>
+                                    <th>券商分點名稱</th>
+                                    <th style="text-align:right;width:25%;">淨賣超</th>
+                                    <th style="text-align:right;width:20%;">比重</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                
+                <tr>
+                    <td><strong>#1</strong></td>
+                    <td>港商麥格理 <span class="badge badge-fake-foreign">⚡短線假外資</span></td>
+                    <td style="text-align:right;" class="val-green">-27</td>
+                    <td style="text-align:right;">1.19%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#2</strong></td>
+                    <td>凱基-台北 <span class="badge badge-daytrader">⚠️隔日沖</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 262 / 賣出 289 張">⚡雙向沖 262張</span></td>
+                    <td style="text-align:right;" class="val-green">-27</td>
+                    <td style="text-align:right;">1.19%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#3</strong></td>
+                    <td>富邦證券 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-hoarder">🔒長線囤貨</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 16 / 賣出 41 張">⚡雙向沖 16張</span></td>
+                    <td style="text-align:right;" class="val-green">-25</td>
+                    <td style="text-align:right;">1.10%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#4</strong></td>
+                    <td>統一 <span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 21 / 賣出 46 張">⚡雙向沖 21張</span></td>
+                    <td style="text-align:right;" class="val-green">-25</td>
+                    <td style="text-align:right;">1.10%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#5</strong></td>
+                    <td>中國信託 <span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 10 / 賣出 34 張">⚡雙向沖 10張</span></td>
+                    <td style="text-align:right;" class="val-green">-24</td>
+                    <td style="text-align:right;">1.06%</td>
+                </tr>
+                
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="panel-5" class="period-panel ">
+                <div class="table-container">
+                    <div class="table-box">
+                        <div class="table-header-title buyer-title">
+                            <span>🔴 前 5 大買超券商</span>
+                            <span>買方前五佔比: 2.91%</span>
+                        </div>
+                        <table class="broker-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:12%;">名次</th>
+                                    <th>券商分點名稱</th>
+                                    <th style="text-align:right;width:25%;">淨買超</th>
+                                    <th style="text-align:right;width:20%;">比重</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                
+                <tr>
+                    <td><strong>#1</strong></td>
+                    <td>元大證券 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-hoarder">🔒長線囤貨</span></td>
+                    <td style="text-align:right;" class="val-red">+133</td>
+                    <td style="text-align:right;">0.79%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#2</strong></td>
+                    <td>美林 <span class="badge badge-fake-foreign">⚡短線假外資</span></td>
+                    <td style="text-align:right;" class="val-red">+105</td>
+                    <td style="text-align:right;">0.62%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#3</strong></td>
+                    <td>國泰證券 <span class="badge badge-disc">💼代操鎖碼</span></td>
+                    <td style="text-align:right;" class="val-red">+105</td>
+                    <td style="text-align:right;">0.62%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#4</strong></td>
+                    <td>中國信託 </td>
+                    <td style="text-align:right;" class="val-red">+101</td>
+                    <td style="text-align:right;">0.60%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#5</strong></td>
+                    <td>凱基-永和 </td>
+                    <td style="text-align:right;" class="val-red">+47</td>
+                    <td style="text-align:right;">0.28%</td>
+                </tr>
+                
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="table-box">
+                        <div class="table-header-title seller-title">
+                            <span>🟢 前 5 大賣超券商</span>
+                            <span>賣方前五佔比: 1.48%</span>
+                        </div>
+                        <table class="broker-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:12%;">名次</th>
+                                    <th>券商分點名稱</th>
+                                    <th style="text-align:right;width:25%;">淨賣超</th>
+                                    <th style="text-align:right;width:20%;">比重</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                
+                <tr>
+                    <td><strong>#1</strong></td>
+                    <td>摩根大通 <span class="badge badge-fake-foreign">⚡短線假外資</span><span class="badge badge-swing-sell">🎯波段賣頂</span></td>
+                    <td style="text-align:right;" class="val-green">-62</td>
+                    <td style="text-align:right;">0.37%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#2</strong></td>
+                    <td>富邦證券 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-hoarder">🔒長線囤貨</span></td>
+                    <td style="text-align:right;" class="val-green">-54</td>
+                    <td style="text-align:right;">0.32%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#3</strong></td>
+                    <td>元大-草屯 </td>
+                    <td style="text-align:right;" class="val-green">-49</td>
+                    <td style="text-align:right;">0.29%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#4</strong></td>
+                    <td>國泰-敦南 </td>
+                    <td style="text-align:right;" class="val-green">-45</td>
+                    <td style="text-align:right;">0.27%</td>
+                </tr>
+                
+                <tr>
+                    <td><strong>#5</strong></td>
+                    <td>富邦-木柵 </td>
+                    <td style="text-align:right;" class="val-green">-39</td>
+                    <td style="text-align:right;">0.23%</td>
+                </tr>
+                
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+
+        <!-- 3. AI 深度診斷報告 (含3秒決策Banner與語意高亮) -->
+        <div class="section-card">
+            <div class="section-title">🎯 AI 操盤手明日早盤實戰劇本</div>
+            
+                <div class="hero-decision" style="border-left: 4px solid #64748b; background: #f8fafc;">
+                    <div class="hero-title">🔄 【當日戰術訊號】短線多空籌碼交織，維持區間震盪節奏</div>
+                    <div class="hero-desc">當前現價 1550 元緊貼短期主力成本，多空雙方互有進退，明日早盤操作宜順勢應對、切忌追高殺低。</div>
+                </div>
+                
+            <div class="analysis-content">
+                <h1>【3491 昇達科】籌碼主力當日戰術快報</h1>
+<p><strong>分析日期</strong>：2026-12-24 ｜ <strong>當日收盤價</strong>：<span class="price-pill">📌 1550 元</span></p>
+<hr/>
+<h3>一、當日多空動態與三大法人態度</h3>
+<ul>
+<li><strong>法人進出總覽</strong>：外資 <span class="val-neg">-56 張</span>、投信 <span class="val-pos">+33 張</span>、自營商 <span class="val-neg">-11 張</span>，合計淨買賣超 <span class="val-neg">-34 張</span>。整體判定為：<strong>三大法人買賣互見，態度偏向中性觀望</strong>。</li>
+<li><strong>🏛️ 八大官股與國家隊/代操動態</strong>：</li>
+<li><strong>八大官股態度</strong>：⚪ 官股中性觀望（今日 <span class="val-neg">-9 張</span>、近5日累計 <span class="val-pos">+35 張</span>）。當日官股進出未見明顯單向干預，維持常態換手</li>
+<li><strong>委外<span class="badge badge-disc">💼 代操席位</span></strong>：🔥 代操波段重倉<span class="bullish-tag">▲ 鎖碼</span>（今日 <span class="val-neg">-35 張</span>、近5日累計 <span class="val-pos">+206 張</span>、近20日累計 <span class="val-pos">+825 張</span>）。總公司與委外<span class="badge badge-disc">💼 代操席位</span>近5日淨買 <span class="val-pos">+206 張</span> (近20日累計高達 <span class="val-pos">+825 張</span>)，籌碼呈單向高度純度囤貨<span class="bullish-tag">▲ 鎖碼</span>，並與投信買超同向共振，波段底氣扎實！</li>
+<li><strong>散戶資券消長</strong>：融資單日增減 <span class="val-neg">-7 張</span>（融資餘額 2,350 張，券資比 3.02%）。法人與散戶融資變動皆不大，籌碼維持中性觀望。</li>
+<li><strong>📌 可轉債(CB)籌碼狀態</strong>：💎 CB潛在作價 — 昇達科三(34913) 未轉換 12.0億(100.0%)｜賣回日 2029-06-09</li>
+<li><strong>👁️ 專屬關鍵分點異動提醒</strong>：<span class="bullish-tag">▲ 偏多</span>共振（1 家<span class="bullish-tag">▲ 鎖碼</span>/點火訊號 vs 0 家調節）：籌碼具支撐，逢震盪回測均線可<span class="bullish-tag">▲ 偏多</span>留意。</li>
+<li><strong><span class="broker-pill">🏢 國泰證券</span></strong>（高勝率點火分點｜1D -1 / 5D <span class="val-pos">+105張</span>）：高勝率買盤出現（歷史T+5均<span class="val-pos">+10.2%</span>），若非當日爆量長紅可逢震盪關注。</li>
+<li><strong>技術面均線與量能</strong>：5MA <span class="price-pill">📌 1587 元</span> ｜ 20MA <span class="price-pill">📌 1562.25 元</span> ｜ 60MA <span class="price-pill">📌 1444.25 元</span> ｜ 成交放量比 0.69 倍 (量縮整理)。⚠️ 現價位於 20MA 月線下方進行修正整理。</li>
+<li><strong>消息面 ✕ 籌碼面交叉印證</strong>：<strong>📊 消息與籌碼中性驗證 — 近期權威財經消息與籌碼進出維持常態換手，建議以 5D/20D 主力成本 (VWAP) 與 1 年認證高手動向為核心操作依據。</strong></li>
+</ul>
+<hr/>
+<h3>二、<span class="alert-pill">⚠️ 隔日沖</span>主力與關鍵分點監控</h3>
+<ul>
+<li><strong>當日買超前三券商</strong>：<span class="broker-pill">🏢 台新-高雄</span>, <span class="broker-pill">🏢 美林</span>, <span class="broker-pill">🏢 (牛牛牛)亞證券</span></li>
+<li><strong>當日賣超前三券商</strong>：<span class="broker-pill">🏢 港商麥格理</span>, <span class="broker-pill">🏢 凱基-台北</span>, <span class="broker-pill">🏢 富邦證券</span></li>
+<li><strong>極短線量化特徵</strong>：短線籌碼無異常集中</li>
+<li><strong>關鍵主力動態（1 年期歷史波段回測認證）</strong>：</li>
+<li><strong>🔒 <span class="badge badge-hoarder">🔒 長線囤貨</span>大戶</strong>：<span class="broker-pill">🏢 富邦證券</span>(120日淨買1,412張, 純度59.9%), <span class="broker-pill">🏢 元大證券</span>(120日淨買1,266張, 純度51.4%)</li>
+<li><strong>🎯 波段神算高手</strong>：<strong><span class="broker-pill">🏢 國泰-松江</span></strong>（🐋波段價差巨鱷：過去1年9度於波段高點大賣(高檔狙擊率100%/回檔勝率100%/買低賣高<span class="val-pos">+11.4%</span>)，低檔 08-21~09-04 均價 <span class="price-pill">📌 1397.75元</span> 抄底 <span class="val-pos">+51張</span> (後20日漲 <span class="val-pos">+25.6%</span>) ➔ 高檔 09-18~10-05 均價 <span class="price-pill">📌 1533.58元</span> (最高 <span class="price-pill">📌 1630元</span>) 賣出 <span class="val-neg">-130張</span> (波段回檔 <span class="val-neg">-19.3%</span>)；近5日(12-18~12-24)淨進出<span class="val-neg">-2張</span>(今日<span class="val-pos">+6張</span>)｜邏輯驗證:📊 波段勝率 92% (含 8 次左側早出手)）；<strong><span class="broker-pill">🏢 康和</span></strong>（🐋波段價差巨鱷：過去1年8度於波段高點大賣(高檔狙擊率95%/回檔勝率70%/買低賣高<span class="val-pos">+9.0%</span>)，低檔 07-30~07-31 均價 <span class="price-pill">📌 954.76元</span> 抄底 <span class="val-pos">+126張</span> (後20日漲 <span class="val-pos">+59.3%</span>) ➔ 高檔 05-28~06-09 均價 <span class="price-pill">📌 1865.28元</span> (最高 <span class="price-pill">📌 2153.68元</span>) 賣出 <span class="val-neg">-349張</span> (波段回檔 <span class="val-neg">-37.4%</span>)；近5日(12-18~12-24)淨進出<span class="val-pos">+34張</span>(今日<span class="val-neg">-2張</span>)｜邏輯驗證:📊 波段勝率 93% (含 8 次左側早出手)）；<strong><span class="broker-pill">🏢 凱基</span></strong>（🎯<span class="badge badge-swing-sell">🎯 波段賣頂</span>神手：過去1年11度於波段高點大賣(高檔狙擊率87%/回檔勝率53%/買低賣高<span class="val-pos">+7.0%</span>)，低檔 08-06~09-09 均價 <span class="price-pill">📌 1432.12元</span> 抄底 <span class="val-pos">+373張</span> (後20日漲 <span class="val-pos">+28.2%</span>) ➔ 高檔 11-12~11-20 均價 <span class="price-pill">📌 1397.52元</span> (最高 <span class="price-pill">📌 1455元</span>) 賣出 <span class="val-neg">-141張</span> (波段回檔 <span class="val-neg">-24.1%</span>)；近5日(12-18~12-24)淨進出<span class="val-pos">+8張</span>(今日<span class="val-neg">-13張</span>)｜邏輯驗證:📊 波段勝率 85% (含 8 次左側早出手)）</li>
+<li><strong>短線成本位階</strong>：</li>
+<li><strong>1 日主力成本 (VWAP)</strong>：<span class="price-pill">📌 1565.01 元</span> (現價乖離 <span class="val-neg">-0.96%</span>)</li>
+<li><strong>5 日主力成本 (VWAP)</strong>：<span class="price-pill">📌 1628.77 元</span> (現價乖離 <span class="val-neg">-4.84%</span>)</li>
+<li><strong>當日權威財經焦點 (MoneyDJ ✕ 鉅亨網 Top 5)</strong>：</li>
+<li><strong>[🌐 台股總經｜🔥 利多催化]</strong> 台股連假前站回3萬8 外資加碼253億、三大法人買超246.59億元 <em>(鉅亨網 Anue 2026-12-24 15:10)</em></li>
+<li><strong>[🎯 個股焦點｜📊 焦點動態]</strong> 昇達科自結11月合併獲利8000萬元，每股稅後<span class="price-pill">📌 1.17元</span> - 頭條新聞 <em>(MoneyDJ 理財網 2026-12-24 14:40)</em></li>
+<li><strong>[🎯 個股焦點｜📢 重訊/法說]</strong> 昇達科:本公司有價證券近期有股價變動幅度較大情形，應櫃買中心要求公告相關訊息，以利投資人區別暸解 <em>(鉅亨網 Anue 2026-12-24 14:26)</em></li>
+<li><strong>[🎯 個股焦點｜📊 焦點動態]</strong> 量子金鑰分發躍明日之星 華通、昇達科獲經部欽點 <em>(經濟日報 2026-12-23 16:00)</em></li>
+<li><strong>[🎯 個股焦點｜📊 焦點動態]</strong> QKD 有望躍資安新寵兒 華通、昇達科是經濟部唯二點名廠商 後市俏 <em>(經濟日報 2026-12-23 16:00)</em></li>
+</ul>
+<hr/>
+<h3>三、明日早盤實戰操盤劇本</h3>
+<ol>
+<li><strong>情境 A（早盤跳空開高 &gt; 1.5%）</strong>：</li>
+<li>需提防<span class="alert-pill">⚠️ 隔日沖</span>或短線量化席位（如 <span class="broker-pill">🏢 美林</span>）之獲利了結<span class="bearish-tag">▼ 賣壓</span>。若 9:30 前爆量卻無法守穩當日開盤價，切勿追價，宜逢高減碼。</li>
+<li><strong>情境 B（平盤或小幅震盪回檔）</strong>：</li>
+<li>以 5 日加權均價 <strong><span class="price-pill">📌 1628.77 元</span></strong> 作為即時防守支撐生命線。若回測不破且量能萎縮，為短線多單安全防守點。</li>
+<li><strong>情境 C（帶量破位下跌）</strong>：</li>
+<li>若有效<span class="bearish-tag">▼ 跌破</span> 1 日與 5 日成本帶且法人持續賣超，短線多單應嚴格執行停損退場。</li>
+</ol>
+            </div>
+        </div>
+
+        <div class="footer" style="text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px 20px; margin-top:28px;">
+            <div style="font-weight:700; color:#334155; font-size:0.88rem; margin-bottom:8px;">📚 資料來源與可靠度說明（Source Attribution）</div>
+            <ul style="margin:0 0 10px 18px; padding:0; font-size:0.78rem; color:#475569; line-height:1.65;">
+                <li><b>官方量價與收盤報價</b>：<a href="https://www.twse.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">臺灣證券交易所 (TWSE)</a>、<a href="https://www.tpex.org.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心 (TPEx)</a>、Yahoo Finance（歷史 K 線與均線補充）</li>
+                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
+                <li><b>券商分點、三大法人與融資融券</b>：<a href="https://fubon-ebrokerdj.fbs.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">富邦證券 e點通 / 嘉實資訊 (MoneyDJ)</a></li>
+                <li><b>集保戶股權分散表 (TDCC)</b>：<a href="https://norway.twsthr.info/" target="_blank" style="color:#2563eb;text-decoration:none;">神秘金字塔（台灣集保結算所公開資料）</a>、<a href="https://histock.tw/stock/large.aspx" target="_blank" style="color:#2563eb;text-decoration:none;">HiStock 嗨投資（備援）</a></li>
+                <li><b>即時財經新聞</b>：<a href="https://news.cnyes.com/" target="_blank" style="color:#2563eb;text-decoration:none;">鉅亨網 Anue</a>、<a href="https://news.google.com/" target="_blank" style="color:#2563eb;text-decoration:none;">Google News 財經 RSS</a></li>
+            </ul>
+            <div style="border-top:1px dashed #cbd5e1; padding-top:8px; font-size:0.76rem; color:#64748b; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                <span>🕒 報告產出時間：2026-12-24 13:48:03</span>
+                <span>⚙️ 專案架構：TWSE Multi-Period Chip Agent（本報告僅供籌碼研究參考，不構成投資建議）</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.period-panel').forEach(p => p.classList.remove('active'));
+            const btn = document.getElementById('btn-' + tabId);
+            const panel = document.getElementById('panel-' + tabId);
+            if (btn && panel) {
+                btn.classList.add('active');
+                panel.classList.add('active');
+            }
+        }
+    </script>
+</body>
+</html>

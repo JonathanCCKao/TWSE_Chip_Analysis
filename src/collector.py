@@ -1637,7 +1637,6 @@ def _fetch_google_rss_news(query: str, max_items: int = 25) -> List[Dict[str, An
 
 def _fetch_cnyes_direct_news(stock_id: str, stock_name: str, limit: int = 15) -> List[Dict[str, Any]]:
     """從鉅亨網 Anue 官方台股新聞 API 抓取最新即時頭條與個股動態"""
-    from datetime import datetime, timezone, timedelta
 
     tw_tz = timezone(timedelta(hours=8))
     url = f"https://api.cnyes.com/media/api/v1/newslist/category/tw_stock?limit={limit}"
@@ -1720,7 +1719,6 @@ def fetch_authoritative_financial_news(
     - 備援白名單：經濟日報 (money.udn.com)、工商時報 (ctee.com.tw)、中央社 (cna.com.tw)
     - 混合配比：優先選入 3~4 則「🎯 個股焦點」新聞 + 1~2 則「🌐 台股總經」重磅新聞（不足自動互補滿 5 則）
     """
-    from datetime import datetime, timezone, timedelta
 
     tw_tz = timezone(timedelta(hours=8))
     ref_dt = datetime.now(tz=tw_tz)

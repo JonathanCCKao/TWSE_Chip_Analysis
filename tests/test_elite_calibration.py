@@ -1956,6 +1956,44 @@ class TestEliteCalibration(unittest.TestCase):
             self.assertEqual(len(atts), len(set(atts)))
             self.assertEqual(len(atts), 8)
 
+    def test_line_sender_avatar_payload_and_truncation(self) -> None:
+        from unittest.mock import MagicMock
+        from src.line_notifier import (
+            DEFAULT_SENDER_ICON_URL,
+            DEFAULT_SENDER_NAME,
+            build_sender_payload,
+            send_line_flex,
+            send_line_push,
+        )
+
+        # Default payload uses JK golden bull avatar & name
+        s_def = build_sender_payload()
+        self.assertEqual(s_def["name"], DEFAULT_SENDER_NAME)
+        self.assertEqual(s_def["iconUrl"], DEFAULT_SENDER_ICON_URL)
+
+        # Truncation <= 20 chars & reject non-HTTPS icon URL
+        s_long = build_sender_payload("這是一個超級無敵長超過二十個字元的發送者名稱測試", "http://insecure.example.com/a.png")
+        self.assertEqual(len(s_long["name"]), 20)
+        self.assertNotIn("iconUrl", s_long)
+
+        # Opt-out works
+        self.assertIsNone(build_sender_payload("", ""))
+
+        # send_line_push and send_line_flex include sender field in API JSON
+        ok_resp = MagicMock(status_code=200, text="{}")
+        with patch("src.line_notifier.requests.post", return_value=ok_resp) as mock_post:
+            res_p = send_line_push("測試", token="tok", user_id="uid", sender_name="JK 金牛盤中戰情")
+            self.assertTrue(res_p["ok"])
+            payload_p = mock_post.call_args.kwargs["json"]
+            self.assertEqual(payload_p["messages"][0]["sender"]["name"], "JK 金牛盤中戰情")
+            self.assertEqual(payload_p["messages"][0]["sender"]["iconUrl"], DEFAULT_SENDER_ICON_URL)
+
+            res_f = send_line_flex("alt", {"type": "bubble", "body": {"type": "box", "layout": "vertical", "contents": []}}, token="tok", user_id="uid", sender_name="JK 金牛9933雷達")
+            self.assertTrue(res_f["ok"])
+            payload_f = mock_post.call_args.kwargs["json"]
+            self.assertEqual(payload_f["messages"][0]["sender"]["name"], "JK 金牛9933雷達")
+            self.assertEqual(payload_f["messages"][0]["sender"]["iconUrl"], DEFAULT_SENDER_ICON_URL)
+
 
 if __name__ == "__main__":
     unittest.main()

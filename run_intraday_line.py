@@ -1932,7 +1932,7 @@ def main():
             if args.dry_run:
                 print("[DRY RUN] 已略過實際發送 LINE。")
                 return
-            res = send_line_push(msg)
+            res = send_line_push(msg, sender_name="JK 金牛盤中戰情")
             print("LINE push result:", json.dumps(res, ensure_ascii=False))
             if not res.get("ok"):
                 raise SystemExit(1)
@@ -2002,7 +2002,7 @@ def main():
         if args.dry_run:
             print("[DRY RUN] 已略過實際發送 LINE。")
             return
-        res = send_line_push(msg)
+        res = send_line_push(msg, sender_name="JK 金牛盤中戰情")
         print("LINE push result:", json.dumps(res, ensure_ascii=False))
         if not res.get("ok"):
             raise SystemExit(1)
@@ -2023,7 +2023,7 @@ def main():
         print("[DRY RUN] 已略過實際發送 LINE。")
         return
 
-    res = send_line_flex(alt_text, flex_bubble, fallback_text=fallback_msg)
+    res = send_line_flex(alt_text, flex_bubble, fallback_text=fallback_msg, sender_name="JK 金牛盤中戰情")
     print("LINE push result:", json.dumps(res, ensure_ascii=False))
     if not res.get("ok"):
         raise SystemExit(1)

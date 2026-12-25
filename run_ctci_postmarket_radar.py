@@ -615,9 +615,9 @@ def main():
         return
 
     if args.text_only:
-        res = send_line_push(fallback_text)
+        res = send_line_push(fallback_text, sender_name="JK 金牛9933雷達")
     else:
-        res = send_line_flex(alt_text, bubble, fallback_text=fallback_text)
+        res = send_line_flex(alt_text, bubble, fallback_text=fallback_text, sender_name="JK 金牛9933雷達")
     print("LINE push result:", json.dumps(res, ensure_ascii=False))
     if not res.get("ok"):
         raise SystemExit(1)

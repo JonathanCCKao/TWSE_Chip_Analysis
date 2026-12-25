@@ -528,7 +528,7 @@ def sync_portfolio_from_gmail(
         _save_portfolio_and_state(gd, new_portfolio, new_state)
         if notify_line:
             msg = _format_sync_line_message(applied, warnings, new_portfolio)
-            send_line_push(msg)
+            send_line_push(msg, sender_name="JK 金牛成交記帳")
     elif applied or warnings:
         logger.info("[DRY-RUN] 以下訊息將於正式模式寫入並推播 LINE：")
         print(_format_sync_line_message(applied, warnings, new_portfolio))

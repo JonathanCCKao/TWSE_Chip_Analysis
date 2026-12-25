@@ -20,7 +20,43 @@ LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
 DEFAULT_LINE_CONFIG_PATH = Path(
     r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\line_config.json"
 )
+DEFAULT_SENDER_NAME = "JK 金牛戰情室"
+DEFAULT_SENDER_ICON_URL = (
+    "https://jonathancckao.github.io/TWSE_Chip_Analysis/assets/jk_bull_avatar.png"
+)
 MAX_TEXT_CHUNK_LEN = 4500
+
+
+def build_sender_payload(
+    sender_name: Optional[str] = None,
+    sender_icon_url: Optional[str] = None,
+) -> Optional[Dict[str, str]]:
+    """Build LINE Messaging API `sender` object (name <= 20 chars, https iconUrl)."""
+    if sender_name == "":
+        raw_name = ""
+    else:
+        raw_name = (
+            sender_name
+            if sender_name is not None
+            else (os.environ.get("LINE_SENDER_NAME") or DEFAULT_SENDER_NAME)
+        )
+    if sender_icon_url == "":
+        raw_icon = ""
+    else:
+        raw_icon = (
+            sender_icon_url
+            if sender_icon_url is not None
+            else (os.environ.get("LINE_SENDER_ICON_URL") or DEFAULT_SENDER_ICON_URL)
+        )
+
+    sender: Dict[str, str] = {}
+    name_clean = str(raw_name or "").strip()[:20]
+    icon_clean = str(raw_icon or "").strip()
+    if name_clean:
+        sender["name"] = name_clean
+    if icon_clean.startswith("https://"):
+        sender["iconUrl"] = icon_clean
+    return sender or None
 
 
 def load_line_credentials(
@@ -73,6 +109,8 @@ def send_line_push(
     user_id: Optional[str] = None,
     config_path: Path = DEFAULT_LINE_CONFIG_PATH,
     timeout: int = 12,
+    sender_name: Optional[str] = None,
+    sender_icon_url: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Send a text push message via LINE Messaging API."""
     resolved_token, resolved_user = load_line_credentials(
@@ -91,13 +129,21 @@ def send_line_push(
     if not chunks:
         return {"ok": False, "error": "訊息內容為空，無法發送 LINE 通知"}
 
+    sender_obj = build_sender_payload(sender_name=sender_name, sender_icon_url=sender_icon_url)
+    messages: List[Dict[str, Any]] = []
+    for chunk in chunks:
+        m: Dict[str, Any] = {"type": "text", "text": chunk}
+        if sender_obj:
+            m["sender"] = sender_obj
+        messages.append(m)
+
     headers = {
         "Authorization": f"Bearer {resolved_token}",
         "Content-Type": "application/json",
     }
     payload = {
         "to": resolved_user,
-        "messages": [{"type": "text", "text": chunk} for chunk in chunks],
+        "messages": messages,
     }
 
     last_err = ""
@@ -132,6 +178,8 @@ def send_line_flex(
     user_id: Optional[str] = None,
     config_path: Path = DEFAULT_LINE_CONFIG_PATH,
     timeout: int = 12,
+    sender_name: Optional[str] = None,
+    sender_icon_url: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Send a LINE Flex Message push notification, with optional plain-text fallback."""
     resolved_token, resolved_user = load_line_credentials(
@@ -152,19 +200,22 @@ def send_line_flex(
     if len(safe_alt_text) > 400:
         safe_alt_text = safe_alt_text[:397] + "..."
 
+    sender_obj = build_sender_payload(sender_name=sender_name, sender_icon_url=sender_icon_url)
+    flex_msg: Dict[str, Any] = {
+        "type": "flex",
+        "altText": safe_alt_text,
+        "contents": flex_contents,
+    }
+    if sender_obj:
+        flex_msg["sender"] = sender_obj
+
     headers = {
         "Authorization": f"Bearer {resolved_token}",
         "Content-Type": "application/json",
     }
     payload = {
         "to": resolved_user,
-        "messages": [
-            {
-                "type": "flex",
-                "altText": safe_alt_text,
-                "contents": flex_contents,
-            }
-        ],
+        "messages": [flex_msg],
     }
 
     err_msg = ""
@@ -195,6 +246,8 @@ def send_line_flex(
             user_id=resolved_user,
             config_path=config_path,
             timeout=timeout,
+            sender_name=sender_name,
+            sender_icon_url=sender_icon_url,
         )
         fb_res["fallback"] = True
         fb_res["flex_error"] = err_msg

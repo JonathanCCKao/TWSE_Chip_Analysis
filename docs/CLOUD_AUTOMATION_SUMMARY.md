@@ -44,13 +44,14 @@
      - **`--mode elite`**：策略三神算分點反向選股日報（附 HTML 附件與 HiStock 連結）。
      - **`--mode daily`**：自選股每日戰術快報（Part 1 自選股＋Part 2 不重疊潛力股精選）。
    - 週六 `10:00` 寄出 1 封專信：
-     - **`--mode screener`**：12 檔精選 ETF 潛力股掃描週報＋回測（手動指定 `--stock` 時才另外產寄單股 `--mode weekly` 專信）。
+     - **`--mode screener`**：17 檔精選 ETF 潛力股掃描週報＋回測（手動指定 `--stock` 時才另外產寄單股 `--mode weekly` 專信）。
    - 每月 1～7 日首次排程自動加寄 1 封健檢專信（紅/黃/綠燈標題）：
      - `run_monthly_health_check.py --send-pending-email`（附 `health_YYYYMM.html` 完整報告與線上按鈕）。
 
 4. **Google Drive 雲端同步備份**
-   - 模組：`src/gdrive_sync.py`
+   - 模組：`src/gdrive_sync.py`、`src/trade_mail_sync.py`
    - 採用個人帳號 **OAuth 2.0 Refresh Token**（備援 Service Account），自動同步每日／每週報告與 `chips.db` 至指定 Google Drive 目錄（目錄 ID 存於 GitHub Secret `GDRIVE_FOLDER_ID`）。
+   - **私密持倉 Email 自動同步（方案 B）**：平日 `21:45` 盤後與隔早 `08:30` 盤前唯讀掃描富邦 `admin@bhu.fbs.com.tw` 的 `證券成交回報` HTML 信件，依「日期＋委託書編號」去重計算加權成本與清倉轉觀察，寫入私密 Google Drive `_private_portfolio/`（絕不寫入公開 Git repo），有新成交時推播 LINE 確認通知，盤中戰情優先自雲端讀取最新持倉。
 
 ---
 

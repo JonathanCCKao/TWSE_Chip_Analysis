@@ -10,7 +10,7 @@ from src.db import ChipDatabase
 
 logger = logging.getLogger(__name__)
 
-# 台股規模前十大主動式 ETF（排除海外全球型）＋ 保留 00944（動能高息）與 00733（中小型成長），共 12 檔
+# 台股規模前十大主動式 ETF（排除海外全球型）＋ 保留 00944（動能高息）、00733（中小型成長）＋ 5 檔經典高息/價值 ETF（涵蓋百元以下非純AI績優股），共 17 檔
 DEFAULT_ETF_POOL = [
     {"code": "00981A", "name": "主動統一台股增長", "style": "主動成長"},
     {"code": "00406A", "name": "主動中信台灣收益", "style": "主動收益"},
@@ -24,7 +24,27 @@ DEFAULT_ETF_POOL = [
     {"code": "00984A", "name": "主動安聯台灣高息", "style": "主動高息"},
     {"code": "00944", "name": "野村臺灣趨勢動能高息", "style": "動能高息"},
     {"code": "00733", "name": "富邦臺灣中小", "style": "中小型成長"},
+    {"code": "00713", "name": "元大台灣高息低波", "style": "高息低波"},
+    {"code": "00918", "name": "大華優利高填息30", "style": "高填息"},
+    {"code": "00929", "name": "復華台灣科技優息", "style": "科技優息"},
+    {"code": "0056", "name": "元大高股息", "style": "經典高息"},
+    {"code": "00919", "name": "群益台灣精選高息", "style": "精選高息"},
 ]
+
+HIGH_DIV_AUX_ETFS = frozenset({"00713", "00918", "00929", "0056", "00919"})
+
+
+def is_high_div_only_stock(etfs: List[Any]) -> bool:
+    """Return True when a stock belongs exclusively to the 5 auxiliary high-dividend ETFs."""
+    codes: List[str] = []
+    for e in etfs or []:
+        if isinstance(e, dict):
+            code = str(e.get("code") or "").strip()
+        else:
+            code = str(e or "").strip()
+        if code:
+            codes.append(code)
+    return bool(codes) and all(c in HIGH_DIV_AUX_ETFS for c in codes)
 
 # 若無法即時取得 0050 權重清單時的備援台灣市值前 20 大權值股 (依市值排序)
 FALLBACK_MEGA_CAP_IDS = [

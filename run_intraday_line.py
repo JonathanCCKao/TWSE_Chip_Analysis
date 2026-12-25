@@ -65,15 +65,30 @@ def resolve_slot(now_tw: datetime.datetime, slot_arg: str) -> str:
 
 
 def load_portfolio_config() -> List[Dict[str, Any]]:
-    """Load personal positions from PORTFOLIO_JSON env or local Key_No_Release config."""
-    raw_env = (os.environ.get("PORTFOLIO_JSON") or "").strip()
-    if raw_env:
+    """
+    Load personal positions with priority:
+      1. Private Google Drive `_private_portfolio/portfolio_config.json` (live cloud auto-sync)
+      2. Local `Key_No_Release/portfolio_config.json`
+      3. `PORTFOLIO_JSON` env variable (fallback secret)
+      4. Default 4-stock watch list (explicit warning)
+    """
+    has_gdrive_creds = bool(
+        (os.environ.get("GDRIVE_REFRESH_TOKEN") and os.environ.get("GDRIVE_CLIENT_ID") and os.environ.get("GDRIVE_CLIENT_SECRET"))
+        or os.environ.get("GDRIVE_SERVICE_ACCOUNT_KEY")
+        or Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_user_token.json").exists()
+    )
+    if has_gdrive_creds:
         try:
-            data = json.loads(raw_env)
-            if isinstance(data, list) and data:
-                return data
+            from src.gdrive_sync import GoogleDriveSync
+            gd = GoogleDriveSync()
+            if gd.service:
+                cloud_data = gd.download_json_content("portfolio_config.json", folder_name="_private_portfolio")
+                if isinstance(cloud_data, list) and cloud_data:
+                    print(f"[INFO] ☁️ 已自私密 Google Drive 載入最新持倉設定 ({len(cloud_data)} 檔)")
+                    return cloud_data
+                print("[WARN] 私密 Google Drive 尚無有效 portfolio_config.json，改讀本地／Secret 備援。")
         except Exception as exc:
-            print(f"[WARN] PORTFOLIO_JSON 解析失敗: {exc}")
+            print(f"[WARN] 私密 Google Drive 載入持倉失敗，改讀本地／Secret 備援: {exc}")
 
     if DEFAULT_PORTFOLIO_PATH.exists():
         try:
@@ -83,7 +98,16 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
         except Exception as exc:
             print(f"[ERROR] 讀取 {DEFAULT_PORTFOLIO_PATH} 失敗: {exc}")
 
-    print("[ERROR] ⚠️ 未載入有效 PORTFOLIO_JSON 或本地 portfolio_config.json，退回預設 4 檔觀察清單（不含真實持倉損益）！")
+    raw_env = (os.environ.get("PORTFOLIO_JSON") or "").strip()
+    if raw_env:
+        try:
+            data = json.loads(raw_env)
+            if isinstance(data, list) and data:
+                return data
+        except Exception as exc:
+            print(f"[WARN] PORTFOLIO_JSON 解析失敗: {exc}")
+
+    print("[ERROR] ⚠️ 未載入有效 Google Drive / 本地 portfolio_config.json / PORTFOLIO_JSON，退回預設 4 檔觀察清單（不含真實持倉損益）！")
     return [
         {"stock_id": "9933", "name": "中鼎", "role": "watch_buy", "note": "觀察支撐與季線表現"},
         {"stock_id": "2618", "name": "長榮航", "role": "watch_buy", "note": "觀察月線與ETF調整期表現"},

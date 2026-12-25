@@ -14,7 +14,7 @@
 | 系統 | 主要程式 | 產出與頻率 | 核心功能 |
 | :--- | :--- | :--- | :--- |
 | **策略一：自選個股盤後戰報** | `run_agent.py` + `src/reporter.py` | 週一至週五 `21:45`（`--mode daily`） | 追蹤 `watchlist.txt` 12 檔（＋週報潛力股精選），產出多週期分點（1/5/20/60/120/240D）、法人、資券、SBL 借券、CB、TDCC 集保與 Gemini AI 診斷 |
-| **策略二：潛力股籌碼掃描週報** | `run_screener.py` + `src/screener.py` + `src/etf_pool.py` | 每週六 `10:00`（`--mode screener`） | 掃描 12 檔 ETF 成分股（排除前 20 大權值股），右側嚴選條件＋TDCC 籌碼保護分級＋`0050` 20MA 大盤濾網＋`T+1 開盤` 回測 |
+| **策略二：潛力股籌碼掃描週報** | `run_screener.py` + `src/screener.py` + `src/etf_pool.py` | 每週六 `10:00`（`--mode screener`） | 掃描 17 檔 ETF 成分股（排除前 20 大權值股），B1 方案（雙軌右側＋高息獨有股 26W 鐵板/轉折護欄）＋4 段等市值動態 TDCC＋`0050` 20MA 濾網＋`T+1 開盤` **T+3 週 (15D)** 回測 |
 | **策略三：神算分點反向選股日報** | `run_elite_broker_radar.py` + `run_elite_broker_calibration.py` | 週一至週五 `21:45`（`--mode elite`）＋每月自動校準 | 監控 9 家認證神算分點反向掃描全市場（`zgb0.djhtm`），附 HiStock 連結、4 軸 TDCC 互動圖、CB 狀態、`[DATA_GATE]` 與前瞻計分板 |
 | **盤中整點 & 9933 盤後 LINE 雷達** | `run_intraday_line.py` + `run_ctci_postmarket_radar.py` | 平日 `08:30 / 09:30~12:30 / 13:32` ＋ `21:45` | 3 層即時報價引擎（MIS → 鉅亨網 → 委託簿）推播盤中戰情 Flex 卡片，並於盤後推播 `9933 中鼎` 資券／CB 雷達 |
 
@@ -66,6 +66,7 @@
 │   ├── tdcc_protection.py           # 4 段等市值動態大戶/散戶趨勢保護分級、15 級距轉換與股本查詢
 │   ├── custom_broker_watch.py / geo_broker.py / broker_kb.py
 │   ├── stock_resolver.py / portal_builder.py / mailer.py / line_notifier.py / gdrive_sync.py
+│   └── trade_mail_sync.py           # 富邦成交回報 Email 唯讀同步 → 私密 Google Drive 持倉更新
 ├── data/
 │   ├── chips.db                     # SQLite 歷史資料庫
 │   ├── cb_active_cache.json         # CB 官方主檔本地快取（每日自動同步）
@@ -86,7 +87,7 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試（目前 56 項，含跨檔案文件／設定一致性、月度健檢與等市值動態 15 級距切換器測試）
+# 執行全部單元測試（目前 58 項，含跨檔案文件／設定一致性、月度健檢、等市值動態 15 級距、17 ETF V 型雙軌＋B1 高息護欄＋T+3W 回測與成交信同步測試）
 python -m unittest discover -s tests -v
 
 # 重建 GitHub Pages 總覽首頁

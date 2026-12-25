@@ -1656,6 +1656,114 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn("modalBig = Number(d.major_threshold || 200);", s3_html)
         self.assertIn("modalSmall = Number(d.retail_threshold || 200);", s3_html)
 
+    def test_fubon_trade_mail_parser_and_portfolio_sync(self) -> None:
+        from src.trade_mail_sync import apply_fills_to_portfolio, parse_fubon_trade_html
+
+        sample_html = """
+        <html><body>
+        <table>
+          <tr class="bodynews">
+            <td>2618長榮航</td><td>現買</td><td>5,000</td><td>45.15</td><td>225,750</td><td>o2183</td><td>10:35:30</td><td></td>
+          </tr>
+          <tr class="bodynews">
+            <td>2618長榮航</td><td>現買</td><td>5,000</td><td>45.15</td><td>225,750</td><td>oE104</td><td>10:57:54</td><td></td>
+          </tr>
+          <tr class="bodynews">
+            <td>3293鈊象</td><td>零買</td><td>200</td><td>820.00</td><td>164,000</td><td>o9001</td><td>11:00:00</td><td></td>
+          </tr>
+          <tr class="bodynews">
+            <td>2301光寶科</td><td>資賣</td><td>2,000</td><td>215.00</td><td>430,000</td><td>o9002</td><td>11:10:00</td><td></td>
+          </tr>
+          <tr class="bodynews">
+            <td>9933中鼎</td><td>券賣</td><td>1,000</td><td>60.00</td><td>60,000</td><td>o9003</td><td>11:20:00</td><td></td>
+          </tr>
+        </table>
+        </body></html>
+        """
+        fills = parse_fubon_trade_html(sample_html, subject="富邦證券2026年12月24日證券成交回報")
+        self.assertEqual(len(fills), 5)
+        self.assertEqual(fills[0]["stock_id"], "2618")
+        self.assertEqual(fills[0]["lots"], 5.0)
+        self.assertEqual(fills[2]["lots"], 0.2)
+        self.assertTrue(fills[4]["is_short"])
+
+        base_portfolio = [
+            {"stock_id": "9933", "name": "中鼎", "role": "hold", "lots": 6, "cost": 57.0},
+            {"stock_id": "2301", "name": "光寶科", "role": "hold", "lots": 5, "cost": 250.0},
+            {"stock_id": "3293", "name": "鈊象", "role": "watch_buy"},
+        ]
+        p1, st1, applied1, warns1 = apply_fills_to_portfolio(base_portfolio, fills, {"baseline_date": "2026-12-24", "processed_keys": []})
+        by_id = {x["stock_id"]: x for x in p1}
+        self.assertEqual(by_id["2618"]["role"], "hold")
+        self.assertEqual(by_id["2618"]["lots"], 10)
+        self.assertEqual(by_id["2618"]["cost"], 45.15)
+        self.assertEqual(by_id["3293"]["role"], "hold")
+        self.assertEqual(by_id["3293"]["lots"], 0.2)
+        self.assertEqual(by_id["2301"]["lots"], 3)
+        self.assertEqual(by_id["2301"]["cost"], 250.0)
+        # Short sell must warn and NOT mutate 9933 long lots
+        self.assertEqual(by_id["9933"]["lots"], 6)
+        self.assertEqual(len(warns1), 1)
+        self.assertIn("融券單", warns1[0])
+        self.assertEqual(len(applied1), 4)
+
+        # Deduplication: re-running same fills changes nothing
+        p2, st2, applied2, warns2 = apply_fills_to_portfolio(p1, fills, st1)
+        self.assertEqual(applied2, [])
+        self.assertEqual(warns2, [])
+
+        # Full sell converts hold -> watch_buy and clears lots/cost
+        sell_all_html = '<table><tr class="bodynews"><td>2301光寶科</td><td>現賣</td><td>3,000</td><td>220.00</td><td>660,000</td><td>o9100</td><td>09:15:00</td><td></td></tr></table>'
+        sell_all = parse_fubon_trade_html(sell_all_html, subject="富邦證券2026年12月25日證券成交回報")
+        p3, _, applied3, warns3 = apply_fills_to_portfolio(p2, sell_all, st2)
+        by_id3 = {x["stock_id"]: x for x in p3}
+        self.assertEqual(by_id3["2301"]["role"], "watch_buy")
+        self.assertNotIn("lots", by_id3["2301"])
+        self.assertNotIn("cost", by_id3["2301"])
+        self.assertEqual(len(applied3), 1)
+        self.assertEqual(warns3, [])
+
+    def test_expanded_17_etf_pool_and_track2_v_shape_strict(self) -> None:
+        from src.etf_pool import DEFAULT_ETF_POOL, is_high_div_only_stock
+        from src.screener import _passes_dual_track_strict, _passes_tdcc_b1_guard, run_strategy_backtest
+
+        codes = {e["code"] for e in DEFAULT_ETF_POOL}
+        self.assertEqual(len(DEFAULT_ETF_POOL), 17)
+        for req_code in ("00713", "00918", "00929", "0056", "00919"):
+            self.assertIn(req_code, codes)
+
+        # 3005 神基 (2026-12-18): o2w=+0.71, o4w=+0.51, u2w=-0.72, u4w=-0.55, b20=+8.5, b60=-1.2, vr=1.56, streak=2+
+        self.assertTrue(_passes_dual_track_strict(0.71, 0.51, -0.72, -0.55, 8.5, -1.2, 1.56, ma20_up=True, rise_streak=2, fall_streak=2))
+        # 3706 神達 (2026-12-18): o2w=+0.76, o4w=+0.39, u2w=-0.76, u4w=-0.39, b20=+9.1, b60=-7.0, vr=1.32, streak=2+
+        self.assertTrue(_passes_dual_track_strict(0.76, 0.39, -0.76, -0.39, 9.1, -7.0, 1.32, ma20_up=True, rise_streak=2, fall_streak=2))
+        # Reject chasing high bias60 (> 5.0) or insufficient streak (< 2) on Track 2
+        self.assertFalse(_passes_dual_track_strict(0.76, 0.39, -0.76, -0.39, 9.1, 6.5, 1.32, ma20_up=True, rise_streak=2, fall_streak=2))
+        self.assertFalse(_passes_dual_track_strict(0.76, 0.39, -0.76, -0.39, 9.1, -2.0, 1.32, ma20_up=True, rise_streak=1, fall_streak=2))
+        # Backward compat: Track 1 still passes without streak args
+        self.assertTrue(_passes_dual_track_strict(0.5, 1.0, -0.2, -0.5, 2.5, 4.0, 1.2, ma20_up=True))
+
+        # B1 high-div-only detection & TDCC guard
+        self.assertTrue(is_high_div_only_stock([{"code": "00929"}]))
+        self.assertTrue(is_high_div_only_stock(["00713", "00919"]))
+        self.assertFalse(is_high_div_only_stock([{"code": "00981A"}, {"code": "00919"}]))
+        self.assertFalse(is_high_div_only_stock([]))
+
+        self.assertTrue(_passes_tdcc_b1_guard("solid", True))
+        self.assertTrue(_passes_tdcc_b1_guard("turning", True))
+        self.assertFalse(_passes_tdcc_b1_guard("neutral", True))
+        self.assertFalse(_passes_tdcc_b1_guard("retail", True))
+        self.assertTrue(_passes_tdcc_b1_guard("neutral", False))
+        self.assertFalse(_passes_tdcc_b1_guard("retail", False))
+
+        # Backtest returns T+3W (15D) keys
+        class _EmptyBTDB:
+            def get_tdcc_weekly_history(self, sid, limit=30):
+                return []
+
+        bt_empty = run_strategy_backtest(_EmptyBTDB(), {"1232": {"stock_name": "大統益", "etfs": [{"code": "00713"}]}}, {}, market_filter=False)
+        for key in ("win_rate_3w", "avg_ret_3w", "n_3w", "pf_3w", "avg_mdd_3w", "worst_mdd_3w"):
+            self.assertIn(key, bt_empty)
+
 
 if __name__ == "__main__":
     unittest.main()

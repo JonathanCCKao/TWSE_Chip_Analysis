@@ -287,21 +287,32 @@ def generate_screener_html(
     )
     recent_bt_rows = ""
     for t in backtest.get("recent_trades", [])[:10]:
-        r2 = f"{t['ret_2w']:+.1f}%" if t["ret_2w"] is not None else "—"
-        r4 = f"{t['ret_4w']:+.1f}%" if t["ret_4w"] is not None else "—"
-        r8 = f"{t['ret_8w']:+.1f}%" if t["ret_8w"] is not None else "—"
-        c4 = "val-red" if (t["ret_4w"] or 0) > 0 else "val-green"
+        r2 = f"{t['ret_2w']:+.1f}%" if t.get("ret_2w") is not None else "—"
+        r3 = f"{t['ret_3w']:+.1f}%" if t.get("ret_3w") is not None else "—"
+        r4 = f"{t['ret_4w']:+.1f}%" if t.get("ret_4w") is not None else "—"
+        r8 = f"{t['ret_8w']:+.1f}%" if t.get("ret_8w") is not None else "—"
+        c3 = "val-red" if (t.get("ret_3w") or 0) > 0 else "val-green"
+        c4 = "val-red" if (t.get("ret_4w") or 0) > 0 else "val-green"
+        mdd3 = t.get("mdd_3w")
+        mdd3_txt = f"{mdd3:.1f}%" if mdd3 is not None else f"{t.get('mdd_4w', 0.0):.1f}%"
         recent_bt_rows += f"""
         <tr>
             <td>{t['signal_date']}</td>
             <td><strong>{_stock_link(t['stock_id'], t['stock_name'])}</strong></td>
             <td style="text-align:right;">{t['entry_price']}</td>
             <td style="text-align:right;">{r2}</td>
-            <td style="text-align:right;" class="{c4}"><strong>{r4}</strong></td>
+            <td style="text-align:right;" class="{c3}"><strong>{r3}</strong></td>
+            <td style="text-align:right;" class="{c4}">{r4}</td>
             <td style="text-align:right;">{r8}</td>
-            <td style="text-align:right;color:#64748b;">{t['mdd_4w']:.1f}%</td>
+            <td style="text-align:right;color:#64748b;">{mdd3_txt}</td>
         </tr>
         """
+
+    bt_wr3 = backtest.get("win_rate_3w", 0.0)
+    bt_avg3 = backtest.get("avg_ret_3w", 0.0)
+    bt_pf3 = backtest.get("pf_3w", 0.0)
+    bt_avg_mdd3 = backtest.get("avg_mdd_3w", backtest.get("avg_mdd_4w", 0.0))
+    bt_worst_mdd3 = backtest.get("worst_mdd_3w", backtest.get("worst_mdd_4w", 0.0))
 
     top_charts_html = _render_top_charts(strict_list if strict_list else watch_list)
     bt_chart_script = f"""
@@ -319,14 +330,14 @@ def generate_screener_html(
             tooltip: {{ trigger: 'axis' }},
             legend: {{ data: ['勝率 (%)', '平均報酬 (%)'], top: 0 }},
             grid: {{ left: 45, right: 45, top: 34, bottom: 26 }},
-            xAxis: {{ type: 'category', data: ['T+2週 (10D)', 'T+4週 (20D)', 'T+8週 (40D)'] }},
+            xAxis: {{ type: 'category', data: ['T+2週 (10D)', 'T+3週 (15D)', 'T+4週 (20D)', 'T+8週 (40D)'] }},
             yAxis: [
                 {{ type: 'value', name: '勝率%', min: 0, max: 100 }},
                 {{ type: 'value', name: '報酬%' }}
             ],
             series: [
-                {{ name: '勝率 (%)', type: 'bar', barWidth: 36, data: [{backtest['win_rate_2w']}, {backtest['win_rate_4w']}, {backtest['win_rate_8w']}], itemStyle: {{ color: '#2563eb', borderRadius: [6,6,0,0] }} }},
-                {{ name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [{backtest['avg_ret_2w']}, {backtest['avg_ret_4w']}, {backtest['avg_ret_8w']}], itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 3 }} }}
+                {{ name: '勝率 (%)', type: 'bar', barWidth: 36, data: [{backtest.get('win_rate_2w', 0.0)}, {bt_wr3}, {backtest.get('win_rate_4w', 0.0)}, {backtest.get('win_rate_8w', 0.0)}], itemStyle: {{ color: '#2563eb', borderRadius: [6,6,0,0] }} }},
+                {{ name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [{backtest.get('avg_ret_2w', 0.0)}, {bt_avg3}, {backtest.get('avg_ret_4w', 0.0)}, {backtest.get('avg_ret_8w', 0.0)}], itemStyle: {{ color: '#dc2626' }}, lineStyle: {{ width: 3 }} }}
             ]
         }});
         window.addEventListener('resize', function(){{ ch.resize(); }});
@@ -402,19 +413,20 @@ def generate_screener_html(
     {regime_banner}
 
     <div class="card">
-        <div class="card-title">📊 策略量化回測績效驗證（右側轉強 ＋ 大盤站上月線濾網，近半年）</div>
+        <div class="card-title">📊 策略量化回測績效驗證（B1：17 ETF ＋ 高息護欄 ＋ 大盤站上月線濾網，T+3週主出場）</div>
         <div class="kpi-grid">
             <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">{backtest['total_signals']} 次</div></div>
-            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率</div><div class="kpi-val val-red">{backtest['win_rate_4w']}%</div></div>
-            <div class="kpi"><div class="kpi-label">T+4週 平均報酬 / 期望值</div><div class="kpi-val {'val-red' if backtest['avg_ret_4w']>=0 else 'val-green'}">{backtest['avg_ret_4w']:+.2f}%</div></div>
-            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">{backtest['win_rate_8w']}% / {backtest['avg_ret_8w']:+.2f}%</div></div>
-            <div class="kpi"><div class="kpi-label">4週持有 平均/極端最大回檔</div><div class="kpi-val val-green">{backtest['avg_mdd_4w']:.1f}% / {backtest['worst_mdd_4w']:.1f}%</div></div>
+            <div class="kpi"><div class="kpi-label">⭐ T+3週 (15D) 勝率</div><div class="kpi-val val-red">{bt_wr3}%</div></div>
+            <div class="kpi"><div class="kpi-label">⭐ T+3週 均報酬 / PF</div><div class="kpi-val {'val-red' if bt_avg3>=0 else 'val-green'}">{bt_avg3:+.2f}% / {bt_pf3:.2f}</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率 / 均報酬</div><div class="kpi-val">{backtest.get('win_rate_4w', 0.0)}% / {backtest.get('avg_ret_4w', 0.0):+.2f}%</div></div>
+            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">{backtest.get('win_rate_8w', 0.0)}% / {backtest.get('avg_ret_8w', 0.0):+.2f}%</div></div>
+            <div class="kpi"><div class="kpi-label">3週持有 平均/極端最大回檔</div><div class="kpi-val val-green">{bt_avg_mdd3:.1f}% / {bt_worst_mdd3:.1f}%</div></div>
         </div>
         <div id="bt_perf_chart" style="width:100%;height:240px;margin-bottom:16px;"></div>
         {bt_chart_script}
         <div class="table-wrap">
             <table>
-                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">T+1開盤進場</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">4週最大回檔</th></tr></thead>
+                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">T+1開盤進場</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">⭐ T+3週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">3W最大回檔</th></tr></thead>
                 <tbody>{recent_bt_rows}</tbody>
             </table>
         </div>
@@ -638,7 +650,7 @@ def main():
     logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🚨 地板抄底警報: {len(floor_alerts)} 檔")
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
-    logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")
+    logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (3W勝率 {backtest.get('win_rate_3w', 0.0)}%, 均報酬 {backtest.get('avg_ret_3w', 0.0):+.2f}%, PF {backtest.get('pf_3w', 0.0):.2f} | 4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")
     for i, it in enumerate(strict_list[:8], 1):
         etf_names = ",".join(e["code"] for e in it["etfs"])
         logger.info(f"  #{i} {it['stock_id']} {it['stock_name']} ({it['price']}元 | {it['stage_label']}) | 大戶4W:{it['o200_4w']:+.2f}% 散戶4W:{it['u10_4w']:+.2f}% | ETF:[{etf_names}] | 評分:{it['score']}")

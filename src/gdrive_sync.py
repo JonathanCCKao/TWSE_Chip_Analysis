@@ -9,11 +9,13 @@ Environment Variables:
 - GDRIVE_FOLDER_ID: The root target folder ID in Google Drive shared with the service account.
 """
 
+import io
 import os
 import sys
 import json
 import logging
 import argparse
+import tempfile
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, Any, List
@@ -28,7 +30,7 @@ logger = logging.getLogger("GDriveSync")
 try:
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
+    from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
     GDRIVE_AVAILABLE = True
 except ImportError:
     GDRIVE_AVAILABLE = False
@@ -315,6 +317,121 @@ class GoogleDriveSync:
         fid = self.upload_file(db_path, parent_folder_id=backup_root_id)
         logger.info(f"💾 資料庫主檔同步完成: {db_path.name}")
         return fid
+
+    def _find_folder_id(self, folder_name: str, parent_id: Optional[str] = None) -> Optional[str]:
+        """Look up folder ID without creating it. Returns None if not found or unavailable."""
+        if self.dry_run or not self.service:
+            return None
+        pid = parent_id or self.root_folder_id
+        cache_key = f"{pid}/{folder_name}"
+        if cache_key in self._folder_cache:
+            return self._folder_cache[cache_key]
+        query = f"name = '{folder_name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        if pid:
+            query += f" and '{pid}' in parents"
+        try:
+            results = self.service.files().list(
+                q=query,
+                spaces='drive',
+                fields='files(id, name)',
+                pageSize=5,
+            ).execute()
+            files = results.get('files', [])
+            if files:
+                fid = files[0]['id']
+                self._folder_cache[cache_key] = fid
+                return fid
+            return None
+        except Exception as e:
+            logger.warning(f"⚠️ 搜尋資料夾 '{folder_name}' 失敗: {e}")
+            return None
+
+    def download_file_bytes(self, file_name: str, parent_folder_id: Optional[str] = None) -> Optional[bytes]:
+        """Download raw bytes for a named file inside parent_folder_id. Returns None if missing."""
+        if self.dry_run or not self.service:
+            return None
+        pid = parent_folder_id or self.root_folder_id
+        query = f"name = '{file_name}' and trashed = false"
+        if pid:
+            query += f" and '{pid}' in parents"
+        try:
+            results = self.service.files().list(
+                q=query,
+                spaces='drive',
+                fields='files(id, name)',
+                pageSize=5,
+            ).execute()
+            files = results.get('files', [])
+            if not files:
+                return None
+            file_id = files[0]['id']
+            req = self.service.files().get_media(fileId=file_id)
+            buf = io.BytesIO()
+            downloader = MediaIoBaseDownload(buf, req)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+            return buf.getvalue()
+        except Exception as e:
+            logger.warning(f"⚠️ 下載檔案 '{file_name}' 失敗: {e}")
+            return None
+
+    def download_json_content(
+        self,
+        file_name: str,
+        folder_name: str = "_private_portfolio",
+    ) -> Optional[Any]:
+        """Download and decode a JSON file from a private subfolder in Google Drive."""
+        if self.dry_run or not self.service:
+            return None
+        fid = self._find_folder_id(folder_name) if folder_name else self.root_folder_id
+        if not fid:
+            return None
+        raw = self.download_file_bytes(file_name, parent_folder_id=fid)
+        if not raw:
+            return None
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except Exception as e:
+            logger.warning(f"⚠️ 解析雲端 JSON '{folder_name}/{file_name}' 失敗: {e}")
+            return None
+
+    def upload_json_content(
+        self,
+        file_name: str,
+        payload: Any,
+        folder_name: str = "_private_portfolio",
+    ) -> Optional[str]:
+        """Serialize payload as UTF-8 JSON and upload/overwrite into a private Google Drive subfolder."""
+        if self.dry_run:
+            logger.info(f"[DRY-RUN] 上傳私密 JSON '{folder_name}/{file_name}'")
+            return f"mock_file_{file_name}"
+        if not self.service:
+            logger.warning(f"⚠️ Google Drive 未連線，無法上傳 '{folder_name}/{file_name}'")
+            return None
+        fid = self.get_or_create_folder(folder_name) if folder_name else self.root_folder_id
+        tmp_path: Optional[Path] = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                suffix=".json",
+                prefix="gd_json_",
+                delete=False,
+            ) as tmp:
+                json.dump(payload, tmp, ensure_ascii=False, indent=2)
+                tmp_path = Path(tmp.name)
+            # Upload using the exact target filename by copying into a clean temp dir
+            with tempfile.TemporaryDirectory() as td:
+                named_path = Path(td) / file_name
+                named_path.write_text(tmp_path.read_text(encoding="utf-8"), encoding="utf-8")
+                return self.upload_file(named_path, parent_folder_id=fid, mime_type="application/json")
+        finally:
+            if tmp_path and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
 
 
 def main():

@@ -47,7 +47,7 @@
 <body>
 <div class="app-wrap">
     <div class="top-nav">
-        <a href="weekly_screener_20261204.html" class="back-btn">← 返回潛力股週報</a>
+        <a href="weekly_screener_20261224.html" class="back-btn">← 返回潛力股週報</a>
         <div>
             <a href="https://histock.tw/stock/large.aspx?no=8016" target="_blank" class="ext-btn" style="margin-right:10px;">📊 HiStock ↗</a>
             <a href="https://norway.twsthr.info/StockHolders.aspx?stock=8016" target="_blank" class="ext-btn">神秘金字塔 ↗</a>
@@ -56,9 +56,12 @@
     <div class="stock-head">
         <h1 class="stock-title">矽創 8016</h1>
         <div class="stock-price-line">
-            最新收盤：<span class="val-up">263.5 (+1.0 / +0.38%)</span>
+            最新收盤：<span class="val-down">256.5 (-3.0 / -1.16%)</span>
         </div>
-        <div class="etf-row"><span class="etf-tag">00982A (1.2%)</span></div>
+        <div class="etf-row"><span class="etf-tag">00982A (1.3%)</span> <span class="etf-tag">00944 (0.9%)</span></div>
+        <div style="margin-top:8px;display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:3px 10px;font-size:0.74rem;font-weight:700;">
+            ⚡ 依股價自動對齊：中高價(150~500元)（預設 大戶 &gt;100張 ／ 散戶 &lt;50張）
+        </div>
     </div>
 
     <div class="seg-wrap">
@@ -72,23 +75,30 @@
         <div class="filter-row">
             <span class="filter-lbl">大戶 &gt;</span>
             <div class="tier-group" id="big-group">
-                <button class="tier-btn active-big" onclick="setBig(200, this)">200</button>
-                <button class="tier-btn" onclick="setBig(400, this)">400</button>
-                <button class="tier-btn" onclick="setBig(600, this)">600</button>
-                <button class="tier-btn" onclick="setBig(800, this)">800</button>
-                <button class="tier-btn" onclick="setBig(1000, this)">1000</button>
+                <button type="button" class="tier-btn" onclick="setBig(50, this)">50</button>
+                <button type="button" class="tier-btn active-big" onclick="setBig(100, this)">100</button>
+                <button type="button" class="tier-btn" onclick="setBig(200, this)">200</button>
+                <button type="button" class="tier-btn" onclick="setBig(400, this)">400</button>
+                <button type="button" class="tier-btn" onclick="setBig(600, this)">600</button>
+                <button type="button" class="tier-btn" onclick="setBig(800, this)">800</button>
+                <button type="button" class="tier-btn" onclick="setBig(1000, this)">1000</button>
             </div>
         </div>
         <div class="filter-row">
             <span class="filter-lbl">散戶 &lt;</span>
             <div class="tier-group" id="small-group">
-                <button class="tier-btn active-small" onclick="setSmall(10, this)">10</button>
-                <button class="tier-btn" onclick="setSmall(50, this)">50</button>
-                <button class="tier-btn" onclick="setSmall(100, this)">100</button>
-                <button class="tier-btn" onclick="setSmall(200, this)">200</button>
-                <button class="tier-btn" onclick="setSmall(400, this)">400</button>
+                <button type="button" class="tier-btn" onclick="setSmall(10, this)">10</button>
+                <button type="button" class="tier-btn active-small" onclick="setSmall(50, this)">50</button>
+                <button type="button" class="tier-btn" onclick="setSmall(100, this)">100</button>
+                <button type="button" class="tier-btn" onclick="setSmall(200, this)">200</button>
+                <button type="button" class="tier-btn" onclick="setSmall(400, this)">400</button>
             </div>
         </div>
+    </div>
+
+    <div id="tier-delta-box" style="margin:0 16px 8px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+        <div style="font-size:0.76rem;font-weight:700;color:#475569;margin-bottom:6px;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
+        <div id="tier-delta-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;"></div>
     </div>
 
     <div class="chart-box">
@@ -118,14 +128,14 @@
 </div>
 
 <script>
-const RAW = [{"date": "2026-06-12", "price": 278.0, "pcts": [1.21, 16.82, 5.55, 2.59, 2.32, 2.37, 2.37, 1.43, 4.88, 7.55, 8.42, 9.31, 3.68, 3.76, 27.67], "cnts": [], "tot_h": 38100, "o200_c": 90, "o400_c": 54, "u10_c": 35871, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-06-18", "price": 300.5, "pcts": [1.23, 16.94, 5.46, 2.65, 2.42, 2.48, 2.23, 1.43, 4.92, 7.92, 9.1, 7.77, 1.73, 5.92, 27.73], "cnts": [], "tot_h": 38322, "o200_c": 89, "o400_c": 50, "u10_c": 36082, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-06-26", "price": 311.0, "pcts": [1.23, 16.28, 5.22, 2.48, 2.15, 2.38, 1.96, 1.35, 4.81, 8.19, 9.53, 7.62, 3.58, 4.52, 28.62], "cnts": [], "tot_h": 38086, "o200_c": 93, "o400_c": 52, "u10_c": 35836, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-03", "price": 334.0, "pcts": [1.25, 16.03, 5.06, 2.51, 2.21, 2.34, 1.96, 1.28, 4.99, 8.31, 9.61, 7.8, 4.04, 3.82, 28.71], "cnts": [], "tot_h": 38071, "o200_c": 93, "o400_c": 52, "u10_c": 35811, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-09", "price": 363.0, "pcts": [1.18, 14.33, 4.66, 2.35, 1.99, 2.09, 1.87, 1.37, 4.74, 8.22, 10.55, 9.49, 3.44, 5.38, 28.25], "cnts": [], "tot_h": 36441, "o200_c": 100, "o400_c": 55, "u10_c": 34222, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-17", "price": 286.0, "pcts": [1.18, 14.59, 4.82, 2.32, 2.1, 2.2, 1.81, 1.36, 4.87, 7.8, 10.91, 10.32, 2.71, 4.52, 28.42], "cnts": [], "tot_h": 36437, "o200_c": 102, "o400_c": 55, "u10_c": 34229, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-24", "price": 294.0, "pcts": [1.17, 14.44, 4.75, 2.28, 2.14, 2.23, 1.64, 1.38, 4.84, 7.99, 11.38, 9.45, 3.85, 3.01, 29.37], "cnts": [], "tot_h": 36182, "o200_c": 103, "o400_c": 54, "u10_c": 33984, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-31", "price": 266.5, "pcts": [1.16, 14.53, 4.8, 2.34, 2.17, 2.22, 1.66, 1.24, 5.08, 7.96, 11.42, 9.54, 3.37, 3.01, 29.45], "cnts": [], "tot_h": 36094, "o200_c": 102, "o400_c": 53, "u10_c": 33905, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-07", "price": 310.5, "pcts": [1.14, 14.26, 4.75, 2.25, 2.12, 2.18, 1.61, 1.2, 4.87, 8.14, 11.91, 8.68, 3.42, 3.79, 29.6], "cnts": [], "tot_h": 35762, "o200_c": 103, "o400_c": 52, "u10_c": 33584, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-14", "price": 306.0, "pcts": [1.13, 14.04, 4.74, 2.2, 2.07, 2.13, 1.76, 1.2, 4.9, 8.25, 11.59, 8.37, 5.2, 3.01, 29.34], "cnts": [], "tot_h": 35558, "o200_c": 103, "o400_c": 53, "u10_c": 33387, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-21", "price": 296.0, "pcts": [1.16, 14.42, 4.78, 2.31, 2.12, 2.14, 1.75, 1.24, 5.1, 8.04, 10.42, 7.81, 5.96, 5.28, 27.39], "cnts": [], "tot_h": 35888, "o200_c": 100, "o400_c": 55, "u10_c": 33708, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-28", "price": 296.0, "pcts": [1.17, 14.34, 4.77, 2.34, 2.15, 2.14, 1.7, 1.28, 4.76, 8.58, 10.87, 7.8, 3.89, 3.78, 30.38], "cnts": [], "tot_h": 35860, "o200_c": 100, "o400_c": 53, "u10_c": 33680, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-04", "price": 293.5, "pcts": [1.17, 14.42, 4.72, 2.36, 2.17, 2.14, 1.67, 1.35, 4.9, 8.99, 10.43, 7.35, 4.53, 3.01, 30.71], "cnts": [], "tot_h": 35928, "o200_c": 97, "o400_c": 52, "u10_c": 33744, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-11", "price": 277.5, "pcts": [1.16, 14.6, 4.8, 2.41, 2.17, 2.12, 1.57, 1.38, 4.94, 8.06, 11.86, 7.35, 3.45, 4.59, 29.45], "cnts": [], "tot_h": 35976, "o200_c": 102, "o400_c": 51, "u10_c": 33796, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-18", "price": 281.0, "pcts": [1.16, 14.63, 4.79, 2.4, 2.21, 2.13, 1.62, 1.35, 5.07, 7.25, 12.82, 6.98, 3.52, 4.54, 29.44], "cnts": [], "tot_h": 35918, "o200_c": 105, "o400_c": 50, "u10_c": 33742, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-24", "price": 283.5, "pcts": [1.17, 14.56, 4.74, 2.4, 2.19, 2.05, 1.62, 1.35, 5.08, 7.13, 12.72, 7.87, 4.09, 3.73, 29.23], "cnts": [], "tot_h": 35802, "o200_c": 107, "o400_c": 52, "u10_c": 33630, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-02", "price": 291.0, "pcts": [1.16, 14.55, 4.72, 2.43, 2.14, 2.05, 1.54, 1.42, 5.0, 7.33, 12.75, 8.38, 3.5, 3.7, 29.26], "cnts": [], "tot_h": 35749, "o200_c": 107, "o400_c": 52, "u10_c": 33579, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-08", "price": 291.0, "pcts": [1.16, 14.44, 4.73, 2.4, 2.14, 1.99, 1.48, 1.46, 4.72, 7.73, 12.76, 8.81, 2.93, 3.73, 29.45], "cnts": [], "tot_h": 35653, "o200_c": 107, "o400_c": 52, "u10_c": 33486, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-16", "price": 302.0, "pcts": [1.13, 13.93, 4.59, 2.41, 2.11, 1.79, 1.6, 1.51, 4.88, 7.12, 12.7, 9.45, 2.95, 3.75, 30.0], "cnts": [], "tot_h": 35218, "o200_c": 108, "o400_c": 54, "u10_c": 33061, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-22", "price": 294.5, "pcts": [1.12, 13.69, 4.54, 2.35, 2.18, 1.81, 1.54, 1.5, 5.07, 7.3, 12.02, 9.85, 3.0, 3.75, 30.22], "cnts": [], "tot_h": 34975, "o200_c": 107, "o400_c": 55, "u10_c": 32826, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-30", "price": 288.5, "pcts": [1.11, 13.64, 4.51, 2.34, 2.18, 1.83, 1.64, 1.36, 5.0, 7.52, 12.32, 7.96, 4.67, 3.75, 30.1], "cnts": [], "tot_h": 34849, "o200_c": 107, "o400_c": 54, "u10_c": 32705, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-06", "price": 246.5, "pcts": [1.09, 13.77, 4.55, 2.29, 2.28, 1.75, 1.67, 1.28, 4.81, 7.77, 12.0, 8.7, 4.13, 3.77, 30.06], "cnts": [], "tot_h": 34952, "o200_c": 106, "o400_c": 55, "u10_c": 32805, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-13", "price": 255.5, "pcts": [1.09, 13.8, 4.55, 2.26, 2.25, 1.83, 1.66, 1.28, 4.73, 7.39, 12.27, 8.26, 4.68, 3.77, 30.11], "cnts": [], "tot_h": 34998, "o200_c": 108, "o400_c": 55, "u10_c": 32849, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-20", "price": 237.5, "pcts": [1.1, 13.74, 4.55, 2.33, 2.26, 1.83, 1.66, 1.28, 4.84, 7.58, 11.38, 8.34, 4.15, 4.45, 30.46], "cnts": [], "tot_h": 35093, "o200_c": 103, "o400_c": 55, "u10_c": 34296, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-27", "price": 240.5, "pcts": [1.1, 13.71, 4.6, 2.33, 2.26, 1.91, 1.61, 1.33, 5.0, 7.37, 11.22, 8.42, 3.38, 4.4, 31.3], "cnts": [], "tot_h": 35204, "o200_c": 101, "o400_c": 54, "u10_c": 34406, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-12-04", "price": 244.0, "pcts": [1.09, 13.64, 4.62, 2.34, 2.27, 1.8, 1.7, 1.44, 5.06, 6.74, 11.76, 8.06, 5.06, 2.88, 31.48], "cnts": [], "tot_h": 35165, "o200_c": 103, "o400_c": 54, "u10_c": 34368, "has_exact_cnts": false, "base_cnt_est": true}];
+const RAW = [{"date": "2026-06-12", "price": 278.0, "pcts": [1.21, 16.82, 5.55, 2.59, 2.32, 2.37, 2.37, 1.43, 4.88, 7.55, 8.42, 9.31, 3.68, 3.76, 27.67], "cnts": [], "tot_h": 38100, "o200_c": 90, "o400_c": 54, "u10_c": 35871, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-06-18", "price": 300.5, "pcts": [1.23, 16.94, 5.46, 2.65, 2.42, 2.48, 2.23, 1.43, 4.92, 7.92, 9.1, 7.77, 1.73, 5.92, 27.73], "cnts": [], "tot_h": 38322, "o200_c": 89, "o400_c": 50, "u10_c": 36082, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-06-26", "price": 311.0, "pcts": [1.23, 16.28, 5.22, 2.48, 2.15, 2.38, 1.96, 1.35, 4.81, 8.19, 9.53, 7.62, 3.58, 4.52, 28.62], "cnts": [], "tot_h": 38086, "o200_c": 92, "o400_c": 52, "u10_c": 37313, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-03", "price": 334.0, "pcts": [1.25, 16.03, 5.06, 2.51, 2.21, 2.34, 1.96, 1.28, 4.99, 8.31, 9.61, 7.8, 4.04, 3.82, 28.71], "cnts": [], "tot_h": 38071, "o200_c": 92, "o400_c": 52, "u10_c": 37288, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-09", "price": 363.0, "pcts": [1.18, 14.33, 4.66, 2.35, 1.99, 2.09, 1.87, 1.37, 4.74, 8.22, 10.55, 9.49, 3.44, 5.38, 28.25], "cnts": [], "tot_h": 36441, "o200_c": 99, "o400_c": 55, "u10_c": 35636, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-17", "price": 286.0, "pcts": [1.18, 14.59, 4.82, 2.32, 2.1, 2.2, 1.81, 1.36, 4.87, 7.8, 10.91, 10.32, 2.71, 4.52, 28.42], "cnts": [], "tot_h": 36437, "o200_c": 101, "o400_c": 55, "u10_c": 35643, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-24", "price": 294.0, "pcts": [1.17, 14.44, 4.75, 2.28, 2.14, 2.23, 1.64, 1.38, 4.84, 7.99, 11.38, 9.45, 3.85, 3.01, 29.37], "cnts": [], "tot_h": 36182, "o200_c": 102, "o400_c": 54, "u10_c": 35388, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-07-31", "price": 266.5, "pcts": [1.16, 14.53, 4.8, 2.34, 2.17, 2.22, 1.66, 1.24, 5.08, 7.96, 11.42, 9.54, 3.37, 3.01, 29.45], "cnts": [], "tot_h": 36094, "o200_c": 101, "o400_c": 53, "u10_c": 35305, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-07", "price": 310.5, "pcts": [1.14, 14.26, 4.75, 2.25, 2.12, 2.18, 1.61, 1.2, 4.87, 8.14, 11.91, 8.68, 3.42, 3.79, 29.6], "cnts": [], "tot_h": 35762, "o200_c": 102, "o400_c": 52, "u10_c": 34971, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-14", "price": 306.0, "pcts": [1.13, 14.04, 4.74, 2.2, 2.07, 2.13, 1.76, 1.2, 4.9, 8.25, 11.59, 8.37, 5.2, 3.01, 29.34], "cnts": [], "tot_h": 35558, "o200_c": 102, "o400_c": 53, "u10_c": 34766, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-21", "price": 296.0, "pcts": [1.16, 14.42, 4.78, 2.31, 2.12, 2.14, 1.75, 1.24, 5.1, 8.04, 10.42, 7.81, 5.96, 5.28, 27.39], "cnts": [], "tot_h": 35888, "o200_c": 99, "o400_c": 55, "u10_c": 35100, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-08-28", "price": 296.0, "pcts": [1.17, 14.34, 4.77, 2.34, 2.15, 2.14, 1.7, 1.28, 4.76, 8.58, 10.87, 7.8, 3.89, 3.78, 30.38], "cnts": [], "tot_h": 35860, "o200_c": 99, "o400_c": 53, "u10_c": 35071, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-04", "price": 293.5, "pcts": [1.17, 14.42, 4.72, 2.36, 2.17, 2.14, 1.67, 1.35, 4.9, 8.99, 10.43, 7.35, 4.53, 3.01, 30.71], "cnts": [], "tot_h": 35928, "o200_c": 96, "o400_c": 52, "u10_c": 35138, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-11", "price": 277.5, "pcts": [1.16, 14.6, 4.8, 2.41, 2.17, 2.12, 1.57, 1.38, 4.94, 8.06, 11.86, 7.35, 3.45, 4.59, 29.45], "cnts": [], "tot_h": 35976, "o200_c": 101, "o400_c": 51, "u10_c": 35191, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-18", "price": 281.0, "pcts": [1.16, 14.63, 4.79, 2.4, 2.21, 2.13, 1.62, 1.35, 5.07, 7.25, 12.82, 6.98, 3.52, 4.54, 29.44], "cnts": [], "tot_h": 35918, "o200_c": 104, "o400_c": 50, "u10_c": 35135, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-09-24", "price": 283.5, "pcts": [1.17, 14.56, 4.74, 2.4, 2.19, 2.05, 1.62, 1.35, 5.08, 7.13, 12.72, 7.87, 4.09, 3.73, 29.23], "cnts": [], "tot_h": 35802, "o200_c": 105, "o400_c": 52, "u10_c": 35019, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-02", "price": 291.0, "pcts": [1.16, 14.55, 4.72, 2.43, 2.14, 2.05, 1.54, 1.42, 5.0, 7.33, 12.75, 8.38, 3.5, 3.7, 29.26], "cnts": [], "tot_h": 35749, "o200_c": 105, "o400_c": 52, "u10_c": 34966, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-08", "price": 291.0, "pcts": [1.16, 14.44, 4.73, 2.4, 2.14, 1.99, 1.48, 1.46, 4.72, 7.73, 12.76, 8.81, 2.93, 3.73, 29.45], "cnts": [], "tot_h": 35653, "o200_c": 105, "o400_c": 52, "u10_c": 34869, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-16", "price": 302.0, "pcts": [1.13, 13.93, 4.59, 2.41, 2.11, 1.79, 1.6, 1.51, 4.88, 7.12, 12.7, 9.45, 2.95, 3.75, 30.0], "cnts": [], "tot_h": 35218, "o200_c": 107, "o400_c": 54, "u10_c": 34427, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-22", "price": 294.5, "pcts": [1.12, 13.69, 4.54, 2.35, 2.18, 1.81, 1.54, 1.5, 5.07, 7.3, 12.02, 9.85, 3.0, 3.75, 30.22], "cnts": [], "tot_h": 34975, "o200_c": 105, "o400_c": 55, "u10_c": 34182, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-10-30", "price": 288.5, "pcts": [1.11, 13.64, 4.51, 2.34, 2.18, 1.83, 1.64, 1.36, 5.0, 7.52, 12.32, 7.96, 4.67, 3.75, 30.1], "cnts": [], "tot_h": 34849, "o200_c": 106, "o400_c": 54, "u10_c": 34057, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-06", "price": 246.5, "pcts": [1.09, 13.77, 4.55, 2.29, 2.28, 1.75, 1.67, 1.28, 4.81, 7.77, 12.0, 8.7, 4.13, 3.77, 30.06], "cnts": [], "tot_h": 34952, "o200_c": 105, "o400_c": 55, "u10_c": 34161, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-13", "price": 255.5, "pcts": [1.09, 13.8, 4.55, 2.26, 2.25, 1.83, 1.66, 1.28, 4.73, 7.39, 12.27, 8.26, 4.68, 3.77, 30.11], "cnts": [], "tot_h": 34998, "o200_c": 106, "o400_c": 55, "u10_c": 34207, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-20", "price": 237.5, "pcts": [1.1, 13.74, 4.55, 2.33, 2.26, 1.83, 1.66, 1.28, 4.84, 7.58, 11.38, 8.34, 4.15, 4.45, 30.46], "cnts": [], "tot_h": 35093, "o200_c": 103, "o400_c": 55, "u10_c": 34299, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-11-27", "price": 240.5, "pcts": [1.1, 13.71, 4.6, 2.33, 2.26, 1.91, 1.61, 1.33, 5.0, 7.37, 11.22, 8.42, 3.38, 4.4, 31.3], "cnts": [], "tot_h": 35204, "o200_c": 101, "o400_c": 54, "u10_c": 34408, "has_exact_cnts": false, "base_cnt_est": true}, {"date": "2026-12-04", "price": 244.0, "pcts": [1.09, 13.64, 4.62, 2.34, 2.27, 1.8, 1.7, 1.44, 5.06, 6.74, 11.76, 8.06, 5.06, 2.88, 31.48], "cnts": [], "tot_h": 35165, "o200_c": 103, "o400_c": 54, "u10_c": 34368, "has_exact_cnts": false, "base_cnt_est": false}, {"date": "2026-12-11", "price": 240.5, "pcts": [1.09, 13.57, 4.63, 2.33, 2.23, 1.81, 1.75, 1.44, 5.12, 6.88, 11.18, 7.87, 6.3, 2.21, 31.52], "cnts": [], "tot_h": 35185, "o200_c": 102, "o400_c": 55, "u10_c": 34386, "has_exact_cnts": false, "base_cnt_est": false}, {"date": "2026-12-18", "price": 252.0, "pcts": [1.08, 13.54, 4.65, 2.36, 2.24, 1.94, 1.7, 1.37, 4.91, 7.48, 11.7, 8.23, 4.03, 2.18, 32.52], "cnts": [24257, 9401, 726, 223, 148, 93, 58, 36, 82, 64, 49, 21, 7, 3, 22], "tot_h": 35190, "o200_c": 102, "o400_c": 0, "u10_c": 34384, "has_exact_cnts": true, "base_cnt_est": false}, {"date": "2026-12-24", "price": 256.5, "pcts": [1.08, 13.42, 4.66, 2.3, 2.21, 1.85, 1.79, 1.37, 5.04, 7.41, 11.49, 8.54, 4.03, 2.18, 32.54], "cnts": [24261, 9287, 724, 218, 146, 89, 61, 36, 84, 62, 48, 22, 7, 3, 22], "tot_h": 35070, "o200_c": 102, "o400_c": 0, "u10_c": 34272, "has_exact_cnts": true, "base_cnt_est": false}];
 let curMode = 'pct';
-let curBig = 200;
-let curSmall = 10;
+let curBig = 100;
+let curSmall = 50;
 let chartInstance = null;
 
 // 15 級距索引: 0:<1, 1:1-5, 2:5-10, 3:10-15, 4:15-20, 5:20-30, 6:30-40, 7:40-50, 8:50-100, 9:100-200, 10:200-400, 11:400-600, 12:600-800, 13:800-1000, 14:>1000
-const BIG_START = { 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
+const BIG_START = { 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
 const SMALL_END = { 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 };
 
 function calcRow(item) {
@@ -151,6 +161,13 @@ function calcRow(item) {
             } else if (curBig === 400 && item.o400_c > 0) {
                 bigVal = item.o400_c;
                 bigEst = false;
+            } else if (curBig < 200 && item.o200_c > 0) {
+                let pctSum = 0;
+                for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
+                let pct200 = 0;
+                for (let i = 10; i < 15; i++) pct200 += (item.pcts[i] || 0);
+                bigVal = pct200 > 0 ? Math.round(item.o200_c * (pctSum / pct200)) : item.o200_c;
+                bigEst = true;
             } else {
                 let pctSum = 0;
                 for (let i = bs; i < 15; i++) pctSum += (item.pcts[i] || 0);
@@ -173,7 +190,34 @@ function calcRow(item) {
     return { date: item.date, price: item.price, big: bigVal, small: smallVal, bigEst, smallEst };
 }
 
+function renderTierDeltas() {
+    const box = document.getElementById('tier-delta-grid');
+    if (!box || !RAW.length) return;
+    const last = RAW[RAW.length - 1].pcts || [];
+    const w4Idx = RAW.length >= 5 ? RAW.length - 5 : 0;
+    const prev = RAW[w4Idx].pcts || [];
+    const buckets = [
+        ['>1000張', 14, 15], ['400~1000張', 11, 14], ['200~400張', 10, 11],
+        ['50~200張', 8, 10], ['10~50張', 3, 8], ['<10張', 0, 3],
+    ];
+    let html = '';
+    buckets.forEach(([lbl, s, e]) => {
+        let nowV = 0, prevV = 0;
+        for (let i = s; i < e; i++) { nowV += (last[i] || 0); prevV += (prev[i] || 0); }
+        const diff = Math.round((nowV - prevV) * 100) / 100;
+        const c = diff > 0 ? '#dc2626' : (diff < 0 ? '#16a34a' : '#64748b');
+        const bg = diff > 0 ? '#fef2f2' : (diff < 0 ? '#ecfdf5' : '#f1f5f9');
+        html += `<div style="background:${bg};border-radius:7px;padding:5px 6px;text-align:center;">
+            <div style="font-size:0.7rem;color:#475569;font-weight:600;">${lbl}</div>
+            <div style="font-size:0.82rem;font-weight:800;color:${c};">${diff > 0 ? '+' : ''}${diff.toFixed(2)}%</div>
+            <div style="font-size:0.66rem;color:#64748b;">現 ${nowV.toFixed(1)}%</div>
+        </div>`;
+    });
+    box.innerHTML = html;
+}
+
 function renderAll() {
+    renderTierDeltas();
     const series = RAW.map(calcRow);
     const dates = series.map(s => s.date.slice(2).replace('-', '/'));
     const bigArr = series.map(s => s.big);
@@ -237,7 +281,7 @@ function renderAll() {
         series: [
             { name: '大戶', type: 'line', data: bigArr, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2.5 }, symbol: 'none' },
             { name: '散戶', type: 'line', yAxisIndex: 1, data: smallArr, itemStyle: { color: '#06b6d4' }, lineStyle: { width: 2.5 }, symbol: 'none' },
-            { name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2 }, symbol: 'none' }
+            { name: '股價', type: 'line', yAxisIndex: 2, data: priceArr, itemStyle: { color: '#2563eb' }, lineStyle: { width: 2, type: 'dashed', color: '#2563eb' }, symbol: 'none' }
         ]
     }, true);
 }

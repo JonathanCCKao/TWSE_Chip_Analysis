@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台股潛力股籌碼掃描週報 - 2026-12-24</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></scr' + 'ipt>');
+        }
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; background:#f1f5f9; color:#0f172a; margin:0; padding:20px 12px; line-height:1.55; }
+        .container { max-width: 1120px; margin: 0 auto; }
+        .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color:#fff; padding:24px 28px; border-radius:14px; margin-bottom:20px; box-shadow:0 4px 14px rgba(15,23,42,0.12); }
+        .hero h1 { margin:0 0 8px 0; font-size:1.55rem; }
+        .hero-meta { font-size:0.9rem; color:#cbd5e1; margin-bottom:12px; }
+        .etf-header-pill { display:inline-block; background:rgba(255,255,255,0.14); padding:4px 10px; border-radius:20px; font-size:0.8rem; margin:3px 6px 3px 0; }
+        .card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:20px; margin-bottom:20px; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+        .card-title { font-size:1.12rem; font-weight:700; margin:0 0 14px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:10px; }
+        .kpi-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px; }
+        .kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; }
+        .kpi-label { font-size:0.78rem; color:#64748b; }
+        .kpi-val { font-size:1.25rem; font-weight:800; margin-top:4px; }
+        table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+        th, td { padding:10px 8px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+        th { background:#f8fafc; color:#475569; font-weight:700; text-align:left; font-size:0.82rem; }
+        .table-wrap { overflow-x:auto; }
+        .val-red { color:#dc2626; }
+        .val-green { color:#16a34a; }
+        .val-warn { color:#d97706; font-weight:700; }
+        .etf-pill { display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:1px 6px; border-radius:4px; font-size:0.72rem; margin-right:3px; }
+        .badge { display:inline-block; padding:3px 8px; border-radius:6px; font-size:0.76rem; font-weight:700; }
+        .badge-up { background:#fef2f2; color:#dc2626; border:1px solid #fecaca; }
+        .badge-base { background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; }
+        .badge-cons { background:#f8fafc; color:#475569; border:1px solid #cbd5e1; }
+        .score-pill { display:inline-block; background:#1e3a8a; color:#fff; font-weight:800; padding:3px 10px; border-radius:14px; font-size:0.85rem; }
+        .stock-link { color:#0f172a; text-decoration:none; border-bottom:1px dashed #94a3b8; transition:color 0.15s, border-color 0.15s; }
+        .stock-link:hover { color:#2563eb; border-bottom-color:#2563eb; }
+        .hs-icon-link { display:inline-block; margin-left:6px; font-size:0.82rem; text-decoration:none; opacity:0.8; transition:opacity 0.15s, transform 0.15s; }
+        .hs-icon-link:hover { opacity:1; transform:scale(1.15); }
+        .charts-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:16px; }
+        .chart-card { border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; }
+        .chart-card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+        .filterbar { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+        .fbtn { border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:999px; padding:5px 12px; font-size:0.8rem; font-weight:700; cursor:pointer; }
+        .fbtn.active { background:#0f172a; color:#fff; border-color:#0f172a; }
+        .fbtn.tdcc-toggle.active { background:#b91c1c; border-color:#b91c1c; color:#fff; }
+        .captag { font-size:0.65rem; font-weight:700; padding:1px 5px; border-radius:4px; }
+        .cap-sm { background:#fee2e2; color:#b91c1c; }
+        .cap-md { background:#eff6ff; color:#1d4ed8; }
+        .cap-lg { background:#f1f5f9; color:#64748b; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="hero">
+        <h1>🔍 台股潛力股籌碼掃描週報（右側轉強 ✕ 大盤月線濾網 ✕ 大戶吸籌）</h1>
+        <div class="hero-meta">
+            集保基準週：<strong>2026-12-24</strong> ｜ 選股池總計：<strong>253 檔</strong>（已排除前20大權值，月度檢視：2026-12） ｜ 本週右側嚴選：<strong>4 檔</strong>
+        </div>
+        <div><span class="etf-header-pill"><strong>00981A</strong> 主動統一台股增長 (41檔)</span> <span class="etf-header-pill"><strong>00406A</strong> 主動中信台灣收益 (58檔)</span> <span class="etf-header-pill"><strong>00403A</strong> 主動統一升級50 (44檔)</span> <span class="etf-header-pill"><strong>00991A</strong> 主動復華未來50 (38檔)</span> <span class="etf-header-pill"><strong>00992A</strong> 主動群益科技創新 (42檔)</span> <span class="etf-header-pill"><strong>00982A</strong> 主動群益台灣強棒 (54檔)</span> <span class="etf-header-pill"><strong>00400A</strong> 主動國泰動能高息 (50檔)</span> <span class="etf-header-pill"><strong>00985A</strong> 主動野村台灣50 (44檔)</span> <span class="etf-header-pill"><strong>00980A</strong> 主動野村臺灣優選 (43檔)</span> <span class="etf-header-pill"><strong>00984A</strong> 主動安聯台灣高息 (66檔)</span> <span class="etf-header-pill"><strong>00944</strong> 野村臺灣趨勢動能高息 (49檔)</span> <span class="etf-header-pill"><strong>00733</strong> 富邦臺灣中小 (50檔)</span> <span class="etf-header-pill"><strong>00713</strong> 元大台灣高息低波 (49檔)</span> <span class="etf-header-pill"><strong>00918</strong> 大華優利高填息30 (29檔)</span> <span class="etf-header-pill"><strong>00929</strong> 復華台灣科技優息 (50檔)</span> <span class="etf-header-pill"><strong>0056</strong> 元大高股息 (40檔)</span> <span class="etf-header-pill"><strong>00919</strong> 群益台灣精選高息 (48檔)</span></div>
+    </div>
+
+    <div style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;padding:12px 16px;border-radius:10px;margin-bottom:18px;font-weight:700;">🔴 大盤多空濾網警示：0050 收盤 87.05 元低於 20MA（91.5 元，乖離 -4.86%）— 處於月線下修正期，建議暫停新開倉（本週清單僅供觀察，不主動連動至平日日報）。</div>
+
+    <div class="card">
+        <div class="card-title">📊 策略量化回測績效驗證（B1：17 ETF ＋ 高息護欄 ＋ 大盤站上月線濾網，T+3週主出場）</div>
+        <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-label">歷史觸發訊號總數</div><div class="kpi-val">44 次</div></div>
+            <div class="kpi"><div class="kpi-label">⭐ T+3週 (15D) 勝率</div><div class="kpi-val val-red">65.1%</div></div>
+            <div class="kpi"><div class="kpi-label">⭐ T+3週 均報酬 / PF</div><div class="kpi-val val-red">+8.42% / 6.13</div></div>
+            <div class="kpi"><div class="kpi-label">T+4週 (20D) 勝率 / 均報酬</div><div class="kpi-val">58.1% / +8.78%</div></div>
+            <div class="kpi"><div class="kpi-label">T+8週 (40D) 勝率 / 均報酬</div><div class="kpi-val">51.2% / +0.27%</div></div>
+            <div class="kpi"><div class="kpi-label">3週持有 平均/極端最大回檔</div><div class="kpi-val val-green">-3.0% / -15.8%</div></div>
+        </div>
+        <div id="bt_perf_chart" style="width:100%;height:240px;margin-bottom:16px;"></div>
+        
+    <script>
+    (function initBtChart(retry) {
+        var dom = document.getElementById('bt_perf_chart');
+        if (!dom) return;
+        if (typeof echarts === 'undefined') {
+            if ((retry || 0) < 15) setTimeout(function(){ initBtChart((retry||0)+1); }, 200);
+            return;
+        }
+        var ch = echarts.init(dom);
+        ch.setOption({
+            animation: false,
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['勝率 (%)', '平均報酬 (%)'], top: 0 },
+            grid: { left: 45, right: 45, top: 34, bottom: 26 },
+            xAxis: { type: 'category', data: ['T+2週 (10D)', 'T+3週 (15D)', 'T+4週 (20D)', 'T+8週 (40D)'] },
+            yAxis: [
+                { type: 'value', name: '勝率%', min: 0, max: 100 },
+                { type: 'value', name: '報酬%' }
+            ],
+            series: [
+                { name: '勝率 (%)', type: 'bar', barWidth: 36, data: [61.4, 65.1, 58.1, 51.2], itemStyle: { color: '#2563eb', borderRadius: [6,6,0,0] } },
+                { name: '平均報酬 (%)', type: 'line', yAxisIndex: 1, data: [5.47, 8.42, 8.78, 0.27], itemStyle: { color: '#dc2626' }, lineStyle: { width: 3 } }
+            ]
+        });
+        window.addEventListener('resize', function(){ ch.resize(); });
+    })();
+    </script>
+    
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>觸發週</th><th>標的</th><th style="text-align:right;">T+1開盤進場</th><th style="text-align:right;">T+2週</th><th style="text-align:right;">⭐ T+3週</th><th style="text-align:right;">T+4週</th><th style="text-align:right;">T+8週</th><th style="text-align:right;">3W最大回檔</th></tr></thead>
+                <tbody>
+        <tr>
+            <td>2026-12-04</td>
+            <td><strong><a href="stock_3293.html" class="stock-link" title="查看 3293 鈊象 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3293 鈊象 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3293" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3293 鈊象 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">795.0</td>
+            <td style="text-align:right;">+2.8%</td>
+            <td style="text-align:right;" class="val-green"><strong>—</strong></td>
+            <td style="text-align:right;" class="val-green">—</td>
+            <td style="text-align:right;">—</td>
+            <td style="text-align:right;color:#64748b;">-1.3%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-10-08</td>
+            <td><strong><a href="stock_1605.html" class="stock-link" title="查看 1605 華新 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1605 華新 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1605" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1605 華新 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">39.4</td>
+            <td style="text-align:right;">-6.1%</td>
+            <td style="text-align:right;" class="val-green"><strong>-4.6%</strong></td>
+            <td style="text-align:right;" class="val-green">-15.4%</td>
+            <td style="text-align:right;">-28.1%</td>
+            <td style="text-align:right;color:#64748b;">-8.8%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-10-08</td>
+            <td><strong><a href="stock_6664.html" class="stock-link" title="查看 6664 群翊 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6664 群翊 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6664" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6664 群翊 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">374.0</td>
+            <td style="text-align:right;">-11.8%</td>
+            <td style="text-align:right;" class="val-green"><strong>-15.5%</strong></td>
+            <td style="text-align:right;" class="val-green">-25.1%</td>
+            <td style="text-align:right;">-30.5%</td>
+            <td style="text-align:right;color:#64748b;">-15.8%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-10-08</td>
+            <td><strong><a href="stock_4566.html" class="stock-link" title="查看 4566 時碩工業 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">4566 時碩工業 ↗</a><a href="https://histock.tw/stock/large.aspx?no=4566" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 4566 時碩工業 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">76.5</td>
+            <td style="text-align:right;">+10.3%</td>
+            <td style="text-align:right;" class="val-red"><strong>+10.8%</strong></td>
+            <td style="text-align:right;" class="val-green">-1.3%</td>
+            <td style="text-align:right;">-13.6%</td>
+            <td style="text-align:right;color:#64748b;">-2.8%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-10-02</td>
+            <td><strong><a href="stock_3293.html" class="stock-link" title="查看 3293 鈊象 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3293 鈊象 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3293" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3293 鈊象 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">797.0</td>
+            <td style="text-align:right;">-2.9%</td>
+            <td style="text-align:right;" class="val-green"><strong>-0.1%</strong></td>
+            <td style="text-align:right;" class="val-green">-2.5%</td>
+            <td style="text-align:right;">+2.6%</td>
+            <td style="text-align:right;color:#64748b;">-2.9%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-09-24</td>
+            <td><strong><a href="stock_2376.html" class="stock-link" title="查看 2376 技嘉 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2376 技嘉 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2376" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2376 技嘉 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">364.5</td>
+            <td style="text-align:right;">-2.5%</td>
+            <td style="text-align:right;" class="val-green"><strong>-2.6%</strong></td>
+            <td style="text-align:right;" class="val-green">-0.6%</td>
+            <td style="text-align:right;">-28.4%</td>
+            <td style="text-align:right;color:#64748b;">-4.8%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-09-24</td>
+            <td><strong><a href="stock_2441.html" class="stock-link" title="查看 2441 超豐 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2441 超豐 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2441" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2441 超豐 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">122.5</td>
+            <td style="text-align:right;">+4.5%</td>
+            <td style="text-align:right;" class="val-green"><strong>-8.2%</strong></td>
+            <td style="text-align:right;" class="val-green">-5.7%</td>
+            <td style="text-align:right;">-24.6%</td>
+            <td style="text-align:right;color:#64748b;">-8.2%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-09-24</td>
+            <td><strong><a href="stock_2527.html" class="stock-link" title="查看 2527 宏璟 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2527 宏璟 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2527" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2527 宏璟 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">48.2</td>
+            <td style="text-align:right;">+7.9%</td>
+            <td style="text-align:right;" class="val-green"><strong>-1.6%</strong></td>
+            <td style="text-align:right;" class="val-red">+2.0%</td>
+            <td style="text-align:right;">-24.0%</td>
+            <td style="text-align:right;color:#64748b;">-1.6%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-09-11</td>
+            <td><strong><a href="stock_3264.html" class="stock-link" title="查看 3264 欣銓 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3264 欣銓 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3264" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3264 欣銓 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">225.0</td>
+            <td style="text-align:right;">+7.3%</td>
+            <td style="text-align:right;" class="val-red"><strong>+9.3%</strong></td>
+            <td style="text-align:right;" class="val-red">+23.6%</td>
+            <td style="text-align:right;">-17.3%</td>
+            <td style="text-align:right;color:#64748b;">-1.8%</td>
+        </tr>
+        
+        <tr>
+            <td>2026-09-11</td>
+            <td><strong><a href="stock_2855.html" class="stock-link" title="查看 2855 統一證 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2855 統一證 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2855" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2855 統一證 大戶籌碼圖表">📊</a></strong></td>
+            <td style="text-align:right;">51.4</td>
+            <td style="text-align:right;">+8.0%</td>
+            <td style="text-align:right;" class="val-red"><strong>+13.8%</strong></td>
+            <td style="text-align:right;" class="val-red">+17.1%</td>
+            <td style="text-align:right;">-3.1%</td>
+            <td style="text-align:right;color:#64748b;">0.2%</td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="filterbar" id="scFilterBar">
+        <span style="font-size:0.8rem;font-weight:700;color:#334155;">📏 股本篩選：</span>
+        <button type="button" class="fbtn active" data-capmax="99999" onclick="setScCap(this)">全部股本</button>
+        <button type="button" class="fbtn" data-capmax="15" onclick="setScCap(this)">🔥 ≤15億（輕股本）</button>
+        <button type="button" class="fbtn" data-capmax="35" onclick="setScCap(this)">⭐ ≤35億（中小）</button>
+        <button type="button" class="fbtn tdcc-toggle" onclick="toggleScTdcc(this)">🏆 只看鐵板保護／轉折吸籌</button>
+        <span id="scFilterCount" style="margin-left:auto;font-size:0.78rem;color:#64748b;font-weight:600;"></span>
+    </div>
+
+    <div class="card">
+        <div class="card-title">🏆 本週嚴選潛力股排行榜（右側轉強 ＋ 26W 籌碼保護 ＋ 營收動能 ＋ 關鍵分點驗證）</div>
+        <div style="font-size:0.83rem;color:#475569;margin:-4px 0 12px 0;">
+            🔥 <strong>本週熱門族群集中度</strong>：半導體業 (4檔) ｜ 電腦及週邊設備業 (3檔) ｜ 食品工業 (2檔) ｜ 其他 (2檔)
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">潛力評分</th>
+                    </tr>
+                </thead>
+                <tbody>
+        <tr class="sc-filter-row" data-cap="16.00" data-tdcc="solid">
+            <td><strong>#1</strong></td>
+            <td><strong><a href="stock_1232.html" class="stock-link" title="查看 1232 大統益 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1232 大統益 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1232" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1232 大統益 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">食品工業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00713 <small>(0.1%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +42.0% / MoM +4.2%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🔥量比價先行</span> <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>16.0億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>174.0</strong><br><small style="color:#64748b;">60MA乖離 +7.2%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>79.5%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.89% (連6週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>18.2%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.97% (連3週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-3.9%)</small></td>
+            <td style="text-align:right;">1.63x<br><small style="color:#64748b;">扣當沖 227張</small></td>
+            <td style="text-align:right;" class="">30.3%</td>
+            <td style="text-align:center;"><span class="score-pill">97</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="13.94" data-tdcc="solid">
+            <td><strong>#2</strong></td>
+            <td><strong><a href="stock_6670.html" class="stock-link" title="查看 6670 復盛應用 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6670 復盛應用 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6670" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6670 復盛應用 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">運動休閒</span> <br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.4%)</small></span> <span class="etf-pill">00919 <small>(0.5%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +20.5% / MoM +22.8%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span> <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🎯買底神手</span> <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">💎CB潛在作價</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>13.9億</strong><br><span class="captag cap-sm">輕量</span></td>
+            <td style="text-align:right;"><strong>290.0</strong><br><small style="color:#64748b;">60MA乖離 +7.3%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>88.9%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.92% (連6週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>8.1%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.75% (連6週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-10.2%)</small></td>
+            <td style="text-align:right;">1.18x<br><small style="color:#64748b;">扣當沖 169張</small></td>
+            <td style="text-align:right;" class="">26.2%</td>
+            <td style="text-align:center;"><span class="score-pill">96</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="29.58" data-tdcc="solid">
+            <td><strong>#3</strong></td>
+            <td><strong><a href="stock_9939.html" class="stock-link" title="查看 9939 宏全 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">9939 宏全 ↗</a><a href="https://histock.tw/stock/large.aspx?no=9939" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 9939 宏全 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">其他</span> <br><div style="margin-top:4px;"><span class="etf-pill">00400A <small>(0.1%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">🚀營收年高增 YoY +24.0% / MoM -1.7%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span> <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">💎CB潛在作價</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>29.6億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>138.0</strong><br><small style="color:#64748b;">60MA乖離 +11.5%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>68.0%</strong><br><small style="color:#64748b;">&gt;200張｜4W +1.34% (連3週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>31.9%</strong><br><small style="color:#64748b;">&lt;200張｜4W -1.34% (連3週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-3.0%)</small></td>
+            <td style="text-align:right;">1.88x<br><small style="color:#64748b;">扣當沖 904張</small></td>
+            <td style="text-align:right;" class="">18.9%</td>
+            <td style="text-align:center;"><span class="score-pill">94</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="59.15" data-tdcc="neutral">
+            <td><strong>#4</strong></td>
+            <td><strong><a href="stock_1319.html" class="stock-link" title="查看 1319 東陽 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1319 東陽 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1319" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1319 東陽 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">汽車工業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00981A <small>(0.0%)</small></span> <span class="etf-pill">00919 <small>(0.4%)</small></span></div><div style="font-size:0.74rem;color:#16a34a;margin-top:2px;"> YoY -0.7% / MoM +10.5%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🔥量比價先行</span> <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">⚡V型2W急加速</span> <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>59.1億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>76.0</strong><br><small style="color:#64748b;">60MA乖離 +2.4%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>81.8%</strong><br><small style="color:#64748b;">&gt;200張｜4W +0.37% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>18.1%</strong><br><small style="color:#64748b;">&lt;200張｜4W -0.38% (連2週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;">➖ 籌碼中性</span><br><small style="color:#64748b;">大戶位階45%<br>散戶人5%(-1.2%)</small></td>
+            <td style="text-align:right;">1.62x<br><small style="color:#64748b;">扣當沖 753張</small></td>
+            <td style="text-align:right;" class="">32.9%</td>
+            <td style="text-align:center;"><span class="score-pill">68</span></td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">📈 Top 潛力股近 12 週「大戶 vs 散戶」籌碼剪刀差趨勢圖</div>
+        <div class="charts-grid">
+        <div class="chart-card">
+            <div class="chart-card-head">
+                <strong><a href="stock_1232.html" class="stock-link" title="查看 1232 大統益 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1232 大統益 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1232" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1232 大統益 大戶籌碼圖表">📊</a></strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 97</span>
+            </div>
+            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
+                ⚡中高價(150~500元) >100/<50張 ｜ 股本 16.0億 ｜ 🏆 鐵板保護 ｜ 🚀 初升段剛轉強 ｜ 大戶4W +0.89%
+            </div>
+            <div id="disp_mini_1232" style="width:100%;height:220px;"></div>
+        </div>
+        
+        <div class="chart-card">
+            <div class="chart-card-head">
+                <strong><a href="stock_6670.html" class="stock-link" title="查看 6670 復盛應用 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6670 復盛應用 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6670" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6670 復盛應用 大戶籌碼圖表">📊</a></strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 96</span>
+            </div>
+            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
+                ⚡中高價(150~500元) >100/<50張 ｜ 股本 13.9億 ｜ 🏆 鐵板保護 ｜ 🚀 初升段剛轉強 ｜ 大戶4W +0.92%
+            </div>
+            <div id="disp_mini_6670" style="width:100%;height:220px;"></div>
+        </div>
+        
+        <div class="chart-card">
+            <div class="chart-card-head">
+                <strong><a href="stock_9939.html" class="stock-link" title="查看 9939 宏全 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">9939 宏全 ↗</a><a href="https://histock.tw/stock/large.aspx?no=9939" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 9939 宏全 大戶籌碼圖表">📊</a></strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 94</span>
+            </div>
+            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
+                ⚡中低價(50~150元) >200/<200張 ｜ 股本 29.6億 ｜ 🏆 鐵板保護 ｜ 🚀 初升段剛轉強 ｜ 大戶4W +1.34%
+            </div>
+            <div id="disp_mini_9939" style="width:100%;height:220px;"></div>
+        </div>
+        
+        <div class="chart-card">
+            <div class="chart-card-head">
+                <strong><a href="stock_1319.html" class="stock-link" title="查看 1319 東陽 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1319 東陽 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1319" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1319 東陽 大戶籌碼圖表">📊</a></strong>
+                <span class="score-pill" style="font-size:0.78rem;">評分 68</span>
+            </div>
+            <div style="font-size:0.78rem;color:#64748b;margin-bottom:6px;">
+                ⚡中低價(50~150元) >200/<200張 ｜ 股本 59.1億 ｜ ➖ 籌碼中性 ｜ 🚀 初升段剛轉強 ｜ 大戶4W +0.37%
+            </div>
+            <div id="disp_mini_1319" style="width:100%;height:220px;"></div>
+        </div>
+        </div><script>
+        (function init_disp_mini_1232(retry) {
+            var dom = document.getElementById('disp_mini_1232');
+            if (!dom) return;
+            if (typeof echarts === 'undefined') {
+                if ((retry || 0) < 15) setTimeout(function(){ init_disp_mini_1232((retry||0)+1); }, 200);
+                return;
+            }
+            var ch = echarts.init(dom);
+            ch.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                legend: { data: ['>100張大戶%', '<50張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
+                grid: { left: 38, right: 38, top: 28, bottom: 24 },
+                xAxis: { type: 'category', data: ["10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18", "12-24"], axisLabel: { fontSize: 10 } },
+                yAxis: [
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
+                ],
+                series: [
+                    { name: '>100張大戶%', type: 'line', data: [77.76, 77.78, 77.79, 77.74, 78.2, 78.2, 78.44, 78.57, 78.62, 78.97, 79.32, 79.46], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
+                    { name: '<50張散戶%', type: 'line', yAxisIndex: 1, data: [19.78, 19.87, 19.89, 19.89, 19.53, 19.56, 19.35, 19.22, 19.23, 18.83, 18.47, 18.25], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2 } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [154.5, 157.0, 154.0, 157.5, 160.5, 165.0, 159.5, 161.5, 165.5, 176.0, 176.5, 174.0], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2, type: 'dashed', color: '#2563eb' }, symbol: 'circle', symbolSize: 5 }
+                ]
+            });
+            window.addEventListener('resize', function(){ ch.resize(); });
+        })();
+        
+        (function init_disp_mini_6670(retry) {
+            var dom = document.getElementById('disp_mini_6670');
+            if (!dom) return;
+            if (typeof echarts === 'undefined') {
+                if ((retry || 0) < 15) setTimeout(function(){ init_disp_mini_6670((retry||0)+1); }, 200);
+                return;
+            }
+            var ch = echarts.init(dom);
+            ch.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                legend: { data: ['>100張大戶%', '<50張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
+                grid: { left: 38, right: 38, top: 28, bottom: 24 },
+                xAxis: { type: 'category', data: ["10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18", "12-24"], axisLabel: { fontSize: 10 } },
+                yAxis: [
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
+                ],
+                series: [
+                    { name: '>100張大戶%', type: 'line', data: [88.12, 88.18, 87.99, 87.94, 87.87, 87.7, 87.85, 88.02, 88.27, 88.4, 88.72, 88.94], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
+                    { name: '<50張散戶%', type: 'line', yAxisIndex: 1, data: [9.0, 8.94, 9.05, 9.16, 9.02, 9.13, 8.89, 8.86, 8.68, 8.55, 8.24, 8.11], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2 } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [279.0, 270.5, 265.5, 260.5, 254.5, 271.0, 249.5, 267.0, 279.5, 278.0, 292.0, 290.0], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2, type: 'dashed', color: '#2563eb' }, symbol: 'circle', symbolSize: 5 }
+                ]
+            });
+            window.addEventListener('resize', function(){ ch.resize(); });
+        })();
+        
+        (function init_disp_mini_9939(retry) {
+            var dom = document.getElementById('disp_mini_9939');
+            if (!dom) return;
+            if (typeof echarts === 'undefined') {
+                if ((retry || 0) < 15) setTimeout(function(){ init_disp_mini_9939((retry||0)+1); }, 200);
+                return;
+            }
+            var ch = echarts.init(dom);
+            ch.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                legend: { data: ['>200張大戶%', '<200張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
+                grid: { left: 38, right: 38, top: 28, bottom: 24 },
+                xAxis: { type: 'category', data: ["10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18", "12-24"], axisLabel: { fontSize: 10 } },
+                yAxis: [
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
+                ],
+                series: [
+                    { name: '>200張大戶%', type: 'line', data: [67.24, 67.31, 67.25, 67.29, 67.43, 67.08, 66.88, 66.63, 66.39, 66.52, 66.89, 67.97], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
+                    { name: '<200張散戶%', type: 'line', yAxisIndex: 1, data: [32.69, 32.59, 32.67, 32.64, 32.5, 32.83, 33.04, 33.29, 33.54, 33.39, 33.02, 31.95], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2 } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [128.0, 128.0, 127.0, 121.5, 119.5, 121.5, 113.0, 120.0, 123.5, 124.5, 131.5, 138.0], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2, type: 'dashed', color: '#2563eb' }, symbol: 'circle', symbolSize: 5 }
+                ]
+            });
+            window.addEventListener('resize', function(){ ch.resize(); });
+        })();
+        
+        (function init_disp_mini_1319(retry) {
+            var dom = document.getElementById('disp_mini_1319');
+            if (!dom) return;
+            if (typeof echarts === 'undefined') {
+                if ((retry || 0) < 15) setTimeout(function(){ init_disp_mini_1319((retry||0)+1); }, 200);
+                return;
+            }
+            var ch = echarts.init(dom);
+            ch.setOption({
+                animation: false,
+                tooltip: { trigger: 'axis' },
+                legend: { data: ['>200張大戶%', '<200張散戶%', '股價(元)'], top: 0, textStyle: { fontSize: 10 } },
+                grid: { left: 38, right: 38, top: 28, bottom: 24 },
+                xAxis: { type: 'category', data: ["10-08", "10-16", "10-22", "10-30", "11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18", "12-24"], axisLabel: { fontSize: 10 } },
+                yAxis: [
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#dc2626' } },
+                    { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#16a34a' } },
+                    { type: 'value', scale: true, show: false }
+                ],
+                series: [
+                    { name: '>200張大戶%', type: 'line', data: [81.6, 82.33, 82.41, 82.5, 82.56, 81.73, 81.5, 81.43, 81.24, 81.14, 81.32, 81.8], itemStyle: { color: '#dc2626' }, lineStyle: { width: 2.5 } },
+                    { name: '<200張散戶%', type: 'line', yAxisIndex: 1, data: [18.32, 17.57, 17.51, 17.42, 17.37, 18.2, 18.43, 18.5, 18.69, 18.79, 18.62, 18.12], itemStyle: { color: '#16a34a' }, lineStyle: { width: 2 } },
+                    { name: '股價(元)', type: 'line', yAxisIndex: 2, data: [80.8, 83.5, 81.6, 77.7, 75.6, 70.6, 63.7, 67.2, 68.0, 68.5, 73.4, 76.0], itemStyle: { color: '#2563eb' }, lineStyle: { width: 2, type: 'dashed', color: '#2563eb' }, symbol: 'circle', symbolSize: 5 }
+                ]
+            });
+            window.addEventListener('resize', function(){ ch.resize(); });
+        })();
+        </script>
+    </div>
+
+    <div class="card">
+        <div class="card-title">🔄 前期推薦股籌碼健檢（過去 4 週嚴選追蹤與退場紀律）</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>推薦週</th><th>標的</th><th style="text-align:right;">進場價</th><th style="text-align:right;">最新價</th>
+                        <th style="text-align:right;">累計報酬</th><th style="text-align:right;">大戶2W / 月線</th><th>健檢結論</th>
+                    </tr>
+                </thead>
+                <tbody><tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">近 4 週無前期嚴選入圍紀錄可追蹤</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="border-color:#fdba74;">
+        <div class="card-title" style="color:#c2410c;">🚨 地板抄底警報（極端超跌 ＋ 大戶／買底神手低檔承接，僅供搶反彈參考）</div>
+        <div style="font-size:0.82rem;color:#64748b;margin:-6px 0 12px 0;">
+            獨立監控「60MA 負乖離 &le; -10% 或距半年低點 &le; +8%」且大戶低檔吸籌之超跌標的；不混入上方右側主策略與回測統計。
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF</th><th style="text-align:right;">現價 / 超跌位階</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th>
+                        <th>買底神手 / 承接共振</th><th style="text-align:center;">反彈評分</th>
+                    </tr>
+                </thead>
+                <tbody>
+        <tr>
+            <td><strong>#1</strong></td>
+            <td><strong><a href="stock_6226.html" class="stock-link" title="查看 6226 光鼎 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6226 光鼎 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6226" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6226 光鼎 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.2%)</small></span></div></td>
+            <td style="text-align:right;"><strong>20.0</strong><br><small style="color:#16a34a;">60MA -37.3% ｜ 距半年低 +11.1%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>21.5%</strong><br><small style="color:#64748b;">&gt;400張｜4W +1.70% (連0週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>72.8%</strong><br><small style="color:#64748b;">&lt;200張｜4W -1.52%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">77</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#2</strong></td>
+            <td><strong><a href="stock_3094.html" class="stock-link" title="查看 3094 聯傑 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3094 聯傑 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3094" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3094 聯傑 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.2%)</small></span></div></td>
+            <td style="text-align:right;"><strong>31.55</strong><br><small style="color:#16a34a;">60MA -31.0% ｜ 距半年低 +4.6%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>21.7%</strong><br><small style="color:#64748b;">&gt;400張｜4W +0.58% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>71.9%</strong><br><small style="color:#64748b;">&lt;200張｜4W -0.64%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">72</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#3</strong></td>
+            <td><strong><a href="stock_3042.html" class="stock-link" title="查看 3042 晶技 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3042 晶技 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3042" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3042 晶技 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(2.6%)</small></span></div></td>
+            <td style="text-align:right;"><strong>121.0</strong><br><small style="color:#16a34a;">60MA -19.7% ｜ 距半年低 +14.7%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>63.1%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.57% (連0週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>33.8%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.42%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">72</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#4</strong></td>
+            <td><strong><a href="stock_3693.html" class="stock-link" title="查看 3693 營邦 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3693 營邦 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3693" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3693 營邦 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(0.8%)</small></span></div></td>
+            <td style="text-align:right;"><strong>465.0</strong><br><small style="color:#16a34a;">60MA -19.6% ｜ 距半年低 +16.1%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>63.6%</strong><br><small style="color:#64748b;">&gt;50張｜4W +0.42% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>26.7%</strong><br><small style="color:#64748b;">&lt;10張｜4W +0.15%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">71</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#5</strong></td>
+            <td><strong><a href="stock_6834.html" class="stock-link" title="查看 6834 天二科技 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6834 天二科技 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6834" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6834 天二科技 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>92.2</strong><br><small style="color:#16a34a;">60MA -14.1% ｜ 距半年低 +27.9%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>64.6%</strong><br><small style="color:#64748b;">&gt;200張｜4W +1.68% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>35.3%</strong><br><small style="color:#64748b;">&lt;200張｜4W -1.66%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">71</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#6</strong></td>
+            <td><strong><a href="stock_5289.html" class="stock-link" title="查看 5289 宜鼎 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">5289 宜鼎 ↗</a><a href="https://histock.tw/stock/large.aspx?no=5289" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 5289 宜鼎 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">📌流通CB</span><br><div style="margin-top:4px;"><span class="etf-pill">00918 <small>(0.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>813.0</strong><br><small style="color:#16a34a;">60MA -15.7% ｜ 距半年低 +18.7%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>50.7%</strong><br><small style="color:#64748b;">&gt;50張｜4W +1.11% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>35.2%</strong><br><small style="color:#64748b;">&lt;10張｜4W -0.36%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">70</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#7</strong></td>
+            <td><strong><a href="stock_8210.html" class="stock-link" title="查看 8210 勤誠 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">8210 勤誠 ↗</a><a href="https://histock.tw/stock/large.aspx?no=8210" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 8210 勤誠 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">📌流通CB</span><br><div style="margin-top:4px;"><span class="etf-pill">00992A <small>(0.5%)</small></span></div></td>
+            <td style="text-align:right;"><strong>428.0</strong><br><small style="color:#16a34a;">60MA -29.8% ｜ 距半年低 +8.2%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>66.5%</strong><br><small style="color:#64748b;">&gt;50張｜4W -0.08% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>27.7%</strong><br><small style="color:#64748b;">&lt;10張｜4W +0.16%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">70</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#8</strong></td>
+            <td><strong><a href="stock_6168.html" class="stock-link" title="查看 6168 宏齊 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">6168 宏齊 ↗</a><a href="https://histock.tw/stock/large.aspx?no=6168" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 6168 宏齊 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(0.3%)</small></span></div></td>
+            <td style="text-align:right;"><strong>22.0</strong><br><small style="color:#16a34a;">60MA -26.8% ｜ 距半年低 +11.1%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>53.0%</strong><br><small style="color:#64748b;">&gt;400張｜4W -0.47% (連3週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>44.8%</strong><br><small style="color:#64748b;">&lt;200張｜4W +1.41%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">68</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#9</strong></td>
+            <td><strong><a href="stock_4551.html" class="stock-link" title="查看 4551 智伸科 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">4551 智伸科 ↗</a><a href="https://histock.tw/stock/large.aspx?no=4551" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 4551 智伸科 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00981A <small>(0.0%)</small></span></div></td>
+            <td style="text-align:right;"><strong>124.0</strong><br><small style="color:#16a34a;">60MA -13.0% ｜ 距半年低 +14.8%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>85.2%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.55% (連0週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>13.0%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.40%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">65</span></td>
+        </tr>
+        
+        <tr>
+            <td><strong>#10</strong></td>
+            <td><strong><a href="stock_2883.html" class="stock-link" title="查看 2883 凱基金 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2883 凱基金 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2883" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2883 凱基金 大戶籌碼圖表">📊</a></strong><br><div style="margin-top:4px;"><span class="etf-pill">00403A <small>(0.1%)</small></span> <span class="etf-pill">0056 <small>(2.6%)</small></span> <span class="etf-pill">00919 <small>(5.2%)</small></span></div></td>
+            <td style="text-align:right;"><strong>28.65</strong><br><small style="color:#16a34a;">60MA -14.8% ｜ 距半年低 +6.5%</small></td>
+            <td style="text-align:right;" class="val-red"><strong>69.2%</strong><br><small style="color:#64748b;">&gt;400張｜4W -0.08% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>27.1%</strong><br><small style="color:#64748b;">&lt;200張｜4W +0.07%</small></td>
+            <td style="font-size:0.82rem;color:#334155;">大戶連升承接</td>
+            <td style="text-align:center;"><span class="score-pill">64</span></td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩、散戶浮額重或當沖偏高）</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF 成分</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 位階乖離</th><th>型態判定</th>
+                        <th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th><th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">5D/20D量比</th><th style="text-align:right;">真實當沖比</th><th style="text-align:center;">評分</th>
+                    </tr>
+                </thead>
+                <tbody>
+        <tr class="sc-filter-row" data-cap="28.18" data-tdcc="solid">
+            <td><strong>#1</strong></td>
+            <td><strong><a href="stock_3293.html" class="stock-link" title="查看 3293 鈊象 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3293 鈊象 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3293" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3293 鈊象 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">文化創意業</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥6ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00991A <small>(0.3%)</small></span> <span class="etf-pill">00400A <small>(0.4%)</small></span> <span class="etf-pill">00980A <small>(0.6%)</small></span> <span class="etf-pill">00984A <small>(1.6%)</small></span> <span class="etf-pill">00918 <small>(3.0%)</small></span> <span class="etf-pill">00919 <small>(1.2%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +20.4% / MoM +0.8%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span> <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🎯買底神手</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>28.2億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>803.0</strong><br><small style="color:#64748b;">60MA乖離 +1.3%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>76.5%</strong><br><small style="color:#64748b;">&gt;50張｜4W +1.53% (連15週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>15.7%</strong><br><small style="color:#64748b;">&lt;10張｜4W -1.34% (連15週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-7.2%)</small></td>
+            <td style="text-align:right;">1.24x<br><small style="color:#64748b;">扣當沖 1,884張</small></td>
+            <td style="text-align:right;" class="">19.4%</td>
+            <td style="text-align:center;"><span class="score-pill">100</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="27.44" data-tdcc="solid">
+            <td><strong>#2</strong></td>
+            <td><strong><a href="stock_1476.html" class="stock-link" title="查看 1476 儒鴻 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">1476 儒鴻 ↗</a><a href="https://histock.tw/stock/large.aspx?no=1476" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 1476 儒鴻 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">紡織纖維</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥3ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00991A <small>(0.2%)</small></span> <span class="etf-pill">00400A <small>(0.1%)</small></span> <span class="etf-pill">00984A <small>(0.7%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +20.7% / MoM +2.6%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>27.4億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>386.5</strong><br><small style="color:#64748b;">60MA乖離 +10.3%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>89.8%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.63% (連12週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>8.2%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.67% (連12週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-7.1%)</small></td>
+            <td style="text-align:right;">0.62x<br><small style="color:#64748b;">扣當沖 856張</small></td>
+            <td style="text-align:right;" class="">31.3%</td>
+            <td style="text-align:center;"><span class="score-pill">93</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="8.64" data-tdcc="turning">
+            <td><strong>#3</strong></td>
+            <td><strong><a href="stock_3661.html" class="stock-link" title="查看 3661 世芯-KY 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3661 世芯-KY ↗</a><a href="https://histock.tw/stock/large.aspx?no=3661" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3661 世芯-KY 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">半導體業</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥6ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00406A <small>(0.8%)</small></span> <span class="etf-pill">00403A <small>(1.5%)</small></span> <span class="etf-pill">00992A <small>(4.3%)</small></span> <span class="etf-pill">00982A <small>(0.4%)</small></span> <span class="etf-pill">00400A <small>(4.7%)</small></span> <span class="etf-pill">00985A <small>(0.8%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +520.9% / MoM +2.8%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>8.6億</strong><br><span class="captag cap-sm">輕量</span></td>
+            <td style="text-align:right;"><strong>4125.0</strong><br><small style="color:#64748b;">60MA乖離 +7.5%</small></td>
+            <td><span class="badge badge-cons">📊 整理轉折蓄勢</span></td>
+            <td style="text-align:right;" class="val-red"><strong>66.2%</strong><br><small style="color:#64748b;">&gt;50張｜4W +4.13% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>20.6%</strong><br><small style="color:#64748b;">&lt;10張｜4W -4.34% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">🔄 轉折吸籌</span><br><small style="color:#64748b;">大戶位階69%<br>散戶人26%(-17.5%)</small></td>
+            <td style="text-align:right;">0.90x<br><small style="color:#64748b;">扣當沖 1,146張</small></td>
+            <td style="text-align:right;" class="val-warn">67.1%</td>
+            <td style="text-align:center;"><span class="score-pill">91</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="215.31" data-tdcc="solid">
+            <td><strong>#4</strong></td>
+            <td><strong><a href="stock_2542.html" class="stock-link" title="查看 2542 興富發 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2542 興富發 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2542" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2542 興富發 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">建材營造</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥4ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00991A <small>(0.2%)</small></span> <span class="etf-pill">00713 <small>(0.0%)</small></span> <span class="etf-pill">00918 <small>(0.7%)</small></span> <span class="etf-pill">00919 <small>(0.7%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +54.7% / MoM +30.8%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>215.3億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>38.25</strong><br><small style="color:#64748b;">60MA乖離 -0.8%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>66.4%</strong><br><small style="color:#64748b;">&gt;400張｜4W +0.96% (連6週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>31.0%</strong><br><small style="color:#64748b;">&lt;200張｜4W -0.84% (連6週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人26%(-1.6%)</small></td>
+            <td style="text-align:right;">1.89x<br><small style="color:#64748b;">扣當沖 4,218張</small></td>
+            <td style="text-align:right;" class="val-warn">43.3%</td>
+            <td style="text-align:center;"><span class="score-pill">89</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="258.43" data-tdcc="solid">
+            <td><strong>#5</strong></td>
+            <td><strong><a href="stock_2027.html" class="stock-link" title="查看 2027 大成鋼 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2027 大成鋼 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2027" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2027 大成鋼 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">鋼鐵工業</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥3ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00985A <small>(0.1%)</small></span> <span class="etf-pill">00713 <small>(0.2%)</small></span> <span class="etf-pill">00918 <small>(2.6%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">🚀營收年高增 YoY +63.2% / MoM -10.0%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>258.4億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>46.85</strong><br><small style="color:#64748b;">60MA乖離 -1.1%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>80.0%</strong><br><small style="color:#64748b;">&gt;400張｜4W +0.61% (連5週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>17.3%</strong><br><small style="color:#64748b;">&lt;200張｜4W -0.64% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-2.8%)</small></td>
+            <td style="text-align:right;">1.06x<br><small style="color:#64748b;">扣當沖 5,066張</small></td>
+            <td style="text-align:right;" class="">18.9%</td>
+            <td style="text-align:center;"><span class="score-pill">85</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="304.79" data-tdcc="solid">
+            <td><strong>#6</strong></td>
+            <td><strong><a href="stock_2353.html" class="stock-link" title="查看 2353 宏碁 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2353 宏碁 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2353" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2353 宏碁 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">電腦及週邊設備業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00918 <small>(1.2%)</small></span> <span class="etf-pill">0056 <small>(0.6%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +24.2% / MoM +15.8%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>304.8億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>28.75</strong><br><small style="color:#64748b;">60MA乖離 -3.2%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>40.3%</strong><br><small style="color:#64748b;">&gt;400張｜4W +1.10% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>55.7%</strong><br><small style="color:#64748b;">&lt;200張｜4W -1.02% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-1.1%)</small></td>
+            <td style="text-align:right;">0.92x<br><small style="color:#64748b;">扣當沖 4,793張</small></td>
+            <td style="text-align:right;" class="">28.2%</td>
+            <td style="text-align:center;"><span class="score-pill">84</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="349.21" data-tdcc="solid">
+            <td><strong>#7</strong></td>
+            <td><strong><a href="stock_2609.html" class="stock-link" title="查看 2609 陽明 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2609 陽明 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2609" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2609 陽明 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">航運業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.6%)</small></span> <span class="etf-pill">00713 <small>(0.2%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +66.5% / MoM +0.6%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>349.2億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>60.4</strong><br><small style="color:#64748b;">60MA乖離 +1.6%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>69.4%</strong><br><small style="color:#64748b;">&gt;200張｜4W +0.87% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>30.5%</strong><br><small style="color:#64748b;">&lt;200張｜4W -0.86% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-1.9%)</small></td>
+            <td style="text-align:right;">1.06x<br><small style="color:#64748b;">扣當沖 6,187張</small></td>
+            <td style="text-align:right;" class="">25.9%</td>
+            <td style="text-align:center;"><span class="score-pill">83</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="24.01" data-tdcc="solid">
+            <td><strong>#8</strong></td>
+            <td><strong><a href="stock_3023.html" class="stock-link" title="查看 3023 信邦 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3023 信邦 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3023" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3023 信邦 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">電子零組件業</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥4ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00400A <small>(1.0%)</small></span> <span class="etf-pill">00944 <small>(2.1%)</small></span> <span class="etf-pill">00929 <small>(2.2%)</small></span> <span class="etf-pill">0056 <small>(0.5%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +35.3% / MoM +1.9%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🆕純囤貨</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>24.0億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>309.5</strong><br><small style="color:#64748b;">60MA乖離 +8.6%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>83.5%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.63% (連1週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>12.9%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.72% (連1週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人22%(-1.1%)</small></td>
+            <td style="text-align:right;">1.94x<br><small style="color:#64748b;">扣當沖 2,753張</small></td>
+            <td style="text-align:right;" class="val-warn">53.5%</td>
+            <td style="text-align:center;"><span class="score-pill">82</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="74.28" data-tdcc="solid">
+            <td><strong>#9</strong></td>
+            <td><strong><a href="stock_2357.html" class="stock-link" title="查看 2357 華碩 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2357 華碩 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2357" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2357 華碩 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">電腦及週邊設備業</span> <span class="etf-pill" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">🔥6ETF共識</span><br><div style="margin-top:4px;"><span class="etf-pill">00992A <small>(0.4%)</small></span> <span class="etf-pill">00984A <small>(0.8%)</small></span> <span class="etf-pill">00918 <small>(6.7%)</small></span> <span class="etf-pill">00929 <small>(3.9%)</small></span> <span class="etf-pill">0056 <small>(4.0%)</small></span> <span class="etf-pill">00919 <small>(6.0%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">🚀營收年高增 YoY +43.6% / MoM -10.7%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>74.3億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>785.0</strong><br><small style="color:#64748b;">60MA乖離 -9.3%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>85.3%</strong><br><small style="color:#64748b;">&gt;50張｜4W +0.20% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>10.1%</strong><br><small style="color:#64748b;">&lt;10張｜4W -0.13% (連2週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階88%<br>散戶人10%(-0.6%)</small></td>
+            <td style="text-align:right;">1.04x<br><small style="color:#64748b;">扣當沖 1,192張</small></td>
+            <td style="text-align:right;" class="">34.6%</td>
+            <td style="text-align:center;"><span class="score-pill">80</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="22.93" data-tdcc="retail">
+            <td><strong>#10</strong></td>
+            <td><strong><a href="stock_2464.html" class="stock-link" title="查看 2464 盟立 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2464 盟立 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2464" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2464 盟立 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">其他電子業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00984A <small>(1.1%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +109.9% / MoM +6.6%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">📌流通CB</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>22.9億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>188.5</strong><br><small style="color:#64748b;">60MA乖離 +13.3%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>55.6%</strong><br><small style="color:#64748b;">&gt;100張｜4W +4.93% (連6週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>40.5%</strong><br><small style="color:#64748b;">&lt;50張｜4W -4.82% (連6週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;">⚠️ 散戶浮額重</span><br><small style="color:#64748b;">大戶位階53%<br>散戶人83%(-1.0%)</small></td>
+            <td style="text-align:right;">1.87x<br><small style="color:#64748b;">扣當沖 12,559張</small></td>
+            <td style="text-align:right;" class="val-warn">70.7%</td>
+            <td style="text-align:center;"><span class="score-pill">77</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="15.19" data-tdcc="neutral">
+            <td><strong>#11</strong></td>
+            <td><strong><a href="stock_3227.html" class="stock-link" title="查看 3227 原相 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3227 原相 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3227" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3227 原相 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">半導體業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00929 <small>(0.9%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +6.2% / MoM +8.9%</div><div style="margin-top:3px;"><span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🔥量比價先行</span></div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>15.2億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>204.0</strong><br><small style="color:#64748b;">60MA乖離 +10.1%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>53.9%</strong><br><small style="color:#64748b;">&gt;100張｜4W +1.75% (連1週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>40.9%</strong><br><small style="color:#64748b;">&lt;50張｜4W -1.90% (連7週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;">➖ 籌碼中性</span><br><small style="color:#64748b;">大戶位階73%<br>散戶人20%(-1.3%)</small></td>
+            <td style="text-align:right;">1.95x<br><small style="color:#64748b;">扣當沖 811張</small></td>
+            <td style="text-align:right;" class="">38.8%</td>
+            <td style="text-align:center;"><span class="score-pill">76</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="12.01" data-tdcc="solid">
+            <td><strong>#12</strong></td>
+            <td><strong><a href="stock_8016.html" class="stock-link" title="查看 8016 矽創 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">8016 矽創 ↗</a><a href="https://histock.tw/stock/large.aspx?no=8016" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 8016 矽創 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">半導體業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00982A <small>(1.3%)</small></span> <span class="etf-pill">00944 <small>(0.9%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +24.9% / MoM +19.7%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>12.0億</strong><br><span class="captag cap-sm">輕量</span></td>
+            <td style="text-align:right;"><strong>256.5</strong><br><small style="color:#64748b;">60MA乖離 -3.4%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>66.2%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.10% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>28.7%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.17% (連1週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階95%<br>散戶人2%(-0.8%)</small></td>
+            <td style="text-align:right;">0.85x<br><small style="color:#64748b;">扣當沖 150張</small></td>
+            <td style="text-align:right;" class="">17.1%</td>
+            <td style="text-align:center;"><span class="score-pill">76</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="26.50" data-tdcc="solid">
+            <td><strong>#13</strong></td>
+            <td><strong><a href="stock_8454.html" class="stock-link" title="查看 8454 富邦媒 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">8454 富邦媒 ↗</a><a href="https://histock.tw/stock/large.aspx?no=8454" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 8454 富邦媒 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">數位雲端</span> <br><div style="margin-top:4px;"><span class="etf-pill">00919 <small>(0.5%)</small></span></div><div style="font-size:0.74rem;color:#16a34a;margin-top:2px;"> YoY -0.9% / MoM +79.8%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>26.5億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>218.5</strong><br><small style="color:#64748b;">60MA乖離 -3.1%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>85.6%</strong><br><small style="color:#64748b;">&gt;100張｜4W +0.25% (連2週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>13.1%</strong><br><small style="color:#64748b;">&lt;50張｜4W -0.34% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-1.5%)</small></td>
+            <td style="text-align:right;">1.47x<br><small style="color:#64748b;">扣當沖 306張</small></td>
+            <td style="text-align:right;" class="">36.5%</td>
+            <td style="text-align:center;"><span class="score-pill">76</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="26.06" data-tdcc="turning">
+            <td><strong>#14</strong></td>
+            <td><strong><a href="stock_3035.html" class="stock-link" title="查看 3035 智原 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">3035 智原 ↗</a><a href="https://histock.tw/stock/large.aspx?no=3035" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 3035 智原 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">半導體業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00733 <small>(3.1%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +40.5% / MoM +15.0%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>26.1億</strong><br><span class="captag cap-md">中小</span></td>
+            <td style="text-align:right;"><strong>185.5</strong><br><small style="color:#64748b;">60MA乖離 -1.6%</small></td>
+            <td><span class="badge badge-base">🌱 低位階築底吃貨</span></td>
+            <td style="text-align:right;" class="val-red"><strong>43.9%</strong><br><small style="color:#64748b;">&gt;100張｜4W +2.55% (連4週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>51.7%</strong><br><small style="color:#64748b;">&lt;50張｜4W -2.19% (連4週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">🔄 轉折吸籌</span><br><small style="color:#64748b;">大戶位階73%<br>散戶人37%(-2.6%)</small></td>
+            <td style="text-align:right;">1.03x<br><small style="color:#64748b;">扣當沖 1,624張</small></td>
+            <td style="text-align:right;" class="val-warn">62.1%</td>
+            <td style="text-align:center;"><span class="score-pill">75</span></td>
+        </tr>
+        
+        <tr class="sc-filter-row" data-cap="55.71" data-tdcc="solid">
+            <td><strong>#15</strong></td>
+            <td><strong><a href="stock_2207.html" class="stock-link" title="查看 2207 和泰車 大戶籌碼互動詳情 (可切換 200~1000張 / 比例與人數)">2207 和泰車 ↗</a><a href="https://histock.tw/stock/large.aspx?no=2207" target="_blank" class="hs-icon-link" title="前往 HiStock 嗨投資查看 2207 和泰車 大戶籌碼圖表">📊</a></strong> <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">汽車工業</span> <br><div style="margin-top:4px;"><span class="etf-pill">00713 <small>(1.4%)</small></span></div><div style="font-size:0.74rem;color:#dc2626;margin-top:2px;">📈營收雙增 YoY +36.9% / MoM +19.6%</div></td>
+            <td style="text-align:right;white-space:nowrap;"><strong>55.7億</strong><br><span class="captag cap-lg">大型</span></td>
+            <td style="text-align:right;"><strong>563.0</strong><br><small style="color:#64748b;">60MA乖離 +5.9%</small></td>
+            <td><span class="badge badge-up">🚀 初升段剛轉強</span></td>
+            <td style="text-align:right;" class="val-red"><strong>97.1%</strong><br><small style="color:#64748b;">&gt;50張｜4W +0.08% (連3週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>1.2%</strong><br><small style="color:#64748b;">&lt;10張｜4W -0.13% (連3週)</small></td>
+            <td style="white-space:nowrap;"><span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">🏆 鐵板保護</span><br><small style="color:#64748b;">大戶位階100%<br>散戶人0%(-5.2%)</small></td>
+            <td style="text-align:right;">0.95x<br><small style="color:#64748b;">扣當沖 95張</small></td>
+            <td style="text-align:right;" class="val-warn">40.6%</td>
+            <td style="text-align:center;"><span class="score-pill">74</span></td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="background:#f8fafc;color:#475569;font-size:0.84rem;">
+        <div class="card-title" style="font-size:1rem;">🔎 資料來源與核實連結</div>
+        <ul style="margin:0;padding-left:20px;line-height:1.8;">
+            <li><strong>ETF 成分股與權重（月度更新）</strong>：ETF資訊網 —
+                <a href="https://www.etfinfo.tw/etf/00984A" target="_blank">00984A 主動安聯台灣高息</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00944" target="_blank">00944 野村臺灣趨勢動能高息</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00733" target="_blank">00733 富邦臺灣中小</a> ｜
+                <a href="https://www.etfinfo.tw/etf/00981A" target="_blank">00981A 主動統一台股增長</a>
+            </li>
+            <li><strong>集保股權分散表（最新週大戶／散戶比例）</strong>：<a href="https://www.tdcc.com.tw/portal/zh/smWeb/qryStock" target="_blank">臺灣集中保管結算所 (TDCC) 集保戶股權分散表</a> 暨 <a href="https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5" target="_blank">TDCC 開放資料 CSV</a></li>
+            <li><strong>近 26 週歷史集保趨勢（策略回測用）</strong>：<a href="https://norway.twsthr.info/StockHolders.aspx" target="_blank">台灣股市資訊網（神秘金字塔）集保股權分散歷程</a></li>
+            <li><strong>當日沖銷交易統計（真實當沖比）</strong>：<a href="https://www.twse.com.tw/zh/trading/day-trade/twtb4u.html" target="_blank">臺灣證券交易所 TWTB4U</a> 暨 <a href="https://finmindtrade.com/" target="_blank">FinMind 台股開放資料 (TaiwanStockDayTrading)</a></li>
+            <li><strong>日線歷史股價與成交量</strong>：<a href="https://finance.yahoo.com/" target="_blank">Yahoo Finance</a></li>
+        </ul>
+    </div>
+</div>
+<script>
+let scCapMax = 99999;
+let scTdccOnly = false;
+function applyScFilters() {
+    const rows = document.querySelectorAll('tr.sc-filter-row');
+    let shown = 0;
+    rows.forEach(function(tr) {
+        const cap = parseFloat(tr.dataset.cap || '0');
+        const tdcc = tr.dataset.tdcc || 'unknown';
+        const capOk = (scCapMax >= 99999) || (cap > 0 && cap <= scCapMax);
+        const tdccOk = (!scTdccOnly) || (tdcc === 'solid' || tdcc === 'turning');
+        const ok = capOk && tdccOk;
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+    });
+    const el = document.getElementById('scFilterCount');
+    if (el) el.textContent = '符合條件：' + shown + ' / ' + rows.length + ' 筆';
+}
+function setScCap(btn) {
+    document.querySelectorAll('#scFilterBar .fbtn[data-capmax]').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    scCapMax = parseFloat(btn.dataset.capmax || '99999');
+    applyScFilters();
+}
+function toggleScTdcc(btn) {
+    scTdccOnly = !scTdccOnly;
+    btn.classList.toggle('active', scTdccOnly);
+    applyScFilters();
+}
+applyScFilters();
+</script>
+</body>
+</html>

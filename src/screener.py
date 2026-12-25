@@ -11,6 +11,7 @@ import yfinance as yf
 import pandas as pd
 
 from src.db import ChipDatabase
+from src.etf_pool import is_high_div_only_stock
 from src.collector import (
     fetch_day_trading_ratio,
     fetch_historical_range_brokers,
@@ -284,13 +285,17 @@ def _passes_dual_track_strict(
     u10_2w: float, u10_4w: float,
     bias20: float, bias60: float, vol_ratio: float,
     ma20_up: bool = True,
+    rise_streak: int = 0,
+    fall_streak: int = 0,
 ) -> bool:
     """
-    右側強勢籌碼嚴選核心條件 (Single Source of Truth，篩選與回測共用)：
-    大戶2W>0 & 4W>=0.8% ＋ 散戶2W<0 & 4W<=-0.4% ＋ 站上月線(0~+10%) ＋ 20MA翻揚 ＋ 60MA<=12% ＋ 量比>=1.1x
+    右側強勢籌碼雙軌嚴選核心條件 (Single Source of Truth，篩選與回測共用)：
+    - Track 1 (長線慢牛鎖碼): 大戶2W>0 & 4W>=0.8% ＋ 散戶2W<0 & 4W<=-0.4% ＋ 20MA(0~+10%翻揚) ＋ 60MA<=12% ＋ 量比>=1.1x
+    - Track 2 (⚡V型2W急加速轉強 — 神基/神達原型): 大戶2W>=+0.60% & 4W>0 & 連升>=2週 ＋ 散戶2W<=-0.50% & 4W<0 & 連降>=2週
+      ＋ 20MA(0~+10%翻揚) ＋ 60MA<=5% ＋ 量比>=1.2x
     （純左側低位階標的自動歸入觀察名單，不納入嚴選進場）
     """
-    return bool(
+    track1 = (
         o200_2w > 0
         and o200_4w >= 0.8
         and u10_2w < 0
@@ -300,6 +305,26 @@ def _passes_dual_track_strict(
         and vol_ratio >= 1.1
         and ma20_up
     )
+    track2 = (
+        o200_2w >= 0.60
+        and u10_2w <= -0.50
+        and o200_4w > 0.0
+        and u10_4w < 0.0
+        and rise_streak >= 2
+        and fall_streak >= 2
+        and 0.0 <= bias20 <= 10.0
+        and bias60 <= 5.0
+        and vol_ratio >= 1.2
+        and ma20_up
+    )
+    return bool(track1 or track2)
+
+
+def _passes_tdcc_b1_guard(tdcc_tone: str, is_high_div_only: bool) -> bool:
+    """B1 籌碼護欄：新增 5 檔高息 ETF 獨有股須具備 26W 鐵板保護/轉折吸籌；核心 12 ETF 排除散戶浮額重。"""
+    if is_high_div_only:
+        return tdcc_tone in ("solid", "turning")
+    return tdcc_tone != "retail"
 
 
 def evaluate_market_regime(df_0050: Optional[pd.DataFrame]) -> Dict[str, Any]:
@@ -522,11 +547,13 @@ def screen_potential_stocks(
             w_price = round(float(closes.iloc[pos_p]), 2) if 0 <= pos_p < len(closes) else None
             hist_with_price.append({**h, "price": w_price})
 
+        high_div_only = is_high_div_only_stock(meta.get("etfs", []))
         item = {
             "stock_id": sid,
             "stock_name": meta["stock_name"],
             "etfs": meta["etfs"],
             "etf_count": etf_count,
+            "high_div_only": high_div_only,
             "cap_yi": cap_yi,
             "major_threshold": big_k,
             "retail_threshold": small_k,
@@ -586,11 +613,21 @@ def screen_potential_stocks(
             "history": hist_with_price,  # 近 12 週含股價供繪製趨勢圖
         }
 
+        is_track1 = _passes_dual_track_strict(
+            o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev)
+        )
+        is_strict = _passes_dual_track_strict(
+            o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio,
+            ma20_up=(ma20 > ma20_prev), rise_streak=rise_streak, fall_streak=fall_streak,
+        )
+        if is_strict and not is_track1:
+            item["stage2_tags"].append("⚡V型2W急加速")
+
         if (
-            _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, bias20, bias60, vol_ratio, ma20_up=(ma20 > ma20_prev))
+            is_strict
             and (dt_ratio is None or dt_ratio < 50.0)
             and not rev_weak
-            and tdcc_tone != "retail"
+            and _passes_tdcc_b1_guard(tdcc_tone, high_div_only)
         ):
             strict_candidates.append(item)
         else:
@@ -911,8 +948,8 @@ def run_strategy_backtest(
     market_filter: bool = True,
 ) -> Dict[str, Any]:
     """
-    針對右側籌碼條件 + 大盤站上月線濾網進行近半年歷史回測：
-    統計每次觸發「右側站月線翻揚 + 放量 + 大戶連升 + 散戶連降」後，持有 T+2週 / T+4週 / T+8週 之勝率、平均報酬與最大回檔。
+    針對右側籌碼條件 + 大盤站上月線濾網 + B1 籌碼護欄進行近半年歷史回測：
+    統計每次觸發後，持有 T+2週 / T+3週 (15D 主目標) / T+4週 / T+8週 之勝率、平均報酬、PF 與最大回檔。
     """
     trades: List[Dict[str, Any]] = []
     df_0050 = ohlcv_map.get("0050")
@@ -923,6 +960,7 @@ def run_strategy_backtest(
         df = ohlcv_map.get(sid)
         if len(hist) < 10 or df is None or len(df) < 80:
             continue
+        high_div_only = is_high_div_only_stock(meta.get("etfs", []))
 
         closes = df["Close"].astype(float)
         opens = df["Open"].astype(float) if "Open" in df.columns else closes
@@ -949,8 +987,11 @@ def run_strategy_backtest(
             bk = int(bt_tier["big_threshold"])
             sk = int(bt_tier["small_threshold"])
             b_now, _, s_now, _ = extract_tdcc_tier_metrics(hist[idx], bk, sk)
+            b_1p, _, s_1p, _ = extract_tdcc_tier_metrics(hist[idx - 1], bk, sk)
             b_2p, _, s_2p, _ = extract_tdcc_tier_metrics(hist[idx - 2], bk, sk)
             b_4p, _, s_4p, _ = extract_tdcc_tier_metrics(hist[idx - 4], bk, sk)
+            r_streak = 2 if (b_now > b_1p > b_2p) else (1 if b_now > b_1p else 0)
+            f_streak = 2 if (s_now < s_1p < s_2p) else (1 if s_now < s_1p else 0)
             o200_2w = b_now - b_2p
             o200_4w = b_now - b_4p
             u10_2w = s_now - s_2p
@@ -972,7 +1013,13 @@ def run_strategy_backtest(
             b20 = (sig_p - m20_p) / m20_p * 100.0
             b60 = (sig_p - m60_p) / m60_p * 100.0
             vr = (v5_p / v20_p) if v20_p > 0 else 1.0
-            if not _passes_dual_track_strict(o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr, ma20_up=(m20_p > m20_prev)):
+            if not _passes_dual_track_strict(
+                o200_2w, o200_4w, u10_2w, u10_4w, b20, b60, vr,
+                ma20_up=(m20_p > m20_prev), rise_streak=r_streak, fall_streak=f_streak,
+            ):
+                continue
+            bt_tdcc_tone = evaluate_tdcc_protection(hist[:idx + 1], ref_price=bt_ref_p)["tdcc_tone"]
+            if not _passes_tdcc_b1_guard(bt_tdcc_tone, high_div_only):
                 continue
 
             # Zero-lookahead entry at T+1 Open (falls back to T+1 Close if Open missing/invalid)
@@ -983,11 +1030,14 @@ def run_strategy_backtest(
                 continue
 
             last_trigger_idx = idx
-            # T+10D (2W), T+20D (4W), T+40D (8W) measured from T+1 Open entry_idx
+            # T+10D (2W), T+15D (3W), T+20D (4W), T+40D (8W) measured from T+1 Open entry_idx
             ret_2w = ((float(closes.iloc[entry_idx + 9]) - entry_p) / entry_p * 100.0) if entry_idx + 9 < len(df) else None
+            ret_3w = ((float(closes.iloc[entry_idx + 14]) - entry_p) / entry_p * 100.0) if entry_idx + 14 < len(df) else None
             ret_4w = ((float(closes.iloc[entry_idx + 19]) - entry_p) / entry_p * 100.0) if entry_idx + 19 < len(df) else None
             ret_8w = ((float(closes.iloc[entry_idx + 39]) - entry_p) / entry_p * 100.0) if entry_idx + 39 < len(df) else None
 
+            min_p_3w = float(closes.iloc[entry_idx:min(len(df), entry_idx + 15)].min())
+            mdd_3w = (min_p_3w - entry_p) / entry_p * 100.0
             window_end = min(len(df), entry_idx + 20)
             min_p = float(closes.iloc[entry_idx:window_end].min())
             mdd_4w = (min_p - entry_p) / entry_p * 100.0
@@ -999,8 +1049,10 @@ def run_strategy_backtest(
                 "entry_date": df.index[entry_idx].strftime("%Y-%m-%d"),
                 "entry_price": round(entry_p, 2),
                 "ret_2w": round(ret_2w, 2) if ret_2w is not None else None,
+                "ret_3w": round(ret_3w, 2) if ret_3w is not None else None,
                 "ret_4w": round(ret_4w, 2) if ret_4w is not None else None,
                 "ret_8w": round(ret_8w, 2) if ret_8w is not None else None,
+                "mdd_3w": round(mdd_3w, 2),
                 "mdd_4w": round(mdd_4w, 2),
             })
 
@@ -1010,14 +1062,29 @@ def run_strategy_backtest(
         wins = sum(1 for v in vals if v > 0)
         return round(wins / len(vals) * 100.0, 1), round(sum(vals) / len(vals), 2), len(vals)
 
+    def _profit_factor(vals: List[float]) -> float:
+        if not vals:
+            return 0.0
+        gross_win = sum(v for v in vals if v > 0)
+        gross_loss = abs(sum(v for v in vals if v < 0))
+        if gross_loss == 0:
+            return 99.9 if gross_win > 0 else 0.0
+        return round(gross_win / gross_loss, 2)
+
     r2 = [t["ret_2w"] for t in trades if t["ret_2w"] is not None]
+    r3 = [t["ret_3w"] for t in trades if t["ret_3w"] is not None]
     r4 = [t["ret_4w"] for t in trades if t["ret_4w"] is not None]
     r8 = [t["ret_8w"] for t in trades if t["ret_8w"] is not None]
+    mdds_3w = [t["mdd_3w"] for t in trades if t["ret_3w"] is not None]
     mdds = [t["mdd_4w"] for t in trades]
 
     wr2, avg2, n2 = _stats(r2)
+    wr3, avg3, n3 = _stats(r3)
     wr4, avg4, n4 = _stats(r4)
     wr8, avg8, n8 = _stats(r8)
+    pf3 = _profit_factor(r3)
+    worst_mdd_3w = round(min(mdds_3w), 2) if mdds_3w else 0.0
+    avg_mdd_3w = round(sum(mdds_3w) / len(mdds_3w), 2) if mdds_3w else 0.0
     worst_mdd = round(min(mdds), 2) if mdds else 0.0
     avg_mdd = round(sum(mdds) / len(mdds), 2) if mdds else 0.0
 
@@ -1025,8 +1092,11 @@ def run_strategy_backtest(
     return {
         "total_signals": len(trades),
         "win_rate_2w": wr2, "avg_ret_2w": avg2, "n_2w": n2,
+        "win_rate_3w": wr3, "avg_ret_3w": avg3, "n_3w": n3, "pf_3w": pf3,
         "win_rate_4w": wr4, "avg_ret_4w": avg4, "n_4w": n4,
         "win_rate_8w": wr8, "avg_ret_8w": avg8, "n_8w": n8,
+        "avg_mdd_3w": avg_mdd_3w,
+        "worst_mdd_3w": worst_mdd_3w,
         "avg_mdd_4w": avg_mdd,
         "worst_mdd_4w": worst_mdd,
         "recent_trades": trades[:15],

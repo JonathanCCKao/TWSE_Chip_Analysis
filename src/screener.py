@@ -1295,24 +1295,31 @@ def save_latest_screener_picks(
     strict_list: List[Dict[str, Any]],
     out_path: Path = DEFAULT_SCREENER_PICKS_PATH,
     max_daily_picks: int = 5,
+    market_is_bull: Optional[bool] = None,
 ) -> Path:
-    """Persist weekly strict-screen Top-N picks for downstream daily report Part 2."""
+    """Persist weekly strict-screen Top-N picks (with market_is_bull regime flag) for downstream daily/LINE sync."""
     ranked = sorted(strict_list or [], key=lambda it: float(it.get("score", 0.0)), reverse=True)
     if max_daily_picks > 0:
         ranked = ranked[:max_daily_picks]
+    picks_out: List[Dict[str, Any]] = []
+    for it in ranked:
+        m_sig = it.get("margin_summary") if isinstance(it.get("margin_summary"), dict) else {}
+        picks_out.append({
+            "stock_id": str(it["stock_id"]).strip(),
+            "stock_name": str(it.get("stock_name", "")).strip(),
+            "score": float(it.get("score", 0.0)),
+            "stage_label": str(it.get("stage_label", "")).strip(),
+            "price": it.get("price"),
+            "cap_yi": round(float(it.get("cap_yi") or 0.0), 2),
+            "tdcc_label": str(it.get("tdcc_label") or "").strip(),
+            "o200_4w": it.get("o200_4w"),
+            "margin_compact": str(m_sig.get("compact_text") or "").strip(),
+        })
     payload = {
         "tdcc_week": tdcc_week,
         "max_daily_picks": max_daily_picks,
-        "strict_picks": [
-            {
-                "stock_id": str(it["stock_id"]).strip(),
-                "stock_name": str(it.get("stock_name", "")).strip(),
-                "score": float(it.get("score", 0.0)),
-                "stage_label": str(it.get("stage_label", "")).strip(),
-                "price": it.get("price"),
-            }
-            for it in ranked
-        ],
+        "market_is_bull": True if market_is_bull is None else bool(market_is_bull),
+        "strict_picks": picks_out,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1360,17 +1367,30 @@ def _parse_picks_from_screener_html(screener_dir: Path) -> tuple:
         return [], ""
 
 
+def load_latest_screener_picks_meta(
+    picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+) -> Tuple[List[Dict[str, Any]], str, bool]:
+    """Load latest weekly strict-screen picks along with tdcc_week and market_is_bull flag."""
+    if not picks_path.exists():
+        picks, tdcc_week = _parse_picks_from_screener_html(picks_path.parent)
+        return picks, tdcc_week, True
+    try:
+        data = json.loads(picks_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return [], "", True
+        picks = data.get("strict_picks", []) or []
+        tdcc_week = str(data.get("tdcc_week", ""))
+        market_is_bull = bool(data.get("market_is_bull", True))
+        return picks, tdcc_week, market_is_bull
+    except Exception as e:
+        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
+        picks, tdcc_week = _parse_picks_from_screener_html(picks_path.parent)
+        return picks, tdcc_week, True
+
+
 def load_latest_screener_picks(
     picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
 ) -> tuple:
     """Load latest weekly strict-screen picks; falls back to latest weekly_screener_*.html."""
-    if not picks_path.exists():
-        return _parse_picks_from_screener_html(picks_path.parent)
-    try:
-        data = json.loads(picks_path.read_text(encoding="utf-8"))
-        picks = data.get("strict_picks", []) if isinstance(data, dict) else []
-        tdcc_week = str(data.get("tdcc_week", "")) if isinstance(data, dict) else ""
-        return picks, tdcc_week
-    except Exception as e:
-        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
-        return _parse_picks_from_screener_html(picks_path.parent)
+    picks, tdcc_week, _ = load_latest_screener_picks_meta(picks_path)
+    return picks, tdcc_week

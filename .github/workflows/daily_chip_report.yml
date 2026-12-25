@@ -55,10 +55,32 @@ jobs:
             echo "stock_arg=" >> $GITHUB_OUTPUT
           fi
 
+      - name: 📥 Sync Portfolio from Fubon Trade Emails
+        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both')
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+        run: |
+          python -m src.trade_mail_sync || echo "::warning::trade_mail_sync failed"
+
       - name: 🚀 Run TWSE Chip Strategy Agent
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: 'gemini-2.5-pro'
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
           RUN_MODE="${{ steps.mode_step.outputs.mode }}"
           STOCK_ARG="${{ steps.mode_step.outputs.stock_arg }}"
@@ -69,10 +91,10 @@ jobs:
           fi
 
           if [ "$RUN_MODE" = "both" ]; then
-            echo "Running daily reports, Strategy 3 elite radar, and weekly screener..."
-            python run_agent.py --mode daily $CMD_ARGS
+            echo "Running Strategy 3 elite radar, weekly screener, then 4-tier daily reports..."
             python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
             python run_screener.py
+            python run_agent.py --mode daily $CMD_ARGS
             python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
             python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
           elif [ "$RUN_MODE" = "weekly" ]; then
@@ -92,9 +114,9 @@ jobs:
             echo "Running full monthly project health check..."
             python run_monthly_health_check.py
           else
-            echo "Running in mode: $RUN_MODE $CMD_ARGS"
-            python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
+            echo "Running Strategy 3 elite radar first, then 4-tier daily reports..."
             python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
+            python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
             python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
             python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
           fi
@@ -135,6 +157,12 @@ jobs:
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
           TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
           if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
@@ -181,19 +209,3 @@ jobs:
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
         run: |
           python run_ctci_postmarket_radar.py
-
-      - name: 📥 Sync Portfolio from Fubon Trade Emails
-        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both')
-        env:
-          GMAIL_USER: ${{ secrets.GMAIL_USER }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
-          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
-          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
-          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
-        run: |
-          python -m src.trade_mail_sync || echo "::warning::trade_mail_sync failed"

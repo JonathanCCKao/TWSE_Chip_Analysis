@@ -113,9 +113,15 @@ class ChipReportMailer:
 
         return summary
 
-    def _render_stock_cards(self, files: List[Path], pages_base: str) -> str:
+    def _render_stock_cards(
+        self,
+        files: List[Path],
+        pages_base: str,
+        badges_map: Optional[Dict[str, List[str]]] = None,
+    ) -> str:
         """Render responsive summary cards for a list of stock report HTML files."""
         cards_html = ""
+        bm = badges_map or {}
         for p in files:
             item = self._extract_report_summary(p)
             stock_code = item["stock_code"]
@@ -123,11 +129,15 @@ class ChipReportMailer:
             online_url = f"{pages_base}/reports/{stock_code}/{ym_dir}/{p.name}"
             card_title = item["title"] or f"{stock_code} 籌碼戰情報告"
             teaser = item["headline"] or "已完成各週期主力鎖碼、大戶散戶人數、八大官股與代操席位數據整合分析。"
+            extra_badges = "".join(
+                f'<span style="font-size:11px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:2px 7px; border-radius:10px; font-weight:700; margin-left:6px;">{b}</span>'
+                for b in bm.get(stock_code, [])
+            )
 
             cards_html += f"""
             <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:18px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.04);">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:10px; margin-bottom:12px;">
-                    <span style="font-size:16px; font-weight:bold; color:#0f172a;">{card_title}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; border-bottom:1px solid #f1f5f9; padding-bottom:10px; margin-bottom:12px;">
+                    <span style="font-size:16px; font-weight:bold; color:#0f172a;">{card_title}{extra_badges}</span>
                     <span style="font-size:12px; background:#eff6ff; color:#2563eb; padding:3px 10px; border-radius:12px; font-weight:600;">代號 {stock_code}</span>
                 </div>
                 <div style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:14px;">
@@ -144,6 +154,80 @@ class ChipReportMailer:
             </div>
             """
         return cards_html
+
+    def build_4tier_email_content(
+        self,
+        target_date_str: str,
+        tier_files: Dict[int, List[Path]],
+        meta: Dict[str, Any],
+        badges_map: Optional[Dict[str, List[str]]] = None,
+    ) -> Tuple[str, str]:
+        """Construct 4-tier daily email matching the unified dynamic watchlist (1>2>3>4)."""
+        from src.dynamic_watchlist import TIER_META
+
+        date_formatted = f"{target_date_str[:4]}-{target_date_str[4:6]}-{target_date_str[6:]}" if len(target_date_str) == 8 else target_date_str
+        pages_base = os.environ.get("GITHUB_PAGES_URL", "https://jonathancckao.github.io/TWSE_Chip_Analysis").rstrip("/")
+
+        all_codes: List[str] = []
+        for t_num in (1, 2, 3, 4):
+            for p in tier_files.get(t_num, []):
+                c = p.parent.parent.name
+                if c not in all_codes:
+                    all_codes.append(c)
+        subject = f"【主力分點當日戰術快報】 {date_formatted} ｜ 4 區段精選 {len(all_codes)} 檔：{'、'.join(all_codes)}"
+
+        sections_html = ""
+        screener_is_bull = bool(meta.get("screener_is_bull", True))
+        for t_num in (1, 2, 3, 4):
+            files = tier_files.get(t_num, [])
+            if not files:
+                continue
+            tm = TIER_META[t_num]
+            sub_note = f"{tm['subtitle']}（{len(files)} 檔）"
+            if t_num == 3 and meta.get("elite_date"):
+                sub_note += f"｜基準日 {meta['elite_date']}"
+            if t_num == 4:
+                if meta.get("screener_week"):
+                    sub_note += f"｜基準週 {meta['screener_week']}"
+                if not screener_is_bull:
+                    sub_note += "｜<span style='color:#b91c1c;font-weight:800;'>🔴月線下觀察</span>"
+            top_border = "margin-top:24px; padding-top:16px; border-top:2px dashed #cbd5e1;" if sections_html else ""
+            cards = self._render_stock_cards(files, pages_base, badges_map=badges_map)
+            sections_html += f"""
+            <div style="{top_border} margin-bottom:12px;">
+                <div style="font-size:16px; font-weight:800; color:#1e3a8a;">
+                    {tm['icon']} 區段 {t_num}：{tm['title']}
+                </div>
+                <div style="font-size:12.5px; color:#64748b; margin-top:3px;">{sub_note}</div>
+            </div>
+            {cards}
+            """
+
+        html_body = f"""
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color:#f1f5f9; margin:0; padding:24px 16px; color:#0f172a;">
+            <div style="max-width:680px; margin:0 auto; background:#ffffff; border-radius:14px; overflow:hidden; border:1px solid #cbd5e1; box-shadow:0 4px 16px rgba(15,23,42,0.08);">
+                <div style="background:linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding:28px 24px; color:#ffffff;">
+                    <div style="font-size:13px; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; font-weight:700; margin-bottom:6px;">TWSE Chip Strategy Intelligence</div>
+                    <div style="font-size:22px; font-weight:800; line-height:1.3;">【主力分點當日戰術快報】4 區段自動化清單</div>
+                    <div style="font-size:14px; color:#cbd5e1; margin-top:8px;">📅 資料基準日：{date_formatted} ｜ 共 {len(all_codes)} 檔（庫存 → 重點關注 → 神算2檔 → 週報2檔）</div>
+                </div>
+                <div style="padding:24px 20px; background:#f8fafc;">
+                    {sections_html}
+                    <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:14px 16px; font-size:13px; color:#166534; line-height:1.5; margin-top:20px;">
+                        💡 <b>溫馨提醒</b>：本郵件與盤中 LINE 通知共用同一套 4 區段清單（不含任何私人張數／成本於網頁與信件）。隨信附上所有個股的 <b>.html 互動戰情報告</b>。
+                    </div>
+                </div>
+                <div style="background:#ffffff; border-top:1px solid #e2e8f0; padding:16px 20px; text-align:center; font-size:12px; color:#94a3b8;">
+                    此郵件由 GitHub Actions 雲端台股籌碼分析系統自動產出並寄送 ｜ 專案架構：TWSE Chip Agent
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return subject, html_body
 
     def build_email_content(
         self,
@@ -635,6 +719,9 @@ class ChipReportMailer:
         reports_dir: Path = Path("reports"),
         watchlist_path: str = "watchlist.txt",
         screener_picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+        use_dynamic_tiers: bool = False,
+        elite_json_path: Optional[Path] = None,
+        portfolio_items: Optional[List[Dict[str, Any]]] = None,
     ) -> bool:
         """Collects reports, composes email(s) with attachments, and sends via Gmail SMTP."""
         if mode == "screener":
@@ -682,6 +769,42 @@ class ChipReportMailer:
         if not all_files:
             logger.warning(f"⚠️ 在 reports/ 查無符合日期 {target_date_str} (模式: {mode}) 的戰情報告檔案")
             return False
+
+        if use_dynamic_tiers and mode == "daily" and not stock_id:
+            from src.dynamic_watchlist import DEFAULT_ELITE_RADAR_JSON, build_4tier_watchlist
+
+            wl_res = build_4tier_watchlist(
+                watchlist_path=watchlist_path,
+                portfolio_items=portfolio_items,
+                elite_json_path=elite_json_path or DEFAULT_ELITE_RADAR_JSON,
+                screener_picks_path=screener_picks_path,
+                include_private_details=False,
+            )
+            file_by_sid: Dict[str, Path] = {}
+            for f in all_files:
+                file_by_sid.setdefault(f.parent.parent.name, f)
+            tier_files: Dict[int, List[Path]] = {1: [], 2: [], 3: [], 4: []}
+            badges_map: Dict[str, List[str]] = {}
+            all_attach_files = []
+            seen_sids = set()
+            for t_num in (1, 2, 3, 4):
+                for entry in wl_res["tiers"][t_num]:
+                    sid_e = entry["stock_id"]
+                    if sid_e in seen_sids or sid_e not in file_by_sid:
+                        continue
+                    seen_sids.add(sid_e)
+                    tier_files[t_num].append(file_by_sid[sid_e])
+                    all_attach_files.append(file_by_sid[sid_e])
+                    if entry.get("resonance_badges"):
+                        badges_map[sid_e] = entry["resonance_badges"]
+            if not all_attach_files:
+                logger.warning(f"⚠️ 4 區段清單內尚無 {target_date_str} 對應戰報檔（請先跑 run_agent.py）")
+                return False
+            logger.info(f"📬 準備寄送 4 區段個股戰情報告 ({len(all_attach_files)} 份) 至: {self.recipient_email}...")
+            subject, html_body = self.build_4tier_email_content(
+                target_date_str, tier_files, wl_res["meta"], badges_map=badges_map
+            )
+            return self._deliver_email(subject, html_body, all_attach_files, dry_run=dry_run)
 
         # For daily mode (when sending full report), split Part 1 (watchlist) & Part 2 (non-overlapping weekly screener picks)
         part1_files = list(all_files)
@@ -734,6 +857,7 @@ def main():
     parser.add_argument("--stock", type=str, help="Specific stock ID")
     parser.add_argument("--to", type=str, help="Recipient email override")
     parser.add_argument("--dry-run", action="store_true", help="Compose email and verify attachments without sending")
+    parser.add_argument("--legacy-watchlist", action="store_true", help="Use legacy watchlist+Part2 grouping instead of 4-tier dynamic list")
     args = parser.parse_args()
 
     mailer = ChipReportMailer(recipient_email=args.to)
@@ -742,6 +866,7 @@ def main():
         mode=args.mode,
         stock_id=args.stock,
         dry_run=args.dry_run,
+        use_dynamic_tiers=(args.mode == "daily" and not args.stock and not args.legacy_watchlist),
     )
     if not ok:
         raise SystemExit(1)

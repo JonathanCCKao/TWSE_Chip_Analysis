@@ -1,5 +1,51 @@
 {
   "tdcc_week": "2026-12-24",
-  "max_daily_picks": 5,
-  "strict_picks": []
+  "max_daily_picks": 10,
+  "market_is_bull": false,
+  "strict_picks": [
+    {
+      "stock_id": "1232",
+      "stock_name": "大統益",
+      "score": 97.0,
+      "stage_label": "🚀 初升段剛轉強",
+      "price": 174.0,
+      "cap_yi": 16.0,
+      "tdcc_label": "🏆 鐵板保護",
+      "o200_4w": 0.89,
+      "margin_compact": "資5D +23張(當日-2)｜券資比0.0%"
+    },
+    {
+      "stock_id": "6670",
+      "stock_name": "復盛應用",
+      "score": 96.0,
+      "stage_label": "🚀 初升段剛轉強",
+      "price": 290.0,
+      "cap_yi": 13.94,
+      "tdcc_label": "🏆 鐵板保護",
+      "o200_4w": 0.92,
+      "margin_compact": "資5D +3張(當日-7)｜券資比0.4%"
+    },
+    {
+      "stock_id": "9939",
+      "stock_name": "宏全",
+      "score": 90.0,
+      "stage_label": "🚀 初升段剛轉強",
+      "price": 138.0,
+      "cap_yi": 29.58,
+      "tdcc_label": "🏆 鐵板保護",
+      "o200_4w": 1.34,
+      "margin_compact": "資5D +498張(當日+5)｜券資比2.2%"
+    },
+    {
+      "stock_id": "1319",
+      "stock_name": "東陽",
+      "score": 72.0,
+      "stage_label": "🚀 初升段剛轉強",
+      "price": 76.0,
+      "cap_yi": 59.15,
+      "tdcc_label": "➖ 籌碼中性",
+      "o200_4w": 0.37,
+      "margin_compact": "資5D -438張(當日+23)｜券資比0.1%"
+    }
+  ]
 }

@@ -1847,6 +1847,115 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn("✨5D資減", cell_html)
         self.assertIn("資5D -120張", cell_html)
 
+    def test_4tier_dynamic_watchlist_carousel_and_mailer(self) -> None:
+        from run_intraday_line import build_flex_dashboard
+        from src.dynamic_watchlist import build_4tier_watchlist
+        from src.mailer import ChipReportMailer
+        from src.screener import save_latest_screener_picks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tp = Path(tmp)
+            wl_path = tp / "watchlist.txt"
+            wl_path.write_text("[全部]\n6782 視陽\n3005 神基\n3706 神達\n9933 中鼎\n", encoding="utf-8")
+
+            elite_json = tp / "latest_elite_radar.json"
+            elite_json.write_text(json.dumps({
+                "trade_date": "2026-12-24",
+                "champion_3c": [
+                    {"sid": "3293", "name": "鈊象", "cap_yi": 28.2, "score": 150, "action_tone": "conflict", "action_label": "⚖️ 多空對作觀望"},
+                    {"sid": "3044", "name": "健鼎", "cap_yi": 52.6, "score": 160, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "avg_cost": 506.6},
+                    {"sid": "9933", "name": "中鼎", "cap_yi": 20.0, "score": 155, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "avg_cost": 56.4},
+                    {"sid": "1476", "name": "儒鴻", "cap_yi": 27.4, "score": 150, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "avg_cost": 390.3},
+                    {"sid": "6472", "name": "保瑞", "cap_yi": 12.8, "score": 140, "action_tone": "pullback", "action_label": "🟠 拉回低接", "avg_cost": 364.1},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            sc_json = tp / "latest_screener_picks.json"
+            save_latest_screener_picks(
+                "2026-12-24",
+                [
+                    {"stock_id": "3005", "stock_name": "神基", "cap_yi": 62.5, "score": 99.0, "tdcc_label": "🏆 鐵板保護"},
+                    {"stock_id": "1232", "stock_name": "大統益", "cap_yi": 16.0, "score": 96.6, "tdcc_label": "🏆 鐵板保護"},
+                    {"stock_id": "6670", "stock_name": "復盛應用", "cap_yi": 13.9, "score": 96.0, "tdcc_label": "🏆 鐵板保護"},
+                    {"stock_id": "9939", "stock_name": "宏全", "cap_yi": 29.6, "score": 89.5, "tdcc_label": "🏆 鐵板保護"},
+                ],
+                out_path=sc_json,
+                max_daily_picks=10,
+                market_is_bull=False,
+            )
+
+            portfolio_items = [
+                {"stock_id": "9933", "name": "中鼎", "role": "hold", "lots": 10, "cost": 57.92},
+                {"stock_id": "2301", "name": "光寶科", "role": "watch_buy", "lots": 0},  # Cleared out -> MUST NOT appear in Tier 1
+            ]
+
+            pub = build_4tier_watchlist(
+                watchlist_path=str(wl_path),
+                portfolio_items=portfolio_items,
+                elite_json_path=elite_json,
+                screener_picks_path=sc_json,
+                include_private_details=False,
+            )
+            # 1) Exact ordering & deduplication + backfill
+            self.assertEqual([x["stock_id"] for x in pub["tiers"][1]], ["9933"])
+            self.assertEqual([x["stock_id"] for x in pub["tiers"][2]], ["6782", "3005", "3706"])  # 9933 promoted to Tier 1
+            # 3293 conflict excluded, 9933 skipped (already Tier 1), 3044 >35億 deferred -> 1476 & 6472 picked
+            self.assertEqual([x["stock_id"] for x in pub["tiers"][3]], ["1476", "6472"])
+            # 3005 skipped (already Tier 2) -> 1232 & 6670 picked with bear_market_watch=True
+            self.assertEqual([x["stock_id"] for x in pub["tiers"][4]], ["1232", "6670"])
+            self.assertTrue(all(x["bear_market_watch"] for x in pub["tiers"][4]))
+            # Resonance badges on Tier 1/2
+            self.assertIn("🎯神算共振", pub["tiers"][1][0]["resonance_badges"])
+            self.assertIn("🔍週報共振", pub["tiers"][2][1]["resonance_badges"])
+            # Privacy: NO lots or cost when include_private_details=False
+            for row in pub["all_rows"]:
+                self.assertNotIn("lots", row)
+                self.assertNotIn("cost", row)
+
+            # 2) LINE Flex Carousel check (must be carousel with size='mega', NOT 'giga', <50KB)
+            priv = build_4tier_watchlist(
+                watchlist_path=str(wl_path),
+                portfolio_items=portfolio_items,
+                elite_json_path=elite_json,
+                screener_picks_path=sc_json,
+                include_private_details=True,
+            )
+            fake_rows = [
+                {**r, "price": 100.0, "prev_close": 98.0, "open": 99.0, "high": 101.0, "low": 98.0, "volume_lots": 1000, "ma5": 99.0, "ma20": 95.0, "ma60": 90.0}
+                for r in priv["all_rows"]
+            ]
+            now_tw = datetime.datetime(2026, 12, 25, 10, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
+            alt, flex = build_flex_dashboard(now_tw, "intraday", {"price": 23000.0, "prev_close": 22900.0}, fake_rows, {"market_summary": "震盪"}, tier_meta=priv["meta"])
+            self.assertEqual(flex["type"], "carousel")
+            self.assertEqual(len(flex["contents"]), 2)
+            for b in flex["contents"]:
+                self.assertEqual(b["size"], "mega")
+            flex_bytes = len(json.dumps(flex, ensure_ascii=False).encode("utf-8"))
+            self.assertLess(flex_bytes, 45000)
+
+            # 3) Mailer 4-tier email groups files cleanly with zero duplicates
+            rep_dir = tp / "reports"
+            for sid in pub["all_ids"]:
+                d = rep_dir / sid / "2026-12"
+                d.mkdir(parents=True, exist_ok=True)
+                (d / f"daily_report_{sid}_20261224.html").write_text("<html><title>T</title><body></body></html>", encoding="utf-8")
+            mailer = ChipReportMailer(sender_email="t@example.com", app_password="x", recipient_email="r@example.com")
+            with patch("src.mailer.smtplib.SMTP_SSL") as mock_smtp:
+                ok = mailer.send_reports_email(
+                    "20261224", mode="daily", reports_dir=rep_dir, watchlist_path=str(wl_path),
+                    screener_picks_path=sc_json, use_dynamic_tiers=True, elite_json_path=elite_json, portfolio_items=portfolio_items,
+                )
+                self.assertTrue(ok)
+                raw_msg = mock_smtp.return_value.__enter__.return_value.sendmail.call_args[0][2]
+            import email as _em
+            msg = _em.message_from_string(raw_msg)
+            html_part = [p.get_payload(decode=True).decode("utf-8") for p in msg.walk() if p.get_content_type() == "text/html"][0]
+            atts = [p.get_filename() for p in msg.walk() if p.get_filename()]
+            for lbl in ("區段 1：庫存股", "區段 2：重點關注", "區段 3：神算推薦", "區段 4：籌碼週報推薦", "🔴月線下觀察"):
+                self.assertIn(lbl, html_part)
+            self.assertEqual(len(atts), len(set(atts)))
+            self.assertEqual(len(atts), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

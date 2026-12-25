@@ -722,9 +722,16 @@ def main():
         hot_industries=hot_industries,
         overheated_list=overheated_list,
     )
-    daily_picks_input = strict_list if market_regime["is_bull"] else []
-    picks_json = save_latest_screener_picks(tdcc_week or "最新", daily_picks_input)
-    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🔥 過熱等拉回: {len(overheated_list)} 檔 | 🚨 地板抄底警報: {len(floor_alerts)} 檔")
+    picks_json = save_latest_screener_picks(
+        tdcc_week or "最新",
+        strict_list,
+        max_daily_picks=10,
+        market_is_bull=bool(market_regime["is_bull"]),
+    )
+    logger.info(
+        f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(strict_list)} 檔, 大盤={'多頭' if market_regime['is_bull'] else '🔴月線下觀察'}) "
+        f"| 🔥 過熱等拉回: {len(overheated_list)} 檔 | 🚨 地板抄底警報: {len(floor_alerts)} 檔"
+    )
     for i, it in enumerate(overheated_list[:6], 1):
         m_sig = it.get("margin_summary") or {}
         m_txt = f" | {m_sig.get('compact_text', '')}" if m_sig.get("available") else ""

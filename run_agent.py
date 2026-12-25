@@ -31,6 +31,7 @@ from src.reporter import ChipReporter
 from src.signals import fmt_price
 from src.stock_resolver import StockResolver, load_watchlist
 from src.screener import load_latest_screener_picks
+from src.dynamic_watchlist import TIER_META, build_4tier_watchlist
 
 logging.basicConfig(
     level=logging.INFO,
@@ -110,19 +111,27 @@ def run(
             else:
                 logger.warning(f"[CLI] 無法識別股票名稱或代碼: 「{raw_item}」，已略過")
     else:
-        target_stocks = load_watchlist(watchlist_path, mode=mode, resolver=resolver)
+        if mode in ("daily", "both"):
+            wl_4tier = build_4tier_watchlist(
+                watchlist_path=watchlist_path,
+                include_private_details=False,
+                resolver=resolver,
+            )
+            target_stocks = wl_4tier["all_ids"]
+            for t_num in (1, 2, 3, 4):
+                tm = TIER_META[t_num]
+                t_items = wl_4tier["tiers"][t_num]
+                if t_items:
+                    logger.info(
+                        f"{tm['icon']} [區段 {t_num}:{tm['title']}] ({len(t_items)} 檔): "
+                        + ", ".join(f"{x['stock_id']} {x['name']}" for x in t_items)
+                    )
+            if not target_stocks:
+                target_stocks = load_watchlist(watchlist_path, mode=mode, resolver=resolver)
+        else:
+            target_stocks = load_watchlist(watchlist_path, mode=mode, resolver=resolver)
         if not target_stocks:
             target_stocks = config.get("stock_list", ["6782"])
-        if mode in ("daily", "both"):
-            screener_picks, sc_week = load_latest_screener_picks()
-            extra_picks = [
-                str(p.get("stock_id", "")).strip()
-                for p in screener_picks
-                if str(p.get("stock_id", "")).strip() and str(p.get("stock_id", "")).strip() not in target_stocks
-            ]
-            if extra_picks:
-                target_stocks.extend(extra_picks)
-                logger.info(f"🔍 [Screener連動] 已自潛力股週報 ({sc_week}) 納入 {len(extra_picks)} 檔每日追蹤（已自動排除重複）: {', '.join(extra_picks)}")
 
     results_summary = {}
     failed_stocks: List[str] = []

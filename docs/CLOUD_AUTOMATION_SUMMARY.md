@@ -16,7 +16,7 @@
 | **盤前戰情通報** | 週一至週五 `08:30` | `intraday_line_alert.yml`（`slot=premarket`） | 美股隔夜／新聞重點推播至 LINE Flex |
 | **盤中整點戰情** | 週一至週五 `09:30~12:30` | `intraday_line_alert.yml`（`slot=intraday`） | 3 層即時報價（MIS → 鉅亨網 → 委託簿）與持倉損益 LINE Flex |
 | **收盤即時結算** | 週一至週五 `13:32` | `intraday_line_alert.yml`（`slot=postclose`） | 收盤漲跌、量比與明日觀察點 LINE Flex |
-| **每日盤後戰報＋策略三＋9933 雷達** | 週一至週五 `21:45` | `daily_chip_report.yml`（`mode=daily`） | 產出策略一日報、策略三神算反向日報、執行神算月度自動校準檢查、重建 `index.html`、寄送 `--mode elite` 與 `--mode daily` 兩封專信、推播 `9933 中鼎` 盤後 LINE Flex |
+| **每日盤後戰報＋策略三＋9933 雷達** | 週一至週五 `21:45` | `daily_chip_report.yml`（`mode=daily`） | 先執行 `trade_mail_sync` 同步當日富邦成交 → 先跑策略三神算日報 → 以最新 **4 區段自動化清單**（庫存 → 重點關注 → 神算2檔 → 週報2檔）跑策略一日報、月度校準檢查、重建 `index.html`、寄送 `--mode elite` 與 `--mode daily` 兩封專信、推播 `9933 中鼎` 盤後 LINE Flex |
 | **每週潛力股掃描週報（方案 A 整併）** | **每週六 `10:00`** | `daily_chip_report.yml`（`mode=weekly`） | 待集保結算所釋出最新週資料後執行 `run_screener.py` 產出潛力股週報與月度校準檢查，寄送 `--mode screener` 專信（不再重複產寄自選股週報） |
 | **每月全專案健檢** | 每月 `1～7 日` 首次排程自動執行一次 | `daily_chip_report.yml`（`--monthly-auto` / `mode=health`） | 自動執行全部單元測試（含文件設定一致性守門）、CB／`0050`／`chips.db` 新鮮度檢查、策略三 50% 隨機真實數據抽檢、產出 `reports/health/health_YYYYMM.html` 並寄送健檢摘要信（紅燈標警） |
 | **手動觸發 / 單股補跑 / 校準** | 隨時 | `daily_chip_report.yml`（`daily` / `weekly` / `both` / `calibrate` / `health`） | 可指定 `--stock` 補跑單股日報／週報，或獨立執行神算月度校準與全專案健檢 |
@@ -57,7 +57,7 @@
 
 ## 3. 追蹤標的與安全管理
 
-- **自選股清單**：維護於專案根目錄 [watchlist.txt](../watchlist.txt)（目前 12 檔）。
+- **重點關注手動清單**：維護於專案根目錄 [watchlist.txt](../watchlist.txt)（區段 2，目前 3 檔；搭配自動庫存、神算 Top 2 與週報 Top 2 組成 4 區段統一清單，LINE 以雙卡左右滑動 Carousel 呈現）。
 - **認證神算分點名單**：維護於 `data/elite_brokers_registry.json`（目前 9 家核心分點）。
 - **GitHub Repository Secrets（加密管理，絕不寫入程式碼）**：
   - AI / 通知：`GEMINI_API_KEY`、`GMAIL_USER`、`GMAIL_APP_PASSWORD`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID`

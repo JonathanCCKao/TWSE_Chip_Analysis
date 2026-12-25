@@ -1,0 +1,1477 @@
+{
+  "fetched_ts": 1798184130.218815,
+  "fetched_at": "2026-12-25 15:35:30",
+  "source": "TWSE publicForm (上市+上櫃增資)",
+  "status": "live",
+  "stock_count": 97,
+  "events": {
+    "6725": [
+      {
+        "stock_id": "6725",
+        "stock_name": "矽科宏晟",
+        "market_type": "上櫃增資",
+        "offer_price": 160.0,
+        "sub_start": "2026-12-24",
+        "sub_end": "2026-12-29",
+        "draw_date": "2026-12-31",
+        "listing_date": "2027-01-11",
+        "public_lots": 213,
+        "win_rate_pct": 0.0,
+        "underwriter": "台新"
+      }
+    ],
+    "2646": [
+      {
+        "stock_id": "2646",
+        "stock_name": "星宇航空",
+        "market_type": "上市增資",
+        "offer_price": 15.5,
+        "sub_start": "2026-12-22",
+        "sub_end": "2026-12-24",
+        "draw_date": "2026-12-29",
+        "listing_date": "2027-01-07",
+        "public_lots": 25504,
+        "win_rate_pct": 0.0,
+        "underwriter": "元大"
+      }
+    ],
+    "8390": [
+      {
+        "stock_id": "8390",
+        "stock_name": "金益鼎",
+        "market_type": "上櫃增資",
+        "offer_price": 56.5,
+        "sub_start": "2026-12-18",
+        "sub_end": "2026-12-22",
+        "draw_date": "2026-12-24",
+        "listing_date": "2027-01-05",
+        "public_lots": 720,
+        "win_rate_pct": 1.22,
+        "underwriter": "中國信託"
+      }
+    ],
+    "3706": [
+      {
+        "stock_id": "3706",
+        "stock_name": "神達",
+        "market_type": "上市增資",
+        "offer_price": 52.0,
+        "sub_start": "2026-12-18",
+        "sub_end": "2026-12-22",
+        "draw_date": "2026-12-24",
+        "listing_date": "2027-01-05",
+        "public_lots": 10200,
+        "win_rate_pct": 7.26,
+        "underwriter": "凱基"
+      }
+    ],
+    "6160": [
+      {
+        "stock_id": "6160",
+        "stock_name": "欣技",
+        "market_type": "上櫃增資",
+        "offer_price": 10.0,
+        "sub_start": "2026-12-16",
+        "sub_end": "2026-12-18",
+        "draw_date": "2026-12-22",
+        "listing_date": "2026-12-31",
+        "public_lots": 935,
+        "win_rate_pct": 57.64,
+        "underwriter": "台新"
+      }
+    ],
+    "2414": [
+      {
+        "stock_id": "2414",
+        "stock_name": "精技",
+        "market_type": "上市增資",
+        "offer_price": 46.0,
+        "sub_start": "2026-11-23",
+        "sub_end": "2026-11-25",
+        "draw_date": "2026-11-27",
+        "listing_date": "2026-12-07",
+        "public_lots": 1900,
+        "win_rate_pct": 62.37,
+        "underwriter": "凱基"
+      }
+    ],
+    "1711": [
+      {
+        "stock_id": "1711",
+        "stock_name": "永光",
+        "market_type": "上市增資",
+        "offer_price": 34.0,
+        "sub_start": "2026-11-19",
+        "sub_end": "2026-11-23",
+        "draw_date": "2026-11-25",
+        "listing_date": "2026-12-03",
+        "public_lots": 4250,
+        "win_rate_pct": 100.0,
+        "underwriter": "兆豐"
+      }
+    ],
+    "3691": [
+      {
+        "stock_id": "3691",
+        "stock_name": "碩禾",
+        "market_type": "上櫃增資",
+        "offer_price": 80.0,
+        "sub_start": "2026-11-11",
+        "sub_end": "2026-11-13",
+        "draw_date": "2026-11-17",
+        "listing_date": "2026-11-25",
+        "public_lots": 850,
+        "win_rate_pct": 0.47,
+        "underwriter": "宏遠"
+      }
+    ],
+    "6834": [
+      {
+        "stock_id": "6834",
+        "stock_name": "天二科技",
+        "market_type": "上市增資",
+        "offer_price": 80.0,
+        "sub_start": "2026-11-11",
+        "sub_end": "2026-11-13",
+        "draw_date": "2026-11-17",
+        "listing_date": "2026-11-25",
+        "public_lots": 850,
+        "win_rate_pct": 0.96,
+        "underwriter": "台新"
+      }
+    ],
+    "2890": [
+      {
+        "stock_id": "2890",
+        "stock_name": "永豐金",
+        "market_type": "上市增資",
+        "offer_price": 35.15,
+        "sub_start": "2026-11-05",
+        "sub_end": "2026-11-09",
+        "draw_date": "2026-11-11",
+        "listing_date": "2026-11-19",
+        "public_lots": 54420,
+        "win_rate_pct": 10.62,
+        "underwriter": "富邦"
+      }
+    ],
+    "8042": [
+      {
+        "stock_id": "8042",
+        "stock_name": "金山電",
+        "market_type": "上櫃增資",
+        "offer_price": 98.0,
+        "sub_start": "2026-11-05",
+        "sub_end": "2026-11-09",
+        "draw_date": "2026-11-11",
+        "listing_date": "2026-11-19",
+        "public_lots": 765,
+        "win_rate_pct": 0.83,
+        "underwriter": "富邦"
+      }
+    ],
+    "2614": [
+      {
+        "stock_id": "2614",
+        "stock_name": "東森",
+        "market_type": "上市增資",
+        "offer_price": 12.8,
+        "sub_start": "2026-10-28",
+        "sub_end": "2026-10-30",
+        "draw_date": "2026-11-03",
+        "listing_date": "2026-11-11",
+        "public_lots": 10626,
+        "win_rate_pct": 14.8,
+        "underwriter": "永豐金"
+      }
+    ],
+    "6129": [
+      {
+        "stock_id": "6129",
+        "stock_name": "普誠",
+        "market_type": "上櫃增資",
+        "offer_price": 11.75,
+        "sub_start": "2026-10-23",
+        "sub_end": "2026-10-28",
+        "draw_date": "2026-10-30",
+        "listing_date": "2026-11-09",
+        "public_lots": 1800,
+        "win_rate_pct": 6.28,
+        "underwriter": "福邦"
+      }
+    ],
+    "8021": [
+      {
+        "stock_id": "8021",
+        "stock_name": "尖點",
+        "market_type": "上市增資",
+        "offer_price": 388.0,
+        "sub_start": "2026-10-21",
+        "sub_end": "2026-10-27",
+        "draw_date": "2026-10-29",
+        "listing_date": "2026-11-06",
+        "public_lots": 340,
+        "win_rate_pct": 0.24,
+        "underwriter": "福邦"
+      },
+      {
+        "stock_id": "8021",
+        "stock_name": "尖點",
+        "market_type": "上市增資",
+        "offer_price": 127.0,
+        "sub_start": "2026-01-27",
+        "sub_end": "2026-01-29",
+        "draw_date": "2026-02-02",
+        "listing_date": "2026-02-10",
+        "public_lots": 255,
+        "win_rate_pct": 0.05,
+        "underwriter": "福邦"
+      }
+    ],
+    "6533": [
+      {
+        "stock_id": "6533",
+        "stock_name": "晶心科",
+        "market_type": "上市增資",
+        "offer_price": 195.0,
+        "sub_start": "2026-10-16",
+        "sub_end": "2026-10-20",
+        "draw_date": "2026-10-22",
+        "listing_date": "2026-11-03",
+        "public_lots": 612,
+        "win_rate_pct": 0.26,
+        "underwriter": "富邦"
+      }
+    ],
+    "9955": [
+      {
+        "stock_id": "9955",
+        "stock_name": "佳龍",
+        "market_type": "上市增資",
+        "offer_price": 20.0,
+        "sub_start": "2026-10-07",
+        "sub_end": "2026-10-12",
+        "draw_date": "2026-10-14",
+        "listing_date": "2026-10-22",
+        "public_lots": 1350,
+        "win_rate_pct": 1.75,
+        "underwriter": "凱基"
+      }
+    ],
+    "3260": [
+      {
+        "stock_id": "3260",
+        "stock_name": "威剛",
+        "market_type": "上櫃增資",
+        "offer_price": 290.0,
+        "sub_start": "2026-10-02",
+        "sub_end": "2026-10-06",
+        "draw_date": "2026-10-08",
+        "listing_date": "2026-10-19",
+        "public_lots": 1700,
+        "win_rate_pct": 0.56,
+        "underwriter": "群益金鼎"
+      }
+    ],
+    "6830": [
+      {
+        "stock_id": "6830",
+        "stock_name": "汎銓",
+        "market_type": "上市增資",
+        "offer_price": 500.0,
+        "sub_start": "2026-09-30",
+        "sub_end": "2026-10-02",
+        "draw_date": "2026-10-06",
+        "listing_date": "2026-10-15",
+        "public_lots": 510,
+        "win_rate_pct": 1.36,
+        "underwriter": "台新"
+      }
+    ],
+    "3028": [
+      {
+        "stock_id": "3028",
+        "stock_name": "增你強",
+        "market_type": "上市增資",
+        "offer_price": 58.0,
+        "sub_start": "2026-09-29",
+        "sub_end": "2026-10-01",
+        "draw_date": "2026-10-05",
+        "listing_date": "2026-10-14",
+        "public_lots": 2018,
+        "win_rate_pct": 3.95,
+        "underwriter": "富邦"
+      }
+    ],
+    "6698": [
+      {
+        "stock_id": "6698",
+        "stock_name": "旭暉應材",
+        "market_type": "上市增資",
+        "offer_price": 25.5,
+        "sub_start": "2026-09-24",
+        "sub_end": "2026-09-30",
+        "draw_date": "2026-10-02",
+        "listing_date": "2026-10-13",
+        "public_lots": 425,
+        "win_rate_pct": 0.39,
+        "underwriter": "兆豐"
+      }
+    ],
+    "4541": [
+      {
+        "stock_id": "4541",
+        "stock_name": "晟田",
+        "market_type": "上櫃增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-09-23",
+        "sub_end": "2026-09-29",
+        "draw_date": "2026-10-01",
+        "listing_date": "2026-10-12",
+        "public_lots": 425,
+        "win_rate_pct": 0.49,
+        "underwriter": "凱基"
+      }
+    ],
+    "2464": [
+      {
+        "stock_id": "2464",
+        "stock_name": "盟立",
+        "market_type": "上市增資",
+        "offer_price": 138.0,
+        "sub_start": "2026-09-15",
+        "sub_end": "2026-09-17",
+        "draw_date": "2026-09-21",
+        "listing_date": "2026-10-01",
+        "public_lots": 723,
+        "win_rate_pct": 0.3,
+        "underwriter": "中國信託"
+      }
+    ],
+    "4977": [
+      {
+        "stock_id": "4977",
+        "stock_name": "眾達-KY",
+        "market_type": "第一上市公司現金增資",
+        "offer_price": 105.0,
+        "sub_start": "2026-09-14",
+        "sub_end": "2026-09-16",
+        "draw_date": "2026-09-18",
+        "listing_date": "2026-09-30",
+        "public_lots": 706,
+        "win_rate_pct": 0.21,
+        "underwriter": "凱基"
+      }
+    ],
+    "3234": [
+      {
+        "stock_id": "3234",
+        "stock_name": "光環",
+        "market_type": "上櫃增資",
+        "offer_price": 110.0,
+        "sub_start": "2026-09-10",
+        "sub_end": "2026-09-14",
+        "draw_date": "2026-09-16",
+        "listing_date": "2026-09-24",
+        "public_lots": 1275,
+        "win_rate_pct": 0.33,
+        "underwriter": "第一金"
+      }
+    ],
+    "6225": [
+      {
+        "stock_id": "6225",
+        "stock_name": "天瀚",
+        "market_type": "上市增資",
+        "offer_price": 17.65,
+        "sub_start": "2026-09-08",
+        "sub_end": "2026-09-10",
+        "draw_date": "2026-09-14",
+        "listing_date": "2026-09-22",
+        "public_lots": 2737,
+        "win_rate_pct": 0.53,
+        "underwriter": "第一金"
+      }
+    ],
+    "8084": [
+      {
+        "stock_id": "8084",
+        "stock_name": "巨虹",
+        "market_type": "上櫃增資",
+        "offer_price": 45.6,
+        "sub_start": "2026-09-08",
+        "sub_end": "2026-09-10",
+        "draw_date": "2026-09-14",
+        "listing_date": "2026-09-22",
+        "public_lots": 9050,
+        "win_rate_pct": 100.0,
+        "underwriter": "兆豐"
+      }
+    ],
+    "3016": [
+      {
+        "stock_id": "3016",
+        "stock_name": "嘉晶",
+        "market_type": "上市增資",
+        "offer_price": 82.0,
+        "sub_start": "2026-09-08",
+        "sub_end": "2026-09-10",
+        "draw_date": "2026-09-14",
+        "listing_date": "2026-09-22",
+        "public_lots": 247,
+        "win_rate_pct": 0.23,
+        "underwriter": "凱基"
+      }
+    ],
+    "5284": [
+      {
+        "stock_id": "5284",
+        "stock_name": "jpp-KY",
+        "market_type": "第一上市公司現金增資",
+        "offer_price": 250.0,
+        "sub_start": "2026-09-08",
+        "sub_end": "2026-09-10",
+        "draw_date": "2026-09-14",
+        "listing_date": "2026-09-22",
+        "public_lots": 192,
+        "win_rate_pct": 0.2,
+        "underwriter": "凱基"
+      }
+    ],
+    "6667": [
+      {
+        "stock_id": "6667",
+        "stock_name": "信紘科",
+        "market_type": "上櫃增資",
+        "offer_price": 165.0,
+        "sub_start": "2026-09-07",
+        "sub_end": "2026-09-09",
+        "draw_date": "2026-09-11",
+        "listing_date": "2026-09-21",
+        "public_lots": 357,
+        "win_rate_pct": 0.15,
+        "underwriter": "富邦"
+      }
+    ],
+    "6186": [
+      {
+        "stock_id": "6186",
+        "stock_name": "新潤",
+        "market_type": "上櫃增資",
+        "offer_price": 28.5,
+        "sub_start": "2026-09-04",
+        "sub_end": "2026-09-08",
+        "draw_date": "2026-09-10",
+        "listing_date": "2026-09-18",
+        "public_lots": 2720,
+        "win_rate_pct": 9.52,
+        "underwriter": "合庫"
+      }
+    ],
+    "7777": [
+      {
+        "stock_id": "7777",
+        "stock_name": "能率亞洲",
+        "market_type": "上櫃增資",
+        "offer_price": 28.8,
+        "sub_start": "2026-09-04",
+        "sub_end": "2026-09-08",
+        "draw_date": "2026-09-10",
+        "listing_date": "2026-09-18",
+        "public_lots": 1360,
+        "win_rate_pct": 0.93,
+        "underwriter": "第一金"
+      }
+    ],
+    "4764": [
+      {
+        "stock_id": "4764",
+        "stock_name": "雙鍵",
+        "market_type": "上市增資",
+        "offer_price": 169.0,
+        "sub_start": "2026-09-03",
+        "sub_end": "2026-09-07",
+        "draw_date": "2026-09-09",
+        "listing_date": "2026-09-17",
+        "public_lots": 510,
+        "win_rate_pct": 0.31,
+        "underwriter": "凱基"
+      }
+    ],
+    "1529": [
+      {
+        "stock_id": "1529",
+        "stock_name": "樂事綠能",
+        "market_type": "上市增資",
+        "offer_price": 14.0,
+        "sub_start": "2026-09-02",
+        "sub_end": "2026-09-04",
+        "draw_date": "2026-09-08",
+        "listing_date": "2026-09-16",
+        "public_lots": 3400,
+        "win_rate_pct": 3.14,
+        "underwriter": "統一"
+      }
+    ],
+    "6715": [
+      {
+        "stock_id": "6715",
+        "stock_name": "嘉基",
+        "market_type": "上市增資",
+        "offer_price": 310.0,
+        "sub_start": "2026-09-02",
+        "sub_end": "2026-09-04",
+        "draw_date": "2026-09-08",
+        "listing_date": "2026-09-16",
+        "public_lots": 510,
+        "win_rate_pct": 2.26,
+        "underwriter": "中國信託"
+      }
+    ],
+    "9958": [
+      {
+        "stock_id": "9958",
+        "stock_name": "世紀鋼",
+        "market_type": "上市增資",
+        "offer_price": 83.0,
+        "sub_start": "2026-09-02",
+        "sub_end": "2026-09-04",
+        "draw_date": "2026-09-08",
+        "listing_date": "2026-09-16",
+        "public_lots": 1700,
+        "win_rate_pct": 4.51,
+        "underwriter": "永豐金"
+      }
+    ],
+    "5206": [
+      {
+        "stock_id": "5206",
+        "stock_name": "坤悅",
+        "market_type": "上櫃增資",
+        "offer_price": 20.0,
+        "sub_start": "2026-09-01",
+        "sub_end": "2026-09-03",
+        "draw_date": "2026-09-07",
+        "listing_date": "2026-09-15",
+        "public_lots": 1840,
+        "win_rate_pct": 4.0,
+        "underwriter": "國泰"
+      }
+    ],
+    "6967": [
+      {
+        "stock_id": "6967",
+        "stock_name": "汎瑋材料",
+        "market_type": "上櫃增資",
+        "offer_price": 55.0,
+        "sub_start": "2026-08-27",
+        "sub_end": "2026-08-31",
+        "draw_date": "2026-09-02",
+        "listing_date": "2026-09-10",
+        "public_lots": 468,
+        "win_rate_pct": 0.36,
+        "underwriter": "台新"
+      }
+    ],
+    "8421": [
+      {
+        "stock_id": "8421",
+        "stock_name": "旭源",
+        "market_type": "上櫃增資",
+        "offer_price": 11.0,
+        "sub_start": "2026-08-24",
+        "sub_end": "2026-08-26",
+        "draw_date": "2026-08-28",
+        "listing_date": "2026-09-07",
+        "public_lots": 765,
+        "win_rate_pct": 1.94,
+        "underwriter": "台中銀"
+      }
+    ],
+    "6023": [
+      {
+        "stock_id": "6023",
+        "stock_name": "元大期",
+        "market_type": "上櫃增資",
+        "offer_price": 73.5,
+        "sub_start": "2026-08-24",
+        "sub_end": "2026-08-26",
+        "draw_date": "2026-08-28",
+        "listing_date": "2026-09-07",
+        "public_lots": 6800,
+        "win_rate_pct": 6.66,
+        "underwriter": "中國信託"
+      }
+    ],
+    "8054": [
+      {
+        "stock_id": "8054",
+        "stock_name": "安國",
+        "market_type": "上櫃增資",
+        "offer_price": 77.0,
+        "sub_start": "2026-08-14",
+        "sub_end": "2026-08-18",
+        "draw_date": "2026-08-20",
+        "listing_date": "2026-08-28",
+        "public_lots": 213,
+        "win_rate_pct": 1.1,
+        "underwriter": "福邦"
+      }
+    ],
+    "5263": [
+      {
+        "stock_id": "5263",
+        "stock_name": "智崴",
+        "market_type": "上櫃增資",
+        "offer_price": 85.8,
+        "sub_start": "2026-08-07",
+        "sub_end": "2026-08-11",
+        "draw_date": "2026-08-13",
+        "listing_date": "2026-08-21",
+        "public_lots": 425,
+        "win_rate_pct": 1.87,
+        "underwriter": "兆豐"
+      }
+    ],
+    "6492": [
+      {
+        "stock_id": "6492",
+        "stock_name": "生華科",
+        "market_type": "上櫃增資",
+        "offer_price": 34.0,
+        "sub_start": "2026-08-07",
+        "sub_end": "2026-08-11",
+        "draw_date": "2026-08-13",
+        "listing_date": "2026-08-21",
+        "public_lots": 2125,
+        "win_rate_pct": 8.43,
+        "underwriter": "國泰"
+      }
+    ],
+    "1295": [
+      {
+        "stock_id": "1295",
+        "stock_name": "生合",
+        "market_type": "上櫃增資",
+        "offer_price": 45.0,
+        "sub_start": "2026-08-04",
+        "sub_end": "2026-08-06",
+        "draw_date": "2026-08-10",
+        "listing_date": "2026-08-18",
+        "public_lots": 266,
+        "win_rate_pct": 6.15,
+        "underwriter": "台新"
+      }
+    ],
+    "6569": [
+      {
+        "stock_id": "6569",
+        "stock_name": "醫揚",
+        "market_type": "上櫃增資",
+        "offer_price": 88.0,
+        "sub_start": "2026-08-04",
+        "sub_end": "2026-08-06",
+        "draw_date": "2026-08-10",
+        "listing_date": "2026-08-18",
+        "public_lots": 319,
+        "win_rate_pct": 1.02,
+        "underwriter": "台新"
+      }
+    ],
+    "3149": [
+      {
+        "stock_id": "3149",
+        "stock_name": "正達",
+        "market_type": "上市增資",
+        "offer_price": 61.0,
+        "sub_start": "2026-07-29",
+        "sub_end": "2026-07-31",
+        "draw_date": "2026-08-04",
+        "listing_date": "2026-08-12",
+        "public_lots": 5100,
+        "win_rate_pct": 21.55,
+        "underwriter": "台新"
+      }
+    ],
+    "4749": [
+      {
+        "stock_id": "4749",
+        "stock_name": "新應材",
+        "market_type": "上櫃增資",
+        "offer_price": 745.0,
+        "sub_start": "2026-07-23",
+        "sub_end": "2026-07-27",
+        "draw_date": "2026-07-29",
+        "listing_date": "2026-08-06",
+        "public_lots": 170,
+        "win_rate_pct": 0.86,
+        "underwriter": "兆豐"
+      }
+    ],
+    "3465": [
+      {
+        "stock_id": "3465",
+        "stock_name": "進泰電子",
+        "market_type": "上櫃增資",
+        "offer_price": 30.0,
+        "sub_start": "2026-07-22",
+        "sub_end": "2026-07-24",
+        "draw_date": "2026-07-28",
+        "listing_date": "2026-08-05",
+        "public_lots": 630,
+        "win_rate_pct": 18.21,
+        "underwriter": "富邦"
+      }
+    ],
+    "8112": [
+      {
+        "stock_id": "8112",
+        "stock_name": "至上",
+        "market_type": "上市增資",
+        "offer_price": 66.0,
+        "sub_start": "2026-07-20",
+        "sub_end": "2026-07-22",
+        "draw_date": "2026-07-24",
+        "listing_date": "2026-08-03",
+        "public_lots": 3480,
+        "win_rate_pct": 1.93,
+        "underwriter": "凱基"
+      }
+    ],
+    "4989": [
+      {
+        "stock_id": "4989",
+        "stock_name": "榮科",
+        "market_type": "上市增資",
+        "offer_price": 60.0,
+        "sub_start": "2026-07-20",
+        "sub_end": "2026-07-22",
+        "draw_date": "2026-07-24",
+        "listing_date": "2026-08-03",
+        "public_lots": 3010,
+        "win_rate_pct": 4.01,
+        "underwriter": "元大"
+      }
+    ],
+    "2313": [
+      {
+        "stock_id": "2313",
+        "stock_name": "華通",
+        "market_type": "上市增資",
+        "offer_price": 205.0,
+        "sub_start": "2026-07-13",
+        "sub_end": "2026-07-15",
+        "draw_date": "2026-07-17",
+        "listing_date": "2026-07-27",
+        "public_lots": 3570,
+        "win_rate_pct": 3.07,
+        "underwriter": "凱基"
+      }
+    ],
+    "1717": [
+      {
+        "stock_id": "1717",
+        "stock_name": "長興",
+        "market_type": "上市增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-07-13",
+        "sub_end": "2026-07-15",
+        "draw_date": "2026-07-17",
+        "listing_date": "2026-07-27",
+        "public_lots": 1020,
+        "win_rate_pct": 0.46,
+        "underwriter": "台新"
+      }
+    ],
+    "3372": [
+      {
+        "stock_id": "3372",
+        "stock_name": "典範",
+        "market_type": "上櫃增資",
+        "offer_price": 16.8,
+        "sub_start": "2026-07-10",
+        "sub_end": "2026-07-14",
+        "draw_date": "2026-07-16",
+        "listing_date": "2026-07-24",
+        "public_lots": 5100,
+        "win_rate_pct": 15.45,
+        "underwriter": "元大"
+      }
+    ],
+    "6465": [
+      {
+        "stock_id": "6465",
+        "stock_name": "威潤",
+        "market_type": "上櫃增資",
+        "offer_price": 46.7,
+        "sub_start": "2026-07-08",
+        "sub_end": "2026-07-13",
+        "draw_date": "2026-07-15",
+        "listing_date": "2026-07-23",
+        "public_lots": 1020,
+        "win_rate_pct": 0.84,
+        "underwriter": "統一"
+      }
+    ],
+    "5227": [
+      {
+        "stock_id": "5227",
+        "stock_name": "立凱-KY",
+        "market_type": "上櫃增資",
+        "offer_price": 26.5,
+        "sub_start": "2026-07-08",
+        "sub_end": "2026-07-13",
+        "draw_date": "2026-07-15",
+        "listing_date": "2026-07-23",
+        "public_lots": 2380,
+        "win_rate_pct": 3.59,
+        "underwriter": "華南永昌"
+      }
+    ],
+    "3709": [
+      {
+        "stock_id": "3709",
+        "stock_name": "鑫聯大投控",
+        "market_type": "上櫃增資",
+        "offer_price": 71.0,
+        "sub_start": "2026-07-06",
+        "sub_end": "2026-07-08",
+        "draw_date": "2026-07-13",
+        "listing_date": "2026-07-21",
+        "public_lots": 1700,
+        "win_rate_pct": 8.51,
+        "underwriter": "元大"
+      }
+    ],
+    "1586": [
+      {
+        "stock_id": "1586",
+        "stock_name": "和勤",
+        "market_type": "上櫃增資",
+        "offer_price": 17.2,
+        "sub_start": "2026-07-03",
+        "sub_end": "2026-07-07",
+        "draw_date": "2026-07-09",
+        "listing_date": "2026-07-20",
+        "public_lots": 2250,
+        "win_rate_pct": 6.04,
+        "underwriter": "群益金鼎"
+      }
+    ],
+    "5291": [
+      {
+        "stock_id": "5291",
+        "stock_name": "邑昇",
+        "market_type": "上櫃增資",
+        "offer_price": 53.0,
+        "sub_start": "2026-07-02",
+        "sub_end": "2026-07-06",
+        "draw_date": "2026-07-08",
+        "listing_date": "2026-07-16",
+        "public_lots": 180,
+        "win_rate_pct": 0.46,
+        "underwriter": "統一"
+      }
+    ],
+    "6721": [
+      {
+        "stock_id": "6721",
+        "stock_name": "信實",
+        "market_type": "上櫃增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-07-01",
+        "sub_end": "2026-07-03",
+        "draw_date": "2026-07-07",
+        "listing_date": "2026-07-15",
+        "public_lots": 170,
+        "win_rate_pct": 0.57,
+        "underwriter": "第一金"
+      }
+    ],
+    "4714": [
+      {
+        "stock_id": "4714",
+        "stock_name": "永捷",
+        "market_type": "上櫃增資",
+        "offer_price": 11.0,
+        "sub_start": "2026-07-01",
+        "sub_end": "2026-07-03",
+        "draw_date": "2026-07-07",
+        "listing_date": "2026-07-16",
+        "public_lots": 3719,
+        "win_rate_pct": 12.51,
+        "underwriter": "台新"
+      }
+    ],
+    "3540": [
+      {
+        "stock_id": "3540",
+        "stock_name": "曜越",
+        "market_type": "上櫃增資",
+        "offer_price": 21.0,
+        "sub_start": "2026-06-30",
+        "sub_end": "2026-07-02",
+        "draw_date": "2026-07-06",
+        "listing_date": "2026-07-14",
+        "public_lots": 1020,
+        "win_rate_pct": 1.68,
+        "underwriter": "福邦"
+      }
+    ],
+    "1312": [
+      {
+        "stock_id": "1312",
+        "stock_name": "國喬",
+        "market_type": "上市增資",
+        "offer_price": 14.0,
+        "sub_start": "2026-06-30",
+        "sub_end": "2026-07-02",
+        "draw_date": "2026-07-06",
+        "listing_date": "2026-07-14",
+        "public_lots": 34000,
+        "win_rate_pct": 100.0,
+        "underwriter": "台新"
+      }
+    ],
+    "8074": [
+      {
+        "stock_id": "8074",
+        "stock_name": "鉅橡",
+        "market_type": "上櫃增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-06-11",
+        "sub_end": "2026-06-15",
+        "draw_date": "2026-06-17",
+        "listing_date": "2026-06-26",
+        "public_lots": 510,
+        "win_rate_pct": 0.26,
+        "underwriter": "福邦"
+      }
+    ],
+    "3717": [
+      {
+        "stock_id": "3717",
+        "stock_name": "聯嘉投控",
+        "market_type": "上市增資",
+        "offer_price": 20.0,
+        "sub_start": "2026-06-04",
+        "sub_end": "2026-06-08",
+        "draw_date": "2026-06-10",
+        "listing_date": "2026-06-18",
+        "public_lots": 3060,
+        "win_rate_pct": 6.94,
+        "underwriter": "國泰"
+      }
+    ],
+    "8033": [
+      {
+        "stock_id": "8033",
+        "stock_name": "雷虎",
+        "market_type": "上市增資",
+        "offer_price": 108.0,
+        "sub_start": "2026-05-27",
+        "sub_end": "2026-05-29",
+        "draw_date": "2026-06-02",
+        "listing_date": "2026-06-10",
+        "public_lots": 1020,
+        "win_rate_pct": 0.44,
+        "underwriter": "福邦"
+      }
+    ],
+    "6182": [
+      {
+        "stock_id": "6182",
+        "stock_name": "合晶",
+        "market_type": "上櫃增資",
+        "offer_price": 27.8,
+        "sub_start": "2026-05-27",
+        "sub_end": "2026-05-29",
+        "draw_date": "2026-06-02",
+        "listing_date": "2026-06-10",
+        "public_lots": 1700,
+        "win_rate_pct": 0.17,
+        "underwriter": "富邦"
+      }
+    ],
+    "3362": [
+      {
+        "stock_id": "3362",
+        "stock_name": "先進光",
+        "market_type": "上櫃增資",
+        "offer_price": 92.0,
+        "sub_start": "2026-05-21",
+        "sub_end": "2026-05-25",
+        "draw_date": "2026-05-27",
+        "listing_date": "2026-06-04",
+        "public_lots": 425,
+        "win_rate_pct": 0.23,
+        "underwriter": "中國信託"
+      }
+    ],
+    "8926": [
+      {
+        "stock_id": "8926",
+        "stock_name": "台汽電",
+        "market_type": "上市增資",
+        "offer_price": 32.73,
+        "sub_start": "2026-05-11",
+        "sub_end": "2026-05-13",
+        "draw_date": "2026-05-15",
+        "listing_date": "2026-05-25",
+        "public_lots": 8500,
+        "win_rate_pct": 1.98,
+        "underwriter": "臺銀證券"
+      }
+    ],
+    "3605": [
+      {
+        "stock_id": "3605",
+        "stock_name": "宏致",
+        "market_type": "上市增資",
+        "offer_price": 58.0,
+        "sub_start": "2026-05-08",
+        "sub_end": "2026-05-12",
+        "draw_date": "2026-05-14",
+        "listing_date": "2026-05-22",
+        "public_lots": 935,
+        "win_rate_pct": 0.32,
+        "underwriter": "凱基"
+      }
+    ],
+    "6109": [
+      {
+        "stock_id": "6109",
+        "stock_name": "亞元",
+        "market_type": "上櫃增資",
+        "offer_price": 10.3,
+        "sub_start": "2026-04-02",
+        "sub_end": "2026-04-08",
+        "draw_date": "2026-04-10",
+        "listing_date": "2026-04-20",
+        "public_lots": 1700,
+        "win_rate_pct": 4.02,
+        "underwriter": "台新"
+      }
+    ],
+    "3587": [
+      {
+        "stock_id": "3587",
+        "stock_name": "閎康",
+        "market_type": "上櫃增資",
+        "offer_price": 160.0,
+        "sub_start": "2026-03-30",
+        "sub_end": "2026-04-01",
+        "draw_date": "2026-04-07",
+        "listing_date": "2026-04-15",
+        "public_lots": 160,
+        "win_rate_pct": 0.08,
+        "underwriter": "元大"
+      }
+    ],
+    "3322": [
+      {
+        "stock_id": "3322",
+        "stock_name": "建舜電",
+        "market_type": "上櫃增資",
+        "offer_price": 11.13,
+        "sub_start": "2026-03-23",
+        "sub_end": "2026-03-25",
+        "draw_date": "2026-03-27",
+        "listing_date": "2026-04-08",
+        "public_lots": 1360,
+        "win_rate_pct": 3.59,
+        "underwriter": "德信"
+      }
+    ],
+    "4807": [
+      {
+        "stock_id": "4807",
+        "stock_name": "日成-KY",
+        "market_type": "第一上市公司現金增資",
+        "offer_price": 14.2,
+        "sub_start": "2026-03-16",
+        "sub_end": "2026-03-18",
+        "draw_date": "2026-03-20",
+        "listing_date": "2026-03-30",
+        "public_lots": 901,
+        "win_rate_pct": 3.04,
+        "underwriter": "元富"
+      }
+    ],
+    "5534": [
+      {
+        "stock_id": "5534",
+        "stock_name": "長虹",
+        "market_type": "上市增資",
+        "offer_price": 60.0,
+        "sub_start": "2026-03-11",
+        "sub_end": "2026-03-13",
+        "draw_date": "2026-03-17",
+        "listing_date": "2026-03-25",
+        "public_lots": 2125,
+        "win_rate_pct": 1.16,
+        "underwriter": "群益金鼎"
+      }
+    ],
+    "6733": [
+      {
+        "stock_id": "6733",
+        "stock_name": "博晟生醫",
+        "market_type": "上櫃增資",
+        "offer_price": 36.0,
+        "sub_start": "2026-03-09",
+        "sub_end": "2026-03-11",
+        "draw_date": "2026-03-13",
+        "listing_date": "2026-03-23",
+        "public_lots": 850,
+        "win_rate_pct": 33.38,
+        "underwriter": "元富"
+      }
+    ],
+    "2374": [
+      {
+        "stock_id": "2374",
+        "stock_name": "佳能",
+        "market_type": "上市增資",
+        "offer_price": 66.0,
+        "sub_start": "2026-03-09",
+        "sub_end": "2026-03-11",
+        "draw_date": "2026-03-13",
+        "listing_date": "2026-03-23",
+        "public_lots": 1020,
+        "win_rate_pct": 2.55,
+        "underwriter": "凱基"
+      }
+    ],
+    "2421": [
+      {
+        "stock_id": "2421",
+        "stock_name": "建準",
+        "market_type": "上市增資",
+        "offer_price": 125.0,
+        "sub_start": "2026-03-06",
+        "sub_end": "2026-03-10",
+        "draw_date": "2026-03-12",
+        "listing_date": "2026-03-20",
+        "public_lots": 1148,
+        "win_rate_pct": 2.86,
+        "underwriter": "台新"
+      }
+    ],
+    "3162": [
+      {
+        "stock_id": "3162",
+        "stock_name": "精確",
+        "market_type": "上櫃增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-03-06",
+        "sub_end": "2026-03-10",
+        "draw_date": "2026-03-12",
+        "listing_date": "2026-03-20",
+        "public_lots": 1785,
+        "win_rate_pct": 4.67,
+        "underwriter": "台新"
+      }
+    ],
+    "2338": [
+      {
+        "stock_id": "2338",
+        "stock_name": "光罩",
+        "market_type": "上市增資",
+        "offer_price": 32.0,
+        "sub_start": "2026-03-05",
+        "sub_end": "2026-03-09",
+        "draw_date": "2026-03-11",
+        "listing_date": "2026-03-19",
+        "public_lots": 4250,
+        "win_rate_pct": 1.36,
+        "underwriter": "國泰"
+      }
+    ],
+    "3189": [
+      {
+        "stock_id": "3189",
+        "stock_name": "景碩",
+        "market_type": "上市增資",
+        "offer_price": 145.0,
+        "sub_start": "2026-03-05",
+        "sub_end": "2026-03-09",
+        "draw_date": "2026-03-11",
+        "listing_date": "2026-03-19",
+        "public_lots": 5950,
+        "win_rate_pct": 1.24,
+        "underwriter": "富邦"
+      }
+    ],
+    "6179": [
+      {
+        "stock_id": "6179",
+        "stock_name": "亞通利大",
+        "market_type": "上櫃增資",
+        "offer_price": 22.5,
+        "sub_start": "2026-03-04",
+        "sub_end": "2026-03-06",
+        "draw_date": "2026-03-10",
+        "listing_date": "2026-03-18",
+        "public_lots": 4250,
+        "win_rate_pct": 10.44,
+        "underwriter": "富邦"
+      }
+    ],
+    "2070": [
+      {
+        "stock_id": "2070",
+        "stock_name": "精湛",
+        "market_type": "上櫃增資",
+        "offer_price": 35.0,
+        "sub_start": "2026-03-02",
+        "sub_end": "2026-03-04",
+        "draw_date": "2026-03-06",
+        "listing_date": "2026-03-16",
+        "public_lots": 510,
+        "win_rate_pct": 0.91,
+        "underwriter": "福邦"
+      }
+    ],
+    "5457": [
+      {
+        "stock_id": "5457",
+        "stock_name": "宣德",
+        "market_type": "上櫃增資",
+        "offer_price": 33.0,
+        "sub_start": "2026-02-24",
+        "sub_end": "2026-02-26",
+        "draw_date": "2026-03-03",
+        "listing_date": "2026-03-11",
+        "public_lots": 1980,
+        "win_rate_pct": 3.79,
+        "underwriter": "凱基"
+      }
+    ],
+    "8066": [
+      {
+        "stock_id": "8066",
+        "stock_name": "來思達",
+        "market_type": "上櫃增資",
+        "offer_price": 20.0,
+        "sub_start": "2026-02-10",
+        "sub_end": "2026-02-23",
+        "draw_date": "2026-02-25",
+        "listing_date": "2026-03-06",
+        "public_lots": 595,
+        "win_rate_pct": 20.11,
+        "underwriter": "康和"
+      }
+    ],
+    "3363": [
+      {
+        "stock_id": "3363",
+        "stock_name": "上詮",
+        "market_type": "上櫃增資",
+        "offer_price": 316.0,
+        "sub_start": "2026-01-28",
+        "sub_end": "2026-01-30",
+        "draw_date": "2026-02-03",
+        "listing_date": "2026-02-11",
+        "public_lots": 850,
+        "win_rate_pct": 0.41,
+        "underwriter": "台新"
+      }
+    ],
+    "6804": [
+      {
+        "stock_id": "6804",
+        "stock_name": "明係",
+        "market_type": "上櫃增資",
+        "offer_price": 16.8,
+        "sub_start": "2026-01-27",
+        "sub_end": "2026-01-29",
+        "draw_date": "2026-02-02",
+        "listing_date": "2026-02-10",
+        "public_lots": 1063,
+        "win_rate_pct": 6.16,
+        "underwriter": "兆豐"
+      }
+    ],
+    "4737": [
+      {
+        "stock_id": "4737",
+        "stock_name": "華廣",
+        "market_type": "上市增資",
+        "offer_price": 50.0,
+        "sub_start": "2026-01-27",
+        "sub_end": "2026-01-29",
+        "draw_date": "2026-02-02",
+        "listing_date": "2026-02-10",
+        "public_lots": 850,
+        "win_rate_pct": 1.69,
+        "underwriter": "台新"
+      }
+    ],
+    "4130": [
+      {
+        "stock_id": "4130",
+        "stock_name": "健亞",
+        "market_type": "上櫃增資",
+        "offer_price": 28.0,
+        "sub_start": "2026-01-23",
+        "sub_end": "2026-01-27",
+        "draw_date": "2026-01-29",
+        "listing_date": "2026-02-06",
+        "public_lots": 2070,
+        "win_rate_pct": 2.54,
+        "underwriter": "元大"
+      }
+    ],
+    "3522": [
+      {
+        "stock_id": "3522",
+        "stock_name": "御嵿",
+        "market_type": "上櫃增資",
+        "offer_price": 15.5,
+        "sub_start": "2026-01-21",
+        "sub_end": "2026-01-23",
+        "draw_date": "2026-01-27",
+        "listing_date": "2026-02-04",
+        "public_lots": 1700,
+        "win_rate_pct": 8.12,
+        "underwriter": "兆豐"
+      }
+    ],
+    "4104": [
+      {
+        "stock_id": "4104",
+        "stock_name": "佳醫",
+        "market_type": "上市增資",
+        "offer_price": 60.0,
+        "sub_start": "2026-01-20",
+        "sub_end": "2026-01-22",
+        "draw_date": "2026-01-26",
+        "listing_date": "2026-02-03",
+        "public_lots": 1428,
+        "win_rate_pct": 0.6,
+        "underwriter": "合庫"
+      }
+    ],
+    "2442": [
+      {
+        "stock_id": "2442",
+        "stock_name": "新美齊",
+        "market_type": "上市增資",
+        "offer_price": 20.5,
+        "sub_start": "2026-01-16",
+        "sub_end": "2026-01-20",
+        "draw_date": "2026-01-22",
+        "listing_date": "2026-01-30",
+        "public_lots": 4500,
+        "win_rate_pct": 5.0,
+        "underwriter": "富邦"
+      }
+    ],
+    "5704": [
+      {
+        "stock_id": "5704",
+        "stock_name": "老爺知",
+        "market_type": "上櫃增資",
+        "offer_price": 22.0,
+        "sub_start": "2026-01-15",
+        "sub_end": "2026-01-19",
+        "draw_date": "2026-01-21",
+        "listing_date": "2026-01-29",
+        "public_lots": 1700,
+        "win_rate_pct": 1.73,
+        "underwriter": "台新"
+      }
+    ],
+    "6796": [
+      {
+        "stock_id": "6796",
+        "stock_name": "晉弘",
+        "market_type": "上市增資",
+        "offer_price": 67.2,
+        "sub_start": "2026-01-15",
+        "sub_end": "2026-01-19",
+        "draw_date": "2026-01-21",
+        "listing_date": "2026-01-29",
+        "public_lots": 170,
+        "win_rate_pct": 0.09,
+        "underwriter": "富邦"
+      }
+    ],
+    "4991": [
+      {
+        "stock_id": "4991",
+        "stock_name": "環宇-KY",
+        "market_type": "第一上櫃公司現金增資",
+        "offer_price": 131.0,
+        "sub_start": "2026-01-09",
+        "sub_end": "2026-01-13",
+        "draw_date": "2026-01-15",
+        "listing_date": "2026-01-23",
+        "public_lots": 510,
+        "win_rate_pct": 0.15,
+        "underwriter": "元大"
+      }
+    ],
+    "4739": [
+      {
+        "stock_id": "4739",
+        "stock_name": "康普",
+        "market_type": "上市增資",
+        "offer_price": 58.0,
+        "sub_start": "2026-01-08",
+        "sub_end": "2026-01-12",
+        "draw_date": "2026-01-14",
+        "listing_date": "2026-01-22",
+        "public_lots": 510,
+        "win_rate_pct": 0.4,
+        "underwriter": "福邦"
+      }
+    ],
+    "3325": [
+      {
+        "stock_id": "3325",
+        "stock_name": "旭品",
+        "market_type": "上櫃增資",
+        "offer_price": 13.0,
+        "sub_start": "2026-01-07",
+        "sub_end": "2026-01-09",
+        "draw_date": "2026-01-13",
+        "listing_date": "2026-01-21",
+        "public_lots": 1700,
+        "win_rate_pct": 1.81,
+        "underwriter": "台新"
+      }
+    ],
+    "3037": [
+      {
+        "stock_id": "3037",
+        "stock_name": "欣興",
+        "market_type": "上市增資",
+        "offer_price": 116.0,
+        "sub_start": "2026-01-02",
+        "sub_end": "2026-01-06",
+        "draw_date": "2026-01-08",
+        "listing_date": "2026-01-16",
+        "public_lots": 3910,
+        "win_rate_pct": 0.53,
+        "underwriter": "中國信託"
+      }
+    ],
+    "3543": [
+      {
+        "stock_id": "3543",
+        "stock_name": "州巧",
+        "market_type": "上市增資",
+        "offer_price": 35.0,
+        "sub_start": "2026-01-02",
+        "sub_end": "2026-01-06",
+        "draw_date": "2026-01-08",
+        "listing_date": "2026-01-16",
+        "public_lots": 1786,
+        "win_rate_pct": 1.16,
+        "underwriter": "福邦"
+      }
+    ]
+  }
+}

@@ -689,14 +689,34 @@ def main():
     cap_map = fetch_paid_in_capital_map()
     ref_trade_date = fetch_latest_trade_date()
 
-    market_regime = evaluate_market_regime(ohlcv_map.get("0050"))
+    market_regime = None
+    try:
+        from run_elite_broker_radar import fetch_market_regime_0050
+        mr_twse = fetch_market_regime_0050(ref_trade_date)
+        if isinstance(mr_twse, dict) and mr_twse.get("available"):
+            market_regime = {
+                "is_bull": bool(mr_twse["is_bull"]),
+                "close": float(mr_twse["close"]),
+                "ma20": float(mr_twse["ma20"]),
+                "bias20": float(mr_twse.get("bias20") or 0.0),
+                "date": str(mr_twse.get("date") or ""),
+                "source": "twse_official",
+            }
+    except Exception as exc:
+        logger.warning(f"TWSE 0050 官方濾網取得失敗，改用 yfinance 備援: {exc}")
+    if market_regime is None:
+        market_regime = evaluate_market_regime(ohlcv_map.get("0050"))
     logger.info(f"📈 [Market Regime] 0050={market_regime['close']} / 20MA={market_regime['ma20']} ({'站上月線' if market_regime['is_bull'] else '跌破月線警示'})")
 
     strict_list, watch_list = screen_potential_stocks(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date, rev_map=rev_map, cap_map=cap_map
     )
-    enrich_top_candidates_with_brokers(db, strict_list, top_n=10)
+    enrich_top_candidates_with_brokers(db, strict_list, top_n=max(20, len(strict_list)))
     enrich_top_candidates_with_brokers(db, watch_list, top_n=10)
+    clean_strict_picks = [
+        it for it in strict_list
+        if not it.get("etf_distorted") and not it.get("spo_sell_pressure_guard")
+    ]
     overheated_list = screen_overheated_pullback_watch(
         db, universe_info["stocks"], ohlcv_map, cap_map=cap_map, rev_map=rev_map, top_n=10
     )
@@ -705,7 +725,7 @@ def main():
     )
     hot_industries = summarize_hot_industries(strict_list + watch_list[:20], top_k=4)
     history_health = update_and_check_screener_history(
-        db, ohlcv_map, tdcc_week or "最新", strict_list if market_regime["is_bull"] else []
+        db, ohlcv_map, tdcc_week or "最新", clean_strict_picks if market_regime["is_bull"] else []
     )
     backtest = run_strategy_backtest(db, universe_info["stocks"], ohlcv_map, market_filter=True)
 
@@ -753,10 +773,6 @@ def main():
         hot_industries=hot_industries,
         overheated_list=overheated_list,
     )
-    clean_strict_picks = [
-        it for it in strict_list
-        if not it.get("etf_distorted") and not it.get("spo_sell_pressure_guard")
-    ]
     picks_json = save_latest_screener_picks(
         tdcc_week or "最新",
         clean_strict_picks,

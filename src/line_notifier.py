@@ -5,7 +5,7 @@ Lightweight LINE Official Account push notification helper for hourly market ale
 Credentials lookup order:
 1. Explicit arguments (`token`, `user_id`)
 2. Environment variables (`LINE_CHANNEL_ACCESS_TOKEN`, `LINE_USER_ID`)
-3. Local config file: `C:\\Users\\jonathancc_kao\\Vibe_Coding\\Key_No_Release\\line_config.json`
+3. Local config file: `~/Vibe_Coding/Key_No_Release/line_config.json` (or `$CHIP_KEY_DIR`)
 """
 
 import argparse
@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 
+from src.picks_io import resolve_key_dir
+
 LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
-DEFAULT_LINE_CONFIG_PATH = Path(
-    r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\line_config.json"
-)
+DEFAULT_LINE_CONFIG_PATH = resolve_key_dir() / "line_config.json"
 DEFAULT_SENDER_NAME = "JK 金牛戰情室"
 DEFAULT_SENDER_ICON_URL = (
     "https://jonathancckao.github.io/TWSE_Chip_Analysis/assets/jk_bull_avatar.png"
@@ -217,6 +217,25 @@ def send_line_flex(
         "to": resolved_user,
         "messages": [flex_msg],
     }
+
+    flex_payload_bytes = len(json.dumps(flex_contents, ensure_ascii=False).encode("utf-8"))
+    if flex_payload_bytes > 48_000:
+        err_msg = f"LINE Flex payload 超過安全上限 ({flex_payload_bytes} > 48000 bytes)"
+        print(f"[ERROR] {err_msg}")
+        if fallback_text:
+            fb_res = send_line_push(
+                fallback_text,
+                token=resolved_token,
+                user_id=resolved_user,
+                config_path=config_path,
+                timeout=timeout,
+                sender_name=sender_name,
+                sender_icon_url=sender_icon_url,
+            )
+            fb_res["fallback"] = True
+            fb_res["flex_error"] = err_msg
+            return fb_res
+        return {"ok": False, "error": err_msg}
 
     err_msg = ""
     status_code: Optional[int] = None

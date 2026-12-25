@@ -17,10 +17,16 @@
       "spo_sell_pressure_guard": false,
       "chip_event_badges": [
         {
-          "text": "🆕00713納入(12/18)",
-          "tone": "info",
-          "kind": "etf_change",
-          "source": "快照確認"
+          "text": "📅00713換股期(12/18)",
+          "tone": "warn",
+          "kind": "etf_window",
+          "source": "定期換股"
+        },
+        {
+          "text": "📅00919換股期(12/17)",
+          "tone": "warn",
+          "kind": "etf_window",
+          "source": "定期換股"
         },
         {
           "text": "💎CB潛在作價",
@@ -29,7 +35,7 @@
           "source": "CB資料"
         }
       ],
-      "line_event_alert": "⚡ 00713新納入(12/18)"
+      "line_event_alert": ""
     },
     {
       "stock_id": "1232",
@@ -67,10 +73,10 @@
       "spo_sell_pressure_guard": false,
       "chip_event_badges": [
         {
-          "text": "🆕00713納入(12/18)",
-          "tone": "info",
-          "kind": "etf_change",
-          "source": "快照確認"
+          "text": "📅00713換股期(12/18)",
+          "tone": "warn",
+          "kind": "etf_window",
+          "source": "定期換股"
         },
         {
           "text": "💎CB潛在作價",
@@ -79,7 +85,7 @@
           "source": "CB資料"
         }
       ],
-      "line_event_alert": "⚡ 00713新納入(12/18)"
+      "line_event_alert": ""
     },
     {
       "stock_id": "1319",
@@ -93,7 +99,14 @@
       "margin_compact": "資5D -438張(當日+23)｜券資比0.1%",
       "etf_distorted": false,
       "spo_sell_pressure_guard": false,
-      "chip_event_badges": [],
+      "chip_event_badges": [
+        {
+          "text": "📅00919換股期(12/17)",
+          "tone": "warn",
+          "kind": "etf_window",
+          "source": "定期換股"
+        }
+      ],
       "line_event_alert": ""
     }
   ]

@@ -851,7 +851,7 @@ def derive_action_advice(item: Dict[str, Any], is_buy: bool) -> Tuple[str, str, 
                 return "🔴 建議買入", "strong_buy", "🔄 籌碼轉折吸籌＋近主力成本，可分批布局"
             reason = "貼近／低於主力成本，可分批布局" if (cost_gap is not None and cost_gap <= 0.5) else "高純度共振＋尚未遠離成本"
             return "🔴 建議買入", "strong_buy", reason
-        return "🟡 偏多追蹤", "watch", "共振／純度尚可，觀察續買力道"
+        return "🟡 偏多追蹤", "track", "共振／純度尚可，觀察續買力道"
     else:
         buy_conflict = float(item.get("buy_conflict_wan") or 0.0)
         if buy_conflict >= 5000:
@@ -1234,11 +1234,17 @@ def enrich_champion_margin_signals(
     """Enrich Strategy 3 3C Golden Picks with 5D margin/short-ratio + ETF rebalance distortion guards."""
     by_sid: Dict[str, Dict[str, Any]] = {}
     sids: List[str] = []
-    for it in (champion_3c or [])[:max_stocks]:
+    # Cover 3C champions plus top small_10d/small_1d lists so non-3C entries also get ETF/margin guards
+    scan_pool: List[Dict[str, Any]] = list((champion_3c or [])[:15])
+    for src_lst in (source_lists or [])[:2]:
+        scan_pool.extend((src_lst or [])[:18])
+    for it in scan_pool:
         sid = str(it.get("sid") or "").strip()
         if sid and sid not in by_sid:
             by_sid[sid] = it
             sids.append(sid)
+            if len(sids) >= max_stocks:
+                break
     if not sids:
         return
 
@@ -1338,11 +1344,17 @@ def enrich_items_chip_events(
             if ce is None:
                 cb_lbl = str(it.get("cb_label") or "")
                 has_cb = cb_lbl not in ("", "無CB", "⚠️CB資料暫缺")
+                cb_tone = str(it.get("cb_tone") or "")
+                cb_status = (
+                    "new_cb_underwater"
+                    if cb_tone == "danger"
+                    else ("arbitrage_pressure" if cb_tone == "warn" else "")
+                )
                 cb_ctx = {
                     "has_active_cb": has_cb,
                     "short_tag": cb_lbl if has_cb else "",
                     "tag": cb_lbl if has_cb else "",
-                    "status_code": "arbitrage_pressure" if it.get("cb_tone") == "danger" else "",
+                    "status_code": cb_status,
                 }
                 etf_dist = {
                     "is_distorted": bool(it.get("etf_distorted")),
@@ -1365,6 +1377,43 @@ def enrich_items_chip_events(
             it["spo_sell_pressure_guard"] = bool(ce["spo"]["is_sell_pressure_guard"])
             it["chip_event_badges"] = ce["compact_badges"]
             it["line_event_alert"] = ce["line_alert_text"]
+
+
+def apply_chip_event_guardrails(
+    buy_lists: List[List[Dict[str, Any]]],
+    champion_3c: Optional[List[Dict[str, Any]]] = None,
+) -> None:
+    """Apply ETF distortion (-18) & SPO sell-pressure (-8) penalties and downgrade buy advice consistently."""
+    targets: List[List[Dict[str, Any]]] = []
+    if champion_3c is not None:
+        targets.append(champion_3c)
+    targets.extend(buy_lists or [])
+    for lst in targets:
+        for it in lst or []:
+            if not isinstance(it, dict) or it.get("_chip_event_guard_applied"):
+                continue
+            if it.get("etf_distorted"):
+                it["score"] = round(float(it.get("score") or 0.0) - 18.0, 1)
+                it["action_label"] = "🟡 觀望（ETF換股失真）"
+                it["action_tone"] = "watch"
+                it["action_reason"] = str(it.get("etf_dist_reason") or "ETF換股被動買盤失真，勿誤判為主力吸籌")
+                it["_chip_event_guard_applied"] = True
+            elif it.get("spo_sell_pressure_guard"):
+                it["score"] = round(float(it.get("score") or 0.0) - 8.0, 1)
+                it["action_label"] = "🟡 觀望（現增賣壓警戒）"
+                it["action_tone"] = "watch"
+                it["action_reason"] = "現增股將上市且折價過大，撥券消化前勿追高"
+                it["_chip_event_guard_applied"] = True
+    if champion_3c is not None:
+        champion_3c.sort(
+            key=lambda x: (
+                1 if (x.get("etf_distorted") or x.get("spo_sell_pressure_guard") or x.get("action_tone") in ("watch", "avoid")) else 0,
+                0 if x.get("tdcc_tone") == "solid" else 1,
+                0 if float(x.get("cap_yi") or 0.0) <= 35.0 else 1,
+                0 if x.get("action_tone") == "strong_buy" else (1 if x.get("action_tone") == "buy_dip" else 2),
+                -float(x.get("score") or 0.0),
+            )
+        )
 
 
 def build_champion_3c(
@@ -1503,15 +1552,15 @@ def build_html_report(
     tdcc_chart_payload: Optional[Dict[str, Dict[str, Any]]] = None,
     market_regime: Optional[Dict[str, Any]] = None,
     data_quality: Optional[Dict[str, Any]] = None,
+    champion_3c: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     tw_now = datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M")
     chart_map = tdcc_chart_payload or {}
     chart_sids = set(chart_map.keys())
     chart_json_safe = json.dumps(chart_map, ensure_ascii=False).replace("</", "<\\/")
 
-    champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
-    enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
-    enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor_date)
+    if champion_3c is None:
+        champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
     mr = market_regime or {}
     if mr.get("available"):
         mr_close = float(mr["close"])
@@ -2262,8 +2311,9 @@ def main():
         print(f"[INFO] 0050 大盤濾網：收盤 {market_regime_public['close']} vs 20MA {market_regime_public['ma20']}（{market_regime_public['bias20']:+.2f}%）→ {status_txt}")
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
-    enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
-    enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor_date)
+    enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=25)
+    enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor)
+    apply_chip_event_guardrails([small_10d, small_1d, large_10d], champion_3c=champion_3c)
 
     expected_tdcc_week = ""
     try:
@@ -2300,6 +2350,7 @@ def main():
         tdcc_chart_payload=tdcc_chart_payload_trimmed,
         market_regime=market_regime_public,
         data_quality=data_quality,
+        champion_3c=champion_3c,
     )
     html_path.write_text(html_content, encoding="utf-8")
 

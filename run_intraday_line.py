@@ -29,12 +29,11 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from src.line_notifier import send_line_flex, send_line_push
+from src.picks_io import resolve_key_dir
 
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
 ONLINE_REPORT_URL = "https://jonathancckao.github.io/TWSE_Chip_Analysis/"
-DEFAULT_PORTFOLIO_PATH = Path(
-    r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\portfolio_config.json"
-)
+DEFAULT_PORTFOLIO_PATH = resolve_key_dir() / "portfolio_config.json"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 US_OVERNIGHT_SYMBOLS = [
     ("^SOX", "費半"),
@@ -75,7 +74,7 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
     has_gdrive_creds = bool(
         (os.environ.get("GDRIVE_REFRESH_TOKEN") and os.environ.get("GDRIVE_CLIENT_ID") and os.environ.get("GDRIVE_CLIENT_SECRET"))
         or os.environ.get("GDRIVE_SERVICE_ACCOUNT_KEY")
-        or Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_user_token.json").exists()
+        or (resolve_key_dir() / "gdrive_user_token.json").exists()
     )
     if has_gdrive_creds:
         try:
@@ -944,7 +943,7 @@ def build_ai_message(
     """Use Gemini 2.5 Flash to compose a concise, actionable mobile LINE message."""
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
-        key_file = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gemini_key.txt")
+        key_file = resolve_key_dir() / "gemini_key.txt"
         if key_file.exists():
             api_key = key_file.read_text(encoding="utf-8").strip()
 
@@ -1181,7 +1180,7 @@ def generate_ai_card_insights(
     )
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
-        key_file = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gemini_key.txt")
+        key_file = resolve_key_dir() / "gemini_key.txt"
         if key_file.exists():
             api_key = key_file.read_text(encoding="utf-8").strip()
     if not api_key:
@@ -1668,6 +1667,27 @@ def build_flex_dashboard(
 
     # Body section
     body_contents: List[Dict[str, Any]] = []
+    pf_err = str((tier_meta or {}).get("portfolio_load_error") or "").strip()
+    if pf_err:
+        body_contents.append(
+            {
+                "type": "box",
+                "layout": "vertical",
+                "backgroundColor": "#FEF2F2",
+                "cornerRadius": "8px",
+                "paddingAll": "8px",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": f"⚠️ 持倉雲端同步異常：{pf_err[:90]}",
+                        "size": "xs",
+                        "weight": "bold",
+                        "color": "#991B1B",
+                        "wrap": True,
+                    }
+                ],
+            }
+        )
     spotlight = (insights.get("spotlight") or "").strip()
     if spotlight:
         body_contents.append(
@@ -1748,21 +1768,21 @@ def build_flex_dashboard(
     card2_rows = [s for s in enriched if s.get("tier") in (3, 4)]
 
     if has_tiered and card2_rows:
-        # Card 1: Tier 1 (Holdings) + Tier 2 (Focus)
-        for t_num, t_title in ((1, "📦 區段 1：庫存股（自動）"), (2, "⭐ 區段 2：重點關注（手動）")):
-            grp = [s for s in card1_rows if s.get("tier") == t_num]
-            if not grp:
-                continue
-            body_contents.append(_build_section_banner(t_title, f"{len(grp)} 檔"))
-            for idx, s in enumerate(grp):
-                if idx > 0:
-                    body_contents.append({"type": "separator", "color": "#E5E7EB"})
-                body_contents.append(
-                    {"type": "box", "layout": "vertical", "spacing": "xs", "contents": _build_flex_stock_rows(s, stock_insights, now_tw, slot)}
-                )
-        body_contents.append(
-            {"type": "text", "text": "👉 右滑看「🕵️ 神算推薦 2 檔 ＋ 🔍 週報推薦 2 檔」", "size": "xxs", "color": "#64748B", "align": "center"}
-        )
+        if card1_rows:
+            for t_num, t_title in ((1, "📦 區段 1：庫存股（自動）"), (2, "⭐ 區段 2：重點關注（手動）")):
+                grp = [s for s in card1_rows if s.get("tier") == t_num]
+                if not grp:
+                    continue
+                body_contents.append(_build_section_banner(t_title, f"{len(grp)} 檔"))
+                for idx, s in enumerate(grp):
+                    if idx > 0:
+                        body_contents.append({"type": "separator", "color": "#E5E7EB"})
+                    body_contents.append(
+                        {"type": "box", "layout": "vertical", "spacing": "xs", "contents": _build_flex_stock_rows(s, stock_insights, now_tw, slot)}
+                    )
+            body_contents.append(
+                {"type": "text", "text": "👉 右滑看「🕵️ 神算推薦 2 檔 ＋ 🔍 週報推薦 2 檔」", "size": "xxs", "color": "#64748B", "align": "center"}
+            )
 
         # Card 2: Tier 3 (Elite 2) + Tier 4 (Screener 2)
         tm = tier_meta or {}
@@ -1837,7 +1857,16 @@ def build_flex_dashboard(
                 }],
             },
         }
-        return alt_text, {"type": "carousel", "contents": [bubble1, bubble2]}
+        if not card1_rows:
+            _errs = _validate_flex_no_empty_text(bubble2)
+            if _errs:
+                raise ValueError(f"LINE Flex validation failed: {_errs[:5]}")
+            return alt_text, bubble2
+        carousel_out = {"type": "carousel", "contents": [bubble1, bubble2]}
+        _errs = _validate_flex_no_empty_text(carousel_out)
+        if _errs:
+            raise ValueError(f"LINE Flex validation failed: {_errs[:5]}")
+        return alt_text, carousel_out
 
     for idx, s in enumerate(enriched):
         if idx > 0 or spotlight or ctci_media_active:
@@ -1896,6 +1925,9 @@ def build_flex_dashboard(
             ],
         },
     }
+    _errs = _validate_flex_no_empty_text(bubble)
+    if _errs:
+        raise ValueError(f"LINE Flex validation failed: {_errs[:5]}")
     return alt_text, bubble
 
 

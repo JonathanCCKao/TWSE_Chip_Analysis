@@ -21,14 +21,18 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from src.screener import DEFAULT_SCREENER_PICKS_PATH, load_latest_screener_picks_meta
+from src.picks_io import (
+    DEFAULT_SCREENER_PICKS_PATH,
+    ELITE_ACTION_EXCLUDED_TONES,
+    ELITE_ACTION_RANK_BY_TONE,
+    load_latest_screener_picks_meta,
+    resolve_key_dir,
+)
 from src.stock_resolver import StockResolver, load_watchlist
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PORTFOLIO_PATH = Path(
-    r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\portfolio_config.json"
-)
+DEFAULT_PORTFOLIO_PATH = resolve_key_dir() / "portfolio_config.json"
 DEFAULT_ELITE_RADAR_JSON = Path("reports/elite_radar/latest_elite_radar.json")
 
 TIER_META: Dict[int, Dict[str, str]] = {
@@ -38,21 +42,21 @@ TIER_META: Dict[int, Dict[str, str]] = {
     4: {"key": "screener", "icon": "🔍", "title": "籌碼週報推薦", "subtitle": "自動精選"},
 }
 
-_ACTION_EXCLUDED_TONES = frozenset({"conflict", "watch", "sell_warn"})
-_ACTION_RANK_BY_TONE: Dict[str, int] = {
-    "strong_buy": 0,
-    "buy": 0,
-    "pullback": 1,
-    "track": 2,
-}
+_ACTION_EXCLUDED_TONES = ELITE_ACTION_EXCLUDED_TONES
+_ACTION_RANK_BY_TONE = ELITE_ACTION_RANK_BY_TONE
 
 
-def load_raw_portfolio_entries() -> List[Dict[str, Any]]:
-    """Load raw portfolio config from private Drive -> local Key_No_Release -> PORTFOLIO_JSON env."""
+def load_raw_portfolio_entries_with_status() -> Tuple[List[Dict[str, Any]], str]:
+    """Load raw portfolio config from private Drive -> local Key_No_Release -> PORTFOLIO_JSON env.
+
+    Returns `(entries, error_message)`. `error_message` is non-empty when configured
+    credentials/env failed to yield portfolio entries so callers can surface explicit warnings.
+    """
+    errors: List[str] = []
     has_gdrive_creds = bool(
         (os.environ.get("GDRIVE_REFRESH_TOKEN") and os.environ.get("GDRIVE_CLIENT_ID") and os.environ.get("GDRIVE_CLIENT_SECRET"))
         or os.environ.get("GDRIVE_SERVICE_ACCOUNT_KEY")
-        or Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_user_token.json").exists()
+        or (resolve_key_dir() / "gdrive_user_token.json").exists()
     )
     if has_gdrive_creds:
         try:
@@ -62,16 +66,21 @@ def load_raw_portfolio_entries() -> List[Dict[str, Any]]:
                 cloud_data = gd.download_json_content("portfolio_config.json", folder_name="_private_portfolio")
                 if isinstance(cloud_data, list) and cloud_data:
                     logger.info(f"☁️ 已自私密 Google Drive 載入持倉設定 ({len(cloud_data)} 筆)")
-                    return cloud_data
+                    return cloud_data, ""
+                errors.append("Google Drive 未找到有效的 portfolio_config.json")
+            else:
+                errors.append("Google Drive 驗證失敗或連線中斷")
         except Exception as exc:
+            errors.append(f"Google Drive 載入異常: {exc}")
             logger.warning(f"私密 Google Drive 載入持倉失敗，改讀本地／Secret 備援: {exc}")
 
     if DEFAULT_PORTFOLIO_PATH.exists():
         try:
             data = json.loads(DEFAULT_PORTFOLIO_PATH.read_text(encoding="utf-8"))
             if isinstance(data, list) and data:
-                return data
+                return data, ""
         except Exception as exc:
+            errors.append(f"本地持倉檔讀取失敗: {exc}")
             logger.warning(f"讀取 {DEFAULT_PORTFOLIO_PATH} 失敗: {exc}")
 
     raw_env = (os.environ.get("PORTFOLIO_JSON") or "").strip()
@@ -79,11 +88,19 @@ def load_raw_portfolio_entries() -> List[Dict[str, Any]]:
         try:
             data = json.loads(raw_env)
             if isinstance(data, list) and data:
-                return data
+                return data, ""
+            errors.append("PORTFOLIO_JSON 格式無效或為空")
         except Exception as exc:
+            errors.append(f"PORTFOLIO_JSON 解析失敗: {exc}")
             logger.warning(f"PORTFOLIO_JSON 解析失敗: {exc}")
 
-    return []
+    return [], "；".join(errors)
+
+
+def load_raw_portfolio_entries() -> List[Dict[str, Any]]:
+    """Load raw portfolio config from private Drive -> local Key_No_Release -> PORTFOLIO_JSON env."""
+    entries, _ = load_raw_portfolio_entries_with_status()
+    return entries
 
 
 def load_active_holdings(
@@ -122,7 +139,7 @@ def _elite_action_rank(item: Dict[str, Any]) -> Tuple[bool, int]:
     """Return (is_excluded, rank) for Strategy 3 champion_3c entries."""
     tone = str(item.get("action_tone") or "").strip().lower()
     lbl = str(item.get("action_label") or "").strip()
-    if tone in _ACTION_EXCLUDED_TONES or "對作" in lbl or "觀望" in lbl or "調節" in lbl:
+    if tone in _ACTION_EXCLUDED_TONES or "對作" in lbl or "觀望" in lbl or "調節" in lbl or "避開" in lbl:
         return True, 99
     if tone in _ACTION_RANK_BY_TONE:
         return False, _ACTION_RANK_BY_TONE[tone]
@@ -311,7 +328,11 @@ def build_4tier_watchlist(
     res_obj = resolver or StockResolver()
 
     # Keep private notes for focus stocks when available in portfolio config (only if include_private_details)
-    raw_portfolio = portfolio_items if portfolio_items is not None else load_raw_portfolio_entries()
+    portfolio_load_error = ""
+    if portfolio_items is not None:
+        raw_portfolio = portfolio_items
+    else:
+        raw_portfolio, portfolio_load_error = load_raw_portfolio_entries_with_status()
     note_by_sid: Dict[str, str] = {}
     if include_private_details:
         for p in raw_portfolio or []:
@@ -388,6 +409,7 @@ def build_4tier_watchlist(
             "screener_week": screener_week,
             "screener_is_bull": screener_is_bull,
             "total_count": len(all_rows),
+            "portfolio_load_error": portfolio_load_error,
         },
     }
 

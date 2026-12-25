@@ -2,8 +2,10 @@ import sqlite3
 import os
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional, Tuple
+
+TW_TZ = timezone(timedelta(hours=8))
 
 logger = logging.getLogger(__name__)
 
@@ -1070,11 +1072,18 @@ class ChipDatabase:
             })
         return out
 
-    def save_etf_constituents_cache(self, etf_code: str, month_str: str, items: List[Dict[str, Any]]):
-        """儲存 ETF 成分股月快取（先保留既有快取為日快照，再同步寫入最新日快照）"""
+    def save_etf_constituents_cache(
+        self,
+        etf_code: str,
+        month_str: str,
+        items: List[Dict[str, Any]],
+        snapshot_date: Optional[str] = None,
+    ):
+        """儲存 ETF 成分股月快取（先保留既有快取為日快照，再同步寫入最新日快照，一律採 UTC+8 日期）"""
         self.backfill_etf_snapshots_from_cache(etf_code)
-        now_dt = datetime.now()
+        now_dt = datetime.now(TW_TZ)
         now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+        snap_d = (snapshot_date or "").strip()[:10] or now_dt.strftime("%Y-%m-%d")
         sql = """
         INSERT INTO etf_constituents_cache (etf_code, updated_month, constituents_json, updated_at)
         VALUES (?, ?, ?, ?)
@@ -1087,7 +1096,7 @@ class ChipDatabase:
                 etf_code, month_str, json.dumps(items, ensure_ascii=False), now_str
             ))
             conn.commit()
-        self.save_etf_constituent_snapshot(etf_code, now_dt.strftime("%Y-%m-%d"), items)
+        self.save_etf_constituent_snapshot(etf_code, snap_d, items)
 
     def get_etf_constituents_cache(self, etf_code: str, month_str: str) -> Optional[List[Dict[str, Any]]]:
         """讀取指定月份的 ETF 成分股快取"""

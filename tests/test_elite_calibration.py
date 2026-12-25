@@ -2131,14 +2131,15 @@ class TestEliteCalibration(unittest.TestCase):
         # 2) Dated ETF snapshots preserve baseline + detect added / removed cleanly
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             db = ChipDatabase(db_path=str(Path(tmp) / "chips.db"))
+            filler = [{"stock_id": str(5000 + i), "stock_name": f"F{i}", "weight": 1.8} for i in range(48)]
             db.save_etf_constituent_snapshot("0056", "2026-12-01", [
                 {"stock_id": "2301", "stock_name": "光寶科", "weight": 2.5},
                 {"stock_id": "9999", "stock_name": "測試舊", "weight": 1.2},
-            ])
+            ] + filler)
             db.save_etf_constituent_snapshot("0056", "2026-12-20", [
                 {"stock_id": "2301", "stock_name": "光寶科", "weight": 2.6},
                 {"stock_id": "3706", "stock_name": "神達", "weight": 1.5},
-            ])
+            ] + filler)
             diffs = compute_etf_constituent_diffs(db, ref_date=date(2026, 12, 25), etf_codes=["0056"])
             self.assertEqual(diffs["3706"][0]["action"], "added")
             self.assertEqual(diffs["3706"][0]["source"], "快照確認")
@@ -2259,9 +2260,24 @@ class TestEliteCalibration(unittest.TestCase):
         sig_red_cb = evaluate_postmarket_stock_signal({
             "stock_id": "9933", "inst": {"total_net": 500},
             "margin": {"margin_diff": -600, "short_repay_today": 180, "short_repay_5d": 300},
-            "cb": {"status_code": "arbitrage_pressure"},
+            "cb": {"has_active_cb": True, "status_code": "arbitrage_pressure"},
         })
         self.assertEqual(sig_red_cb["level"], "red")
+
+        sig_no_cb_repay = evaluate_postmarket_stock_signal({
+            "stock_id": "2301", "inst": {"total_net": 500},
+            "margin": {"margin_diff": -600, "short_repay_today": 200, "short_repay_5d": 600},
+            "cb": {"has_active_cb": False, "status_code": ""},
+        })
+        self.assertNotEqual(sig_no_cb_repay["level"], "red")
+
+        sig_cw_warn = evaluate_postmarket_stock_signal({
+            "stock_id": "9933", "inst": {"total_net": 500},
+            "margin": {"margin_diff": -200},
+            "brokers": {"custom_watch": {"overall_tone": "warn"}},
+        })
+        self.assertEqual(sig_cw_warn["level"], "amber")
+        self.assertIn("短打", sig_cw_warn["action_hint"])
 
         sig_red_dt = evaluate_postmarket_stock_signal({
             "stock_id": "3706", "inst": {"total_net": 1000},
@@ -2332,6 +2348,170 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertLess(len(raw_js.encode("utf-8")), 30000)
         self.assertIn("daily_report_9933_20261225.html", raw_js)
         self.assertIn("0056新納入", raw_js)
+
+    def test_etf_snapshot_integrity_transition_exiting_and_00919_2618(self) -> None:
+        from datetime import date
+        from src.chip_events import evaluate_stock_chip_events
+        from src.db import ChipDatabase
+        from src.etf_pool import (
+            MAJOR_PASSIVE_ETF_SCHEDULES,
+            _is_snapshot_diff_safe,
+            compute_etf_constituent_diffs,
+            should_refresh_etf_snapshot,
+        )
+        from run_postmarket_radar import evaluate_postmarket_stock_signal
+
+        # 1) Legacy truncated 40-stock 0056 snapshot with bogus self-row 0056 MUST be rejected
+        bad_prev = [{"stock_id": "0056", "stock_name": "元大高股息", "weight": 0.04}] + [
+            {"stock_id": str(1000 + i), "stock_name": f"S{i}", "weight": 2.0} for i in range(39)
+        ]
+        good_now = [{"stock_id": str(1000 + i), "stock_name": f"S{i}", "weight": 1.8} for i in range(55)]
+        self.assertFalse(_is_snapshot_diff_safe("0056", bad_prev, good_now, expected_min_count=48))
+
+        # 2) should_refresh_etf_snapshot stays active through 00919's 8-trading-day transition on 2026-12-25
+        etf_00919 = next(e for e in MAJOR_PASSIVE_ETF_SCHEDULES if e["code"] == "00919")
+        self.assertTrue(should_refresh_etf_snapshot(etf_00919, "2026-12-16", ref_date=date(2026, 12, 25)))
+
+        # 3) 00919 transition sell-down (1.47% -> 0.44%) detects `exiting` & merges with Track B `removed`
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(db_path=str(Path(tmp) / "chips.db"))
+            prev_919 = [{"stock_id": "2618", "stock_name": "長榮航", "weight": 1.47}] + [
+                {"stock_id": str(2000 + i), "stock_name": f"C{i}", "weight": 2.0} for i in range(47)
+            ]
+            now_919 = [{"stock_id": "2618", "stock_name": "長榮航", "weight": 0.44}] + [
+                {"stock_id": str(2000 + i), "stock_name": f"C{i}", "weight": 2.0} for i in range(47)
+            ]
+            db.save_etf_constituent_snapshot("00919", "2026-12-16", prev_919)
+            db.save_etf_constituent_snapshot("00919", "2026-12-25", now_919)
+            diffs = compute_etf_constituent_diffs(db, ref_date=date(2026, 12, 25), etf_codes=["00919"])
+            self.assertEqual(diffs["2618"][0]["action"], "exiting")
+
+            ann = [{
+                "etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2618",
+                "action": "removed", "effective_date": "2026-12-17", "source": "公告確認",
+            }]
+            ce_2618 = evaluate_stock_chip_events(
+                db, "2618", current_price=45.15, trade_date="2026-12-25",
+                spo_map={}, etf_diffs_map=diffs, announcement_events=ann, cb_ctx={"has_active_cb": False},
+            )
+            ch0 = ce_2618["etf"]["changes"][0]
+            self.assertEqual(ch0["action"], "removed")
+            self.assertEqual(ch0["source"], "公告確認+快照驗證")
+            self.assertIn("過渡出清中", ch0["label"])
+            self.assertTrue(ce_2618["etf_removed_or_exiting"])
+            self.assertIn("00919剔除", ce_2618["line_alert_text"])
+
+            # 4) Post-market radar flags 2618 RED while ETF removal sell-down is active
+            sig_2618 = evaluate_postmarket_stock_signal({
+                "stock_id": "2618", "inst": {"total_net": 100}, "margin": {"margin_diff": -50},
+                "chip_events": {"etf_removed_or_exiting": True},
+            })
+            self.assertEqual(sig_2618["level"], "red")
+            self.assertIn("ETF剔除過渡賣壓", sig_2618["action_hint"])
+
+    def test_audit_p0_p1_regressions_and_real_contracts(self) -> None:
+        import subprocess
+        import sqlite3
+        from datetime import date
+        from run_elite_broker_radar import apply_chip_event_guardrails, derive_action_advice
+        from src.chip_events import _extract_stock_ids_from_clause
+        from src.custom_broker_watch import _query_db_broker_1d_5d
+        from src.db import ChipDatabase
+        from src.dynamic_watchlist import select_elite_top_picks
+        from src.etf_pool import compute_etf_constituent_diffs
+
+        # 1) Lightweight import isolation (yfinance/pandas/numpy blocked)
+        code = (
+            "import sys\n"
+            "for m in ('yfinance','pandas','numpy'):\n"
+            "    sys.modules[m] = None\n"
+            "import run_intraday_line\n"
+            "from src.picks_io import load_latest_screener_picks_meta\n"
+            "from src.dynamic_watchlist import build_4tier_watchlist\n"
+            "print('LIGHTWEIGHT_OK')\n"
+        )
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("LIGHTWEIGHT_OK", proc.stdout)
+
+        # 2) Real producer -> consumer contract test using derive_action_advice() outputs
+        def _make_item(sid: str, name: str, cap: float, score: float, **kw):
+            it = {"sid": sid, "name": name, "cap_yi": cap, "score": score, "broker_count": 2, "purity": 70.0, "net_wan": 6000.0, "tdcc_tone": "solid", "cb_tone": "neutral", "cost_gap_pct": 1.0}
+            it.update(kw)
+            lbl, tone, reason = derive_action_advice(it, is_buy=True)
+            it.update({"action_label": lbl, "action_tone": tone, "action_reason": reason})
+            return it
+
+        c_avoid = _make_item("1111", "避開股", 15.0, 200.0, cb_tone="danger")
+        c_neutral = _make_item("2222", "對作股", 15.0, 190.0, sell_conflict_wan=-8000.0)
+        c_watch = _make_item("3333", "觀望股", 15.0, 180.0, cb_tone="warn")
+        c_buy = _make_item("4444", "買入股", 15.0, 150.0, cost_gap_pct=1.0)
+        c_dip = _make_item("5555", "低接股", 15.0, 145.0, cost_gap_pct=8.0)
+        c_track = _make_item("6666", "追蹤股", 15.0, 140.0, broker_count=1, purity=50.0, net_wan=1000.0)
+        self.assertEqual(c_avoid["action_tone"], "avoid")
+        self.assertEqual(c_neutral["action_tone"], "neutral")
+        self.assertEqual(c_watch["action_tone"], "watch")
+        self.assertEqual(c_buy["action_tone"], "strong_buy")
+        self.assertEqual(c_dip["action_tone"], "buy_dip")
+        self.assertEqual(c_track["action_tone"], "track")
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            ej = Path(tmp) / "elite.json"
+            ej.write_text(json.dumps({"trade_date": "2026-12-25", "champion_3c": [c_avoid, c_neutral, c_watch, c_track, c_dip, c_buy]}, ensure_ascii=False), encoding="utf-8")
+            sel, _, all_q = select_elite_top_picks(elite_json_path=ej, limit=3)
+            self.assertEqual([x["stock_id"] for x in sel], ["4444", "5555", "6666"])
+            self.assertEqual(all_q, {"4444", "5555", "6666"})
+
+        # 3) apply_chip_event_guardrails penalizes & downgrades distorted/SPO champions and re-sorts
+        g_etf = {**_make_item("7777", "失真股", 15.0, 180.0), "etf_distorted": True, "etf_dist_reason": "ETF換股被動"}
+        g_spo = {**_make_item("8888", "現增股", 15.0, 170.0), "spo_sell_pressure_guard": True}
+        g_ok = _make_item("9999", "乾淨股", 15.0, 120.0)
+        champs = [g_etf, g_spo, g_ok]
+        apply_chip_event_guardrails([champs], champion_3c=champs)
+        self.assertEqual(g_etf["score"], 162.0)  # penalized ONCE despite appearing in both lists
+        self.assertEqual(g_etf["action_tone"], "watch")
+        self.assertEqual(g_spo["score"], 162.0)
+        self.assertEqual(g_spo["action_tone"], "watch")
+        self.assertEqual([x["sid"] for x in champs][0], "9999")
+
+        # 4) Track B StockResolver (`code_to_name` / `name_to_code`) extraction works on real class
+        from src.stock_resolver import StockResolver
+        res = StockResolver()
+        self.assertTrue(len(res.code_to_name) > 500)
+        sids = _extract_stock_ids_from_clause("新增長榮航、神達(3706)", res.name_to_code, set(res.code_to_name.keys()))
+        self.assertIn("3706", sids)
+        self.assertIn("2618", sids)
+
+        # 5) Multi-day ETF transition diff keeps pre-rebalance baseline (12/16) even after 12/25 & 12/26 snapshots
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(db_path=str(Path(tmp) / "chips.db"))
+            base_919 = [{"stock_id": "2618", "stock_name": "長榮航", "weight": 1.47}] + [{"stock_id": str(2000 + i), "stock_name": f"C{i}", "weight": 2.0} for i in range(47)]
+            mid_919 = [{"stock_id": "2618", "stock_name": "長榮航", "weight": 0.65}] + [{"stock_id": str(2000 + i), "stock_name": f"C{i}", "weight": 2.0} for i in range(47)]
+            now_919 = [{"stock_id": "2618", "stock_name": "長榮航", "weight": 0.44}] + [{"stock_id": str(2000 + i), "stock_name": f"C{i}", "weight": 2.0} for i in range(47)]
+            db.save_etf_constituent_snapshot("00919", "2026-12-16", base_919)
+            db.save_etf_constituent_snapshot("00919", "2026-12-25", mid_919)
+            db.save_etf_constituent_snapshot("00919", "2026-12-26", now_919)
+            diffs = compute_etf_constituent_diffs(db, ref_date=date(2026, 12, 26), etf_codes=["00919"])
+            self.assertEqual(diffs["2618"][0]["action"], "exiting")
+            self.assertEqual(diffs["2618"][0]["prev_snapshot_date"], "2026-12-16")
+
+        # 6) Custom broker watchdog 14-day freshness filter actually excludes stale ledger rows
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db_p = Path(tmp) / "cbw.db"
+            conn = sqlite3.connect(str(db_p))
+            conn.execute("CREATE TABLE broker_daily_ledger (stock_id TEXT, trade_date TEXT, broker_name TEXT, net_shares INTEGER)")
+            conn.execute("INSERT INTO broker_daily_ledger VALUES ('9933', '2026-11-01', '測試-分點', 500)")
+            conn.execute("INSERT INTO broker_daily_ledger VALUES ('9933', '2026-12-24', '測試-分點', 120)")
+            conn.commit()
+            conn.close()
+
+            class _DBWrap:
+                def __init__(self, p):
+                    self.db_path = p
+
+            d1, d5 = _query_db_broker_1d_5d(_DBWrap(db_p), "9933", "2026-12-24", ["測試-分點"])
+            self.assertEqual(d1["測試-分點"], 120)
+            self.assertEqual(d5["測試-分點"], 120)  # stale 2026-11-01 (53d old) MUST be excluded
 
 
 if __name__ == "__main__":

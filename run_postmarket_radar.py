@@ -223,6 +223,7 @@ def build_daily_radar_entry(
             "line_alert_text": str(ce.get("line_alert_text") or ""),
             "has_any_alert": bool(ce.get("has_any_alert")),
             "etf_distorted": bool(etf_dist.get("is_distorted")),
+            "etf_removed_or_exiting": bool(ce.get("etf_removed_or_exiting")),
             "spo_guard": bool(spo_ev.get("is_sell_pressure_guard")),
             "compact_badges": [
                 {"text": str(b.get("text") or ""), "tone": str(b.get("tone") or "neutral")}
@@ -387,6 +388,7 @@ def _build_fallback_snapshot(
             "line_alert_text": str(ce.get("line_alert_text") or ""),
             "has_any_alert": bool(ce.get("has_any_alert")),
             "etf_distorted": bool(((ce.get("etf") or {}).get("distortion") or {}).get("is_distorted")),
+            "etf_removed_or_exiting": bool(ce.get("etf_removed_or_exiting")),
             "spo_guard": bool((ce.get("spo") or {}).get("is_sell_pressure_guard")),
             "compact_badges": [],
         },
@@ -413,13 +415,19 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
     ma20 = float(snap.get("ma20") or 0.0)
 
     etf_distorted = bool(ce.get("etf_distorted"))
+    etf_removed = bool(ce.get("etf_removed_or_exiting"))
     spo_guard = bool(ce.get("spo_guard"))
     is_spo_arb = bool(margin.get("is_spo_arb"))
-    cb_arb = bool(cb.get("status_code") == "arbitrage_pressure" or repay_today >= 150 or repay_5d >= 500)
+    cb_arb = bool(
+        cb.get("has_active_cb")
+        and (cb.get("status_code") == "arbitrage_pressure" or repay_today >= 150 or repay_5d >= 500)
+    )
     dt_alert = bool(brokers.get("day_trader_alert"))
     cw_tone = str(cw.get("overall_tone") or "neutral")
 
     reasons: List[str] = []
+    if etf_removed:
+        reasons.append("ETF剔除過渡賣壓")
     if etf_distorted:
         reasons.append("ETF換股失真")
     if spo_guard or is_spo_arb:
@@ -440,12 +448,20 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
         badge_fg = "#991B1B"
         if cb_arb:
             hint = "CB券償壓盤強，勿急接，待單日<100張"
+        elif etf_removed:
+            hint = "ETF剔除過渡賣壓，出清完前勿急接"
         elif etf_distorted or spo_guard or is_spo_arb:
             hint = "被動換股/現增干擾，撥券前勿追高"
         elif dt_alert:
             hint = f"隔日沖介入，早盤開高勿追，守 {fmt_price(vwap_5d)} " if vwap_5d > 0 else "隔日沖介入，早盤開高勿追"
         else:
             hint = f"{reasons[0]}，控管風險勿追高"
+    elif cw_tone == "warn":
+        level = "amber"
+        label = "🟡 觀察"
+        badge_bg = "#FEF3C7"
+        badge_fg = "#92400E"
+        hint = "關鍵分點短打介入，勿追高並留意隔日倒貨"
     elif (inst_total > 0 and m_diff <= 0) or cw_tone == "bull" or (m_diff <= -500 and inst_total >= 0):
         level = "green"
         label = "🟢 轉強"
@@ -696,6 +712,7 @@ def build_postmarket_radar_carousel(
     snapshots_by_sid: Dict[str, Dict[str, Any]],
     meta: Dict[str, Any],
     market_regime: Optional[Dict[str, Any]] = None,
+    stale_cache_warning: bool = False,
 ) -> Tuple[str, Dict[str, Any], Dict[str, int]]:
     """Build night-mode 2-card LINE Flex Carousel (`size: "mega"`)."""
     mr = market_regime or {}
@@ -737,7 +754,13 @@ def build_postmarket_radar_carousel(
                 if i > 0:
                     out.append({"type": "separator", "color": "#E2E8F0"})
                 sid = str(entry["stock_id"]).strip()
-                out.append(_build_stock_block(entry, snapshots_by_sid[sid], signals_by_sid[sid]))
+                snap = snapshots_by_sid.get(sid) or {
+                    "stock_id": sid,
+                    "stock_name": entry.get("name", sid),
+                    "report_href": f"https://histock.tw/stock/{sid}",
+                    "data_fallback": True,
+                }
+                out.append(_build_stock_block(entry, snap, signals_by_sid[sid]))
         if not out:
             out.append({"type": "text", "text": "目前無符合條件標的", "size": "xs", "color": "#64748B"})
         return out
@@ -745,7 +768,8 @@ def build_postmarket_radar_carousel(
     b1_body = _build_tier_block((1, 2))
     b2_body = _build_tier_block((3, 4))
 
-    sub1 = f"{trade_date}｜🔴 {tally['red']}警戒・🟢 {tally['green']}轉強・🟡 {tally['amber']}觀察（點股看戰報）"
+    warn_suffix = "｜⚠️即時補抓" if stale_cache_warning else ""
+    sub1 = f"{trade_date}｜🔴 {tally['red']}警戒・🟢 {tally['green']}轉強・🟡 {tally['amber']}觀察{warn_suffix}"
     e_date = str(meta.get("elite_date") or "—")
     s_week = str(meta.get("screener_week") or "—")
     sub2 = f"神算基準 {e_date}｜週報基準 {s_week}"
@@ -784,8 +808,20 @@ def main() -> int:
     elite_data = _load_json_safe(DEFAULT_ELITE_RADAR_JSON)
     market_regime = elite_data.get("market_regime_0050") or {}
 
-    target_date = args.date.strip() or str(daily_data.get("trade_date") or "").strip() or (fetch_latest_trade_date() or datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d"))
-    cached_stocks = daily_data.get("stocks") or {}
+    expected_date = args.date.strip() or (fetch_latest_trade_date() or datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d"))
+    cached_date = str(daily_data.get("trade_date") or "").strip()
+    stale_cache_warning = False
+    if cached_date and cached_date == expected_date:
+        target_date = cached_date
+        cached_stocks = daily_data.get("stocks") or {}
+    else:
+        target_date = expected_date
+        cached_stocks = {}
+        stale_cache_warning = True
+        if cached_date:
+            logger.warning(f"⚠️ latest_daily_radar.json 基準日 ({cached_date}) 落後目標日 ({expected_date})，改走即時補抓並標示備援")
+        else:
+            logger.warning(f"⚠️ 尚未找到 latest_daily_radar.json，改走即時補抓 ({expected_date})")
 
     db_obj = None
     etf_diffs: Dict[str, Any] = {}
@@ -823,7 +859,7 @@ def main() -> int:
             fallback_cnt += 1
 
     alt_text, carousel, tally = build_postmarket_radar_carousel(
-        target_date, tiers, snapshots_by_sid, meta, market_regime=market_regime
+        target_date, tiers, snapshots_by_sid, meta, market_regime=market_regime, stale_cache_warning=stale_cache_warning
     )
     payload_bytes = len(json.dumps(carousel, ensure_ascii=False).encode("utf-8"))
     print(f"=== 4-TIER POST-MARKET RADAR ({target_date}) ===")

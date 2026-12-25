@@ -76,16 +76,21 @@
 ├── data/
 │   ├── chips.db                     # SQLite 歷史資料庫
 │   ├── cb_active_cache.json         # CB 官方主檔本地快取（每日自動同步）
+│   ├── etf_rebalance_events.json    # 巨量被動 ETF 換股公告事件庫（雙軌 Track B，每日自動同步）
+│   ├── spo_events_cache.json        # TWSE publicForm 現增上市賣壓快取（每日自動同步）
 │   ├── elite_brokers_registry.json  # 9 家認證神算分點名單
 │   ├── ctci_9933_key_brokers.json   # 9933 關鍵分點與四人團設定
 │   ├── custom_key_brokers.json      # 各股關鍵大戶與買賣警示規則
 │   └── broker_tags.json / tw_stock_map.json / company_geo_map.json
+├── scripts/
+│   └── sanity_gate.py               # 4 道真實世界驗收關卡（交接檔/分布/文件SSOT/隱私掃描）
 ├── tests/
 │   ├── test_elite_calibration.py    # 策略三、盤中報價、CB/TWSE/TDCC/DATA_GATE 測試
 │   └── test_mailer_e2e.py           # Email 專信、篩選、去重與 E2E 測試
 └── .github/workflows/
     ├── daily_chip_report.yml
-    └── intraday_line_alert.yml
+    ├── intraday_line_alert.yml
+    └── ci_gate.yml                  # 每次 push/PR 自動執行靜態掃描、全量測試與輕量環境冒煙
 ```
 
 ---
@@ -93,8 +98,9 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試（目前 63 項，含 4 區段動態清單＋雙卡 Carousel、三合一籌碼事件雷達、ETF 換股失真防護、跨檔案文件／設定一致性、月度健檢、等市值動態 15 級距、17 ETF V 型雙軌＋B1 護欄＋5D 資券與成交信同步測試）
+# 執行全部單元測試與 4 道真實世界驗收關卡
 python -m unittest discover -s tests -v
+python scripts/sanity_gate.py
 
 # 重建 GitHub Pages 總覽首頁
 python src/portal_builder.py

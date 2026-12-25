@@ -5,8 +5,10 @@ import time
 import json
 import hashlib
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional, List
+
+_TW_TZ = timezone(timedelta(hours=8))
 from bs4 import BeautifulSoup
 import markdown
 from google import genai
@@ -3361,7 +3363,7 @@ class ChipReporter:
         base_ai_html = markdown.markdown(ai_markdown, extensions=["tables", "fenced_code"])
         enhanced_ai_html = self.enhance_text_semantics(base_ai_html, all_brokers)
 
-        now = datetime.now()
+        now = datetime.now(_TW_TZ)
         generated_at_minute = now.strftime("%Y-%m-%d %H:%M")
         generated_at_sec = now.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -3641,7 +3643,7 @@ class ChipReporter:
         date_clean = trade_date.replace("-", "")
 
         # 依各股代碼與月份分類存放 (例如: reports/2301/2026-10/)
-        month_str = trade_date[:7] if len(trade_date) >= 7 and "-" in trade_date else datetime.now().strftime("%Y-%m")
+        month_str = trade_date[:7] if len(trade_date) >= 7 and "-" in trade_date else datetime.now(_TW_TZ).strftime("%Y-%m")
         target_dir = os.path.join(self.output_dir, stock_id, month_str)
         os.makedirs(target_dir, exist_ok=True)
 

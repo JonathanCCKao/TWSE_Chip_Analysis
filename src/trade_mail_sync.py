@@ -48,7 +48,9 @@ PRIVATE_DRIVE_FOLDER = "_private_portfolio"
 PORTFOLIO_FILENAME = "portfolio_config.json"
 STATE_FILENAME = "trade_sync_state.json"
 
-LOCAL_KEY_DIR = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release")
+from src.picks_io import resolve_key_dir, resolve_local_gmail_user
+
+LOCAL_KEY_DIR = resolve_key_dir()
 LOCAL_PORTFOLIO_PATH = LOCAL_KEY_DIR / PORTFOLIO_FILENAME
 LOCAL_STATE_PATH = LOCAL_KEY_DIR / STATE_FILENAME
 LOCAL_GMAIL_PASS_PATH = LOCAL_KEY_DIR / "gmail_app_password.txt"
@@ -206,7 +208,7 @@ def parse_fubon_trade_html(html_text: str, subject: str = "") -> List[Dict[str, 
 
 
 def _get_gmail_credentials() -> Tuple[str, str]:
-    gmail_user = (os.environ.get("GMAIL_USER") or "iamjonathan.tw@gmail.com").strip()
+    gmail_user = resolve_local_gmail_user()
     app_pw = (os.environ.get("GMAIL_APP_PASSWORD") or "").strip()
     if not app_pw and LOCAL_GMAIL_PASS_PATH.exists():
         app_pw = LOCAL_GMAIL_PASS_PATH.read_text(encoding="utf-8").strip()
@@ -453,8 +455,12 @@ def _save_portfolio_and_state(
 ) -> None:
     clean_state = {k: v for k, v in (state or {}).items() if not str(k).startswith("_")}
     if gd is not None:
-        gd.upload_json_content(PORTFOLIO_FILENAME, portfolio, folder_name=PRIVATE_DRIVE_FOLDER)
-        gd.upload_json_content(STATE_FILENAME, clean_state, folder_name=PRIVATE_DRIVE_FOLDER)
+        pid_p = gd.upload_json_content(PORTFOLIO_FILENAME, portfolio, folder_name=PRIVATE_DRIVE_FOLDER)
+        pid_s = gd.upload_json_content(STATE_FILENAME, clean_state, folder_name=PRIVATE_DRIVE_FOLDER)
+        if not pid_p or not pid_s:
+            raise RuntimeError(
+                f"私密 Google Drive 上傳未完整成功 (portfolio_id={pid_p}, state_id={pid_s})"
+            )
     if LOCAL_KEY_DIR.exists():
         LOCAL_PORTFOLIO_PATH.write_text(json.dumps(portfolio, ensure_ascii=False, indent=2), encoding="utf-8")
         LOCAL_STATE_PATH.write_text(json.dumps(clean_state, ensure_ascii=False, indent=2), encoding="utf-8")

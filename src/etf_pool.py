@@ -117,14 +117,14 @@ def _fetch_etf_from_etfinfo(etf_code: str) -> List[Dict[str, Any]]:
             return []
         nuxt_items = _parse_nuxt_etf_holdings(r.text)
         if nuxt_items:
-            return nuxt_items
+            return [it for it in nuxt_items if str(it.get("stock_id") or "").strip() != str(etf_code).strip()]
         # 僅在頁面無 __NUXT_DATA__ 時退回正則備援並強制過濾合法台股代碼
         logger.warning(f"ETF {etf_code} 未找到 __NUXT_DATA__，改用正則備援解析（可能漏抓相同權重個股）")
         matches = re.findall(r'"([1-9]\d{3})","([^"]{1,20})",([\d.]+)', r.text)
         seen = set()
         items: List[Dict[str, Any]] = []
         for code, name, weight_str in matches:
-            if code in seen:
+            if code in seen or code == str(etf_code).strip():
                 continue
             if code.startswith(("19", "20")) and len(name) <= 1:
                 continue
@@ -164,9 +164,11 @@ def load_mega_cap_exclusions(
     items = None if force_refresh else db.get_etf_constituents_cache("0050", month_str)
     if items is None:
         items = _fetch_etf_from_etfinfo("0050")
-        if items:
-            db.save_etf_constituents_cache("0050", month_str, items)
+        if items and len(items) >= 40 and not any(str(it.get("stock_id") or "").strip() == "0050" for it in items):
+            db.save_etf_constituents_cache("0050", month_str, items, snapshot_date=now_tw.strftime("%Y-%m-%d"))
         else:
+            if items:
+                logger.warning(f"⚠️ 0050 抓取疑似殘缺 ({len(items)} 檔)，拒絕寫入月快取")
             prev_m = _prev_month_str(now_tw)
             items = db.get_etf_constituents_cache("0050", prev_m)
             if items:
@@ -196,19 +198,27 @@ def load_etf_universe(
     etf_stats: List[Dict[str, Any]] = []
     excluded_hits = set()
 
+    sched_min_map = {e["code"]: int(e.get("expected_min_count", 20)) for e in MAJOR_PASSIVE_ETF_SCHEDULES}
     for e in etf_defs:
         code = e["code"]
+        min_cnt = sched_min_map.get(code, 20)
         items = None if force_refresh else db.get_etf_constituents_cache(code, month_str)
         if items is None:
             logger.info(f"🔄 [ETF Pool] 抓取 {code} {e['name']} 最新成分股清單 (月度檢視: {month_str})...")
-            items = _fetch_etf_from_etfinfo(code)
-            if items:
-                db.save_etf_constituents_cache(code, month_str, items)
+            raw_items = _fetch_etf_from_etfinfo(code)
+            cleaned = [it for it in (raw_items or []) if str(it.get("stock_id") or "").strip() != code]
+            if len(cleaned) >= min_cnt:
+                items = cleaned
+                db.save_etf_constituents_cache(code, month_str, items, snapshot_date=now_tw.strftime("%Y-%m-%d"))
             else:
+                if raw_items:
+                    logger.warning(f"⚠️ ETF {code} 本月抓取疑似殘缺 ({len(cleaned)}<{min_cnt} 檔)，拒絕覆寫月快取")
                 prev_items = db.get_etf_constituents_cache(code, prev_m)
                 if prev_items:
                     logger.warning(f"⚠️ ETF {code} 本月抓取失敗，降級沿用上月快取 ({prev_m}, {len(prev_items)} 檔)")
                     items = prev_items
+                else:
+                    items = []
         else:
             logger.info(f"⚡ [ETF Pool Cache] {code} {e['name']} 命中 {month_str} 快取 ({len(items)} 檔)")
 
@@ -258,21 +268,24 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "name": "元大台灣50",
         "review_months": [3, 6, 9, 12],
         "rule": "third_friday",
-        "transition_days": 0,
+        "transition_days": 5,
+        "expected_min_count": 48,
     },
     {
         "code": "0056",
         "name": "元大高股息",
         "review_months": [6, 12],
         "rule": "third_friday",
-        "transition_days": 7,
+        "transition_days": 12,
+        "expected_min_count": 48,
     },
     {
         "code": "00878",
         "name": "國泰永續高股息",
         "review_months": [5, 11],
         "rule": "month_end",
-        "transition_days": 3,
+        "transition_days": 7,
+        "expected_min_count": 28,
     },
     {
         "code": "00919",
@@ -280,7 +293,8 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "review_months": [5, 12],
         "rule": "mid_month",
         "effective_day": 17,
-        "transition_days": 7,
+        "transition_days": 14,
+        "expected_min_count": 30,
     },
     {
         "code": "00918",
@@ -288,7 +302,8 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "review_months": [6, 12],
         "rule": "mid_month",
         "effective_day": 18,
-        "transition_days": 7,
+        "transition_days": 12,
+        "expected_min_count": 28,
     },
     {
         "code": "00713",
@@ -296,7 +311,8 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "review_months": [6, 12],
         "rule": "mid_month",
         "effective_day": 18,
-        "transition_days": 7,
+        "transition_days": 12,
+        "expected_min_count": 48,
     },
     {
         "code": "00940",
@@ -304,7 +320,8 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "review_months": [5, 11],
         "rule": "mid_month",
         "effective_day": 18,
-        "transition_days": 7,
+        "transition_days": 12,
+        "expected_min_count": 45,
     },
     {
         "code": "00929",
@@ -312,14 +329,16 @@ MAJOR_PASSIVE_ETF_SCHEDULES: List[Dict[str, Any]] = [
         "review_months": [6],
         "rule": "mid_month",
         "effective_day": 20,
-        "transition_days": 7,
+        "transition_days": 12,
+        "expected_min_count": 38,
     },
     {
         "code": "00939",
         "name": "統一台灣高息動能",
         "review_months": [5],
         "rule": "month_end",
-        "transition_days": 5,
+        "transition_days": 10,
+        "expected_min_count": 35,
     },
 ]
 
@@ -426,17 +445,44 @@ def should_refresh_etf_snapshot(
         return True
     if latest_dt >= rd:
         return False
+    review_months = set(etf_def.get("review_months", []))
+    transition_days = int(etf_def.get("transition_days", 10))
+    for delta in (0, -1, 1):
+        y, m = _shift_year_month(rd.year, rd.month, delta)
+        if m not in review_months:
+            continue
+        eff_dt = _compute_etf_effective_date(etf_def, y, m)
+        # Keep refreshing through the full 5-8 trading-day transition + settlement buffer
+        if eff_dt <= rd <= eff_dt + timedelta(days=transition_days + 5):
+            if latest_dt < eff_dt + timedelta(days=transition_days + 2):
+                return True
+        if eff_dt - timedelta(days=5) <= rd < eff_dt and (rd - latest_dt).days >= 2:
+            return True
     win = _evaluate_etf_window(etf_def, rd)
     if win is None:
         return False
-    eff_iso = str(win.get("effective_date") or "")
-    try:
-        eff_dt = datetime.strptime(eff_iso[:10], "%Y-%m-%d").date()
-    except Exception:
-        eff_dt = None
-    if eff_dt is not None and latest_dt < eff_dt <= rd:
-        return True
     return (rd - latest_dt).days >= 2
+
+
+def _is_snapshot_diff_safe(
+    etf_code: str,
+    prev_items: List[Dict[str, Any]],
+    latest_items: List[Dict[str, Any]],
+    expected_min_count: int = 20,
+) -> bool:
+    """Reject corrupted/truncated legacy regex snapshots from producing false added/removed diffs."""
+    code_c = str(etf_code).strip()
+    if not prev_items or not latest_items:
+        return False
+    if any(str(it.get("stock_id") or "").strip() == code_c for it in prev_items):
+        return False
+    if any(str(it.get("stock_id") or "").strip() == code_c for it in latest_items):
+        return False
+    if len(prev_items) < expected_min_count or len(latest_items) < expected_min_count:
+        return False
+    if abs(len(latest_items) - len(prev_items)) > 12:
+        return False
+    return True
 
 
 def refresh_rebalance_etf_snapshots(
@@ -469,14 +515,16 @@ def refresh_rebalance_etf_snapshots(
             continue
         try:
             items = _fetch_etf_from_etfinfo(code)
-            if items:
-                db.save_etf_constituents_cache(code, month_str, items)
-                db.save_etf_constituent_snapshot(code, today_iso, items)
+            min_cnt = int(etf_def.get("expected_min_count", 20))
+            cleaned = [it for it in (items or []) if str(it.get("stock_id") or "").strip() != code]
+            if len(cleaned) >= min_cnt:
+                db.save_etf_constituents_cache(code, month_str, cleaned, snapshot_date=today_iso)
+                db.save_etf_constituent_snapshot(code, today_iso, cleaned)
                 refreshed.append(code)
-                logger.info(f"🔄 [ETF Snapshot] 已刷新 {code} {etf_def['name']} ({today_iso}, {len(items)} 檔)")
+                logger.info(f"🔄 [ETF Snapshot] 已刷新 {code} {etf_def['name']} ({today_iso}, {len(cleaned)} 檔)")
             else:
                 failed.append(code)
-                logger.warning(f"⚠️ [ETF Snapshot] {code} 抓取空白，保留原快照 ({latest_date})")
+                logger.warning(f"⚠️ [ETF Snapshot] {code} 抓取空白或殘缺 ({len(cleaned)}<{min_cnt})，保留原快照 ({latest_date})")
         except Exception as exc:
             failed.append(code)
             logger.warning(f"⚠️ [ETF Snapshot] {code} 刷新失敗: {exc}")
@@ -509,31 +557,60 @@ def compute_etf_constituent_diffs(
     diffs_by_sid: Dict[str, List[Dict[str, Any]]] = {}
 
     for code in codes:
-        hist = db.get_etf_snapshot_history(code, limit=2)
+        hist = db.get_etf_snapshot_history(code, limit=20)
         if len(hist) < 2:
             continue
-        latest, prev = hist[0], hist[1]
-        snap_d = latest["snapshot_date"]
-        prev_d = prev["snapshot_date"]
+        latest = hist[0]
+        snap_d = str(latest["snapshot_date"])[:10]
         try:
-            latest_dt = datetime.strptime(snap_d[:10], "%Y-%m-%d").date()
+            latest_dt = datetime.strptime(snap_d, "%Y-%m-%d").date()
         except Exception:
             continue
         if abs((rd - latest_dt).days) > max_age_days:
             continue
-        if not latest["items"] or not prev["items"]:
+        if not latest["items"]:
             continue
-
-        now_map = {str(it.get("stock_id") or "").strip(): float(it.get("weight") or 0.0) for it in latest["items"] if str(it.get("stock_id") or "").strip()}
-        prev_map = {str(it.get("stock_id") or "").strip(): float(it.get("weight") or 0.0) for it in prev["items"] if str(it.get("stock_id") or "").strip()}
-        etf_name = _TRACKED_ETF_NAME_MAP.get(code, code)
+        min_cnt = int((sched_map.get(code) or {}).get("expected_min_count", 20))
 
         # Estimate effective date from schedule when applicable
         eff_date_str = ""
         if code in sched_map:
             win_est = _evaluate_etf_window(sched_map[code], latest_dt)
             if win_est:
-                eff_date_str = str(win_est.get("effective_date") or "")
+                eff_date_str = str(win_est.get("effective_date") or "")[:10]
+
+        # Pick pre-rebalance baseline snapshot so gradual multi-day transitions do not vanish overnight
+        safe_older = [
+            cand for cand in hist[1:]
+            if cand.get("items")
+            and str(cand["snapshot_date"])[:10] < snap_d
+            and abs((latest_dt - datetime.strptime(str(cand["snapshot_date"])[:10], "%Y-%m-%d").date()).days) <= max_age_days
+            and _is_snapshot_diff_safe(code, cand["items"], latest["items"], expected_min_count=min_cnt)
+        ]
+        prev = None
+        if eff_date_str:
+            pre_eff = [c for c in safe_older if str(c["snapshot_date"])[:10] < eff_date_str]
+            if pre_eff:
+                prev = pre_eff[0]  # most recent safe snapshot strictly before effective_date
+        if prev is None and safe_older:
+            # Outside an active rebalance or no pre-effective snapshot: prefer oldest within 14 days so gradual shifts persist
+            within_14 = [
+                c for c in safe_older
+                if abs((latest_dt - datetime.strptime(str(c["snapshot_date"])[:10], "%Y-%m-%d").date()).days) <= 14
+            ]
+            prev = within_14[-1] if within_14 else safe_older[0]
+        if prev is None:
+            cand_fb = hist[1]
+            logger.warning(
+                f"⚠️ [ETF Diff Guard] 略過 {code} 不可靠快照比對 "
+                f"({cand_fb['snapshot_date']}:{len(cand_fb['items'])}檔 vs {snap_d}:{len(latest['items'])}檔，疑似舊解析器殘缺或含自身代碼)"
+            )
+            continue
+        prev_d = str(prev["snapshot_date"])[:10]
+
+        now_map = {str(it.get("stock_id") or "").strip(): float(it.get("weight") or 0.0) for it in latest["items"] if str(it.get("stock_id") or "").strip()}
+        prev_map = {str(it.get("stock_id") or "").strip(): float(it.get("weight") or 0.0) for it in prev["items"] if str(it.get("stock_id") or "").strip()}
+        etf_name = _TRACKED_ETF_NAME_MAP.get(code, code)
 
         all_sids = set(now_map.keys()) | set(prev_map.keys())
         for sid in all_sids:
@@ -571,6 +648,20 @@ def compute_etf_constituent_diffs(
                     "prev_snapshot_date": prev_d,
                     "source": "快照確認",
                 }
+            elif in_now and in_prev and w_prev >= 0.80 and w_now > 0 and (w_now / w_prev) <= 0.55:
+                entry = {
+                    "etf_code": code,
+                    "etf_name": etf_name,
+                    "action": "exiting",
+                    "label": "📉過渡減碼/出清中",
+                    "weight_now": w_now,
+                    "weight_prev": w_prev,
+                    "weight_delta": w_delta,
+                    "effective_date": eff_date_str or snap_d,
+                    "snapshot_date": snap_d,
+                    "prev_snapshot_date": prev_d,
+                    "source": "快照確認",
+                }
             elif in_now and in_prev and abs(w_delta) >= weight_delta_threshold:
                 is_up = w_delta > 0
                 entry = {
@@ -589,8 +680,8 @@ def compute_etf_constituent_diffs(
             if entry:
                 diffs_by_sid.setdefault(sid, []).append(entry)
 
-    # Sort each stock's changes: added/removed first, then weight_up/down by |delta|
-    order_map = {"added": 0, "removed": 1, "weight_up": 2, "weight_down": 3}
+    # Sort each stock's changes: added/removed/exiting first, then weight_up/down by |delta|
+    order_map = {"removed": 0, "exiting": 1, "added": 2, "weight_up": 3, "weight_down": 4}
     for sid in diffs_by_sid:
         diffs_by_sid[sid].sort(key=lambda x: (order_map.get(x["action"], 9), -abs(float(x.get("weight_delta") or 0.0))))
     return diffs_by_sid
@@ -605,14 +696,15 @@ def get_stock_etf_rebalance_context(
     查詢個股是否為台股主要被動／高股息 ETF 成分股，評估基準日是否正值換股／權重調整窗口，
     並附加最新日快照比對之異動（🆕新納入／🚫剛剔除／權重調升調降）。
     """
+    tw_today = datetime.now(_TW_TZ).date()
     try:
-        ref_date = datetime.strptime(trade_date[:10], "%Y-%m-%d").date() if trade_date else date.today()
+        ref_date = datetime.strptime(trade_date[:10], "%Y-%m-%d").date() if trade_date else tw_today
     except Exception:
-        ref_date = date.today()
+        ref_date = tw_today
 
     ref_date_str = ref_date.isoformat()
     target_month = ref_date.strftime("%Y-%m")
-    current_month = date.today().strftime("%Y-%m")
+    current_month = tw_today.strftime("%Y-%m")
 
     held_by_etfs: List[Dict[str, Any]] = []
     active_rebalance_etfs: List[Dict[str, Any]] = []
@@ -633,8 +725,13 @@ def get_stock_etf_rebalance_context(
         if items is None:
             try:
                 items = _fetch_etf_from_etfinfo(code)
-                if items:
-                    db.save_etf_constituents_cache(code, current_month, items)
+                min_cnt = int(etf_def.get("expected_min_count", 20))
+                cleaned = [it for it in (items or []) if str(it.get("stock_id") or "").strip() != code]
+                if len(cleaned) >= min_cnt:
+                    items = cleaned
+                    db.save_etf_constituents_cache(code, current_month, items, snapshot_date=tw_today.isoformat())
+                else:
+                    items = []
             except Exception as e:
                 logger.warning(f"⚠️ 取得主要 ETF {code} 成分股失敗: {e}")
                 items = []

@@ -20,6 +20,10 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: chip-report-main
+  cancel-in-progress: false
+
 jobs:
   run-chip-report:
     runs-on: ubuntu-latest
@@ -46,7 +50,6 @@ jobs:
       - name: ⏱️ Determine Execution Mode
         id: mode_step
         run: |
-          # 判斷執行模式 (由 Google Apps Script 或手動觸發 workflow_dispatch)
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
             echo "stock_arg=${{ github.event.inputs.stock }}" >> $GITHUB_OUTPUT
@@ -56,7 +59,9 @@ jobs:
           fi
 
       - name: 📥 Sync Portfolio from Fubon Trade Emails
+        id: trade_sync
         if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both')
+        continue-on-error: true
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -69,9 +74,10 @@ jobs:
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
-          python -m src.trade_mail_sync || echo "::warning::trade_mail_sync failed"
+          python -m src.trade_mail_sync
 
       - name: 🚀 Run TWSE Chip Strategy Agent
+        id: run_agent_step
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: 'gemini-2.5-pro'
@@ -84,7 +90,10 @@ jobs:
         run: |
           RUN_MODE="${{ steps.mode_step.outputs.mode }}"
           STOCK_ARG="${{ steps.mode_step.outputs.stock_arg }}"
-          
+          ELITE_FAILED=0
+          CALIB_FAILED=0
+          HEALTH_FAILED=0
+
           CMD_ARGS=""
           if [ -n "$STOCK_ARG" ]; then
             CMD_ARGS="--stock $STOCK_ARG"
@@ -92,11 +101,20 @@ jobs:
 
           if [ "$RUN_MODE" = "both" ]; then
             echo "Running Strategy 3 elite radar, weekly screener, then 4-tier daily reports..."
-            python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
+            if ! python run_elite_broker_radar.py; then
+              echo "::error::run_elite_broker_radar.py failed"
+              ELITE_FAILED=1
+            fi
             python run_screener.py
             python run_agent.py --mode daily $CMD_ARGS
-            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
-            python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
+            if ! python run_elite_broker_calibration.py --monthly-auto; then
+              echo "::warning::run_elite_broker_calibration.py failed"
+              CALIB_FAILED=1
+            fi
+            if ! python run_monthly_health_check.py --monthly-auto; then
+              echo "::warning::run_monthly_health_check.py failed"
+              HEALTH_FAILED=1
+            fi
           elif [ "$RUN_MODE" = "weekly" ]; then
             if [ -n "$STOCK_ARG" ]; then
               echo "Running single-stock weekly report: $CMD_ARGS"
@@ -104,8 +122,14 @@ jobs:
             else
               echo "Running weekly potential-stock screener (redundant watchlist weekly reports consolidated into Friday daily)..."
               python run_screener.py
-              python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
-              python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
+              if ! python run_elite_broker_calibration.py --monthly-auto; then
+                echo "::warning::run_elite_broker_calibration.py failed"
+                CALIB_FAILED=1
+              fi
+              if ! python run_monthly_health_check.py --monthly-auto; then
+                echo "::warning::run_monthly_health_check.py failed"
+                HEALTH_FAILED=1
+              fi
             fi
           elif [ "$RUN_MODE" = "calibrate" ]; then
             echo "Running monthly elite broker calibration..."
@@ -115,13 +139,28 @@ jobs:
             python run_monthly_health_check.py
           else
             echo "Running Strategy 3 elite radar first, then 4-tier daily reports..."
-            python run_elite_broker_radar.py || echo "::warning::run_elite_broker_radar.py failed"
+            if ! python run_elite_broker_radar.py; then
+              echo "::error::run_elite_broker_radar.py failed"
+              ELITE_FAILED=1
+            fi
             python run_agent.py --mode "$RUN_MODE" $CMD_ARGS
-            python run_elite_broker_calibration.py --monthly-auto || echo "::warning::run_elite_broker_calibration.py failed"
-            python run_monthly_health_check.py --monthly-auto || echo "::warning::run_monthly_health_check.py failed"
+            if ! python run_elite_broker_calibration.py --monthly-auto; then
+              echo "::warning::run_elite_broker_calibration.py failed"
+              CALIB_FAILED=1
+            fi
+            if ! python run_monthly_health_check.py --monthly-auto; then
+              echo "::warning::run_monthly_health_check.py failed"
+              HEALTH_FAILED=1
+            fi
           fi
 
+          echo "elite_failed=$ELITE_FAILED" >> $GITHUB_OUTPUT
+          echo "calib_failed=$CALIB_FAILED" >> $GITHUB_OUTPUT
+          echo "health_failed=$HEALTH_FAILED" >> $GITHUB_OUTPUT
+
       - name: ☁️ Sync Reports & DB to Google Drive
+        id: gdrive_step
+        continue-on-error: true
         env:
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
@@ -135,25 +174,45 @@ jobs:
           python src/gdrive_sync.py --date "$TARGET_DATE" --backup-db
 
       - name: 💾 Commit & Push Updated Database & Reports
+        id: git_push_step
+        continue-on-error: true
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
-          # 重新產生 GitHub Pages 首頁總覽 (index.html)，避免瀏覽入口 404
           python src/portal_builder.py
 
-          # 將有變動的資料庫與戰報先推上 GitHub，確保 GitHub Pages 網頁連結可立即存取
           git add data/chips.db brokers/ reports/ index.html
           if [ -f data/cb_active_cache.json ]; then git add data/cb_active_cache.json; fi
+          if [ -f data/etf_rebalance_events.json ]; then git add data/etf_rebalance_events.json; fi
+          if [ -f data/spo_events_cache.json ]; then git add data/spo_events_cache.json; fi
           if git diff --staged --quiet; then
             echo "No database changes to commit."
           else
             git commit -m "chore(auto): update chips.db and broker profiles [skip ci]"
-            git pull --rebase origin main || true
-            git push
+            PUSH_OK=0
+            for i in 1 2 3; do
+              git fetch origin main
+              if ! git rebase origin/main; then
+                git rebase --abort || true
+                echo "::error::git rebase conflict on attempt $i"
+                exit 1
+              fi
+              if git push origin HEAD:main; then
+                PUSH_OK=1
+                break
+              fi
+              sleep 3
+            done
+            if [ "$PUSH_OK" -ne 1 ]; then
+              echo "::error::git push failed after 3 attempts"
+              exit 1
+            fi
           fi
 
-      - name: 📧 Send Email Report to Gmail
+      - name: 📧 Send Email Reports (Isolated Channels)
+        id: email_step
+        if: always() && steps.run_agent_step.outcome != 'skipped'
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -168,42 +227,82 @@ jobs:
           if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
           RUN_MODE="${{ steps.mode_step.outputs.mode }}"
           STOCK_ARG="${{ steps.mode_step.outputs.stock_arg }}"
-          
+          EMAIL_ERR=0
+          HEALTH_EMAILED=0
+
           CMD_ARGS=""
           if [ -n "$STOCK_ARG" ]; then
             CMD_ARGS="--stock $STOCK_ARG"
           fi
-          
+
           if [ "$RUN_MODE" = "calibrate" ]; then
             echo "Calibrate-only mode: skipping daily/weekly email."
           elif [ "$RUN_MODE" = "health" ]; then
-            python run_monthly_health_check.py --send-pending-email --force-send
+            if python run_monthly_health_check.py --send-pending-email --force-send; then
+              HEALTH_EMAILED=1
+            else
+              EMAIL_ERR=1
+            fi
           elif [ "$RUN_MODE" = "both" ]; then
             if [ -z "$STOCK_ARG" ]; then
-              python src/mailer.py --date "$TARGET_DATE" --mode elite
+              if [ "${{ steps.run_agent_step.outputs.elite_failed }}" != "1" ]; then
+                python src/mailer.py --date "$TARGET_DATE" --mode elite || EMAIL_ERR=1
+              else
+                echo "::warning::Skipping elite email because Strategy 3 failed"
+              fi
             fi
-            python src/mailer.py --date "$TARGET_DATE" --mode daily $CMD_ARGS
+            python src/mailer.py --date "$TARGET_DATE" --mode daily $CMD_ARGS || EMAIL_ERR=1
             if [ -z "$STOCK_ARG" ]; then
-              python src/mailer.py --date "$TARGET_DATE" --mode screener
+              python src/mailer.py --date "$TARGET_DATE" --mode screener || EMAIL_ERR=1
             fi
-            python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
+            if python run_monthly_health_check.py --send-pending-email; then
+              HEALTH_EMAILED=1
+            fi
           elif [ "$RUN_MODE" = "weekly" ]; then
             if [ -n "$STOCK_ARG" ]; then
-              python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS
+              python src/mailer.py --date "$TARGET_DATE" --mode weekly $CMD_ARGS || EMAIL_ERR=1
             else
-              python src/mailer.py --date "$TARGET_DATE" --mode screener
-              python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
+              python src/mailer.py --date "$TARGET_DATE" --mode screener || EMAIL_ERR=1
+              if python run_monthly_health_check.py --send-pending-email; then
+                HEALTH_EMAILED=1
+              fi
             fi
           else
             if [ -z "$STOCK_ARG" ]; then
-              python src/mailer.py --date "$TARGET_DATE" --mode elite
+              if [ "${{ steps.run_agent_step.outputs.elite_failed }}" != "1" ]; then
+                python src/mailer.py --date "$TARGET_DATE" --mode elite || EMAIL_ERR=1
+              else
+                echo "::warning::Skipping elite email because Strategy 3 failed"
+              fi
             fi
-            python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS
-            python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
+            python src/mailer.py --date "$TARGET_DATE" --mode "$RUN_MODE" $CMD_ARGS || EMAIL_ERR=1
+            if python run_monthly_health_check.py --send-pending-email; then
+              HEALTH_EMAILED=1
+            fi
+          fi
+
+          # Persist emailed=true back to repo if health report metadata changed
+          if [ "$HEALTH_EMAILED" = "1" ] && [ -f reports/health/latest_health.json ]; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+            git add reports/health/latest_health.json reports/health/health_*.json || true
+            if ! git diff --staged --quiet; then
+              git commit -m "chore(health): mark monthly health email sent [skip ci]" || true
+              git fetch origin main || true
+              git rebase origin/main || (git rebase --abort || true)
+              git push origin HEAD:main || echo "::warning::Failed to persist health emailed state"
+            fi
+          fi
+
+          if [ "$EMAIL_ERR" -ne 0 ]; then
+            echo "::error::One or more email deliveries failed"
+            exit 1
           fi
 
       - name: 🌙 Push 4-Tier Post-Market Chip Radar to LINE
-        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both') && steps.mode_step.outputs.stock_arg == ''
+        id: line_radar_step
+        if: always() && (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both') && steps.mode_step.outputs.stock_arg == ''
+        continue-on-error: true
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
@@ -215,3 +314,25 @@ jobs:
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
           python run_postmarket_radar.py
+
+      - name: 🚨 Failure Summary & Alert Gate
+        if: always()
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+        run: |
+          FAILS=""
+          if [ "${{ steps.trade_sync.outcome }}" = "failure" ]; then FAILS="$FAILS trade_mail_sync"; fi
+          if [ "${{ steps.run_agent_step.outcome }}" = "failure" ]; then FAILS="$FAILS run_agent"; fi
+          if [ "${{ steps.run_agent_step.outputs.elite_failed }}" = "1" ]; then FAILS="$FAILS elite_radar"; fi
+          if [ "${{ steps.gdrive_step.outcome }}" = "failure" ]; then FAILS="$FAILS gdrive_sync"; fi
+          if [ "${{ steps.git_push_step.outcome }}" = "failure" ]; then FAILS="$FAILS git_push"; fi
+          if [ "${{ steps.email_step.outcome }}" = "failure" ]; then FAILS="$FAILS email_delivery"; fi
+          if [ "${{ steps.line_radar_step.outcome }}" = "failure" ]; then FAILS="$FAILS line_radar"; fi
+
+          if [ -n "$FAILS" ]; then
+            echo "::error::Workflow had failures:$FAILS"
+            python -c "import os; from src.line_notifier import send_line_push; f='''$FAILS'''.strip(); send_line_push(f'🚨【排程異常警示】daily_chip_report 失敗項目：{f}\n請至 GitHub Actions 查看紀錄。', sender_name='JK 系統監控') if (os.environ.get('LINE_CHANNEL_ACCESS_TOKEN') and os.environ.get('LINE_USER_ID')) else None" || true
+            exit 1
+          fi
+          echo "✅ All workflow steps completed cleanly."

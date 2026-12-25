@@ -3,7 +3,7 @@
   "stock_list": ["6782", "3005", "3706"],
   "windows": [1, 5, 20, 60, 120, 240],
   "db_path": "data/chips.db",
-  "gemini_key_path": "C:/Users/jonathancc_kao/Vibe_Coding/Key_No_Release/gemini_key.txt",
+  "gemini_key_path": "~/Vibe_Coding/Key_No_Release/gemini_key.txt",
   "broker_tags_path": "data/broker_tags.json",
   "broker_kb_dir": "brokers",
   "tracked_brokers": {
@@ -27,12 +27,12 @@
     "daily_report": {
       "trigger": "Google Apps Script workflow_dispatch (mode=daily)",
       "target_time": "週一至週五 21:45 (Asia/Taipei)",
-      "description": "產出自選股每日戰報、策略三神算分點反向選股日報與 9933 盤後資券×CB LINE 雷達，並寄送 elite / daily 專信"
+      "description": "產出自選股每日戰報、策略三神算分點反向選股日報與 4 區段盤後籌碼雷達 (run_postmarket_radar.py)，並寄送 elite / daily 專信"
     },
     "weekly_screener": {
       "trigger": "Google Apps Script workflow_dispatch (mode=weekly)",
       "target_time": "每週六 10:00 (Asia/Taipei)",
-      "description": "產出 12 檔 ETF 潛力股籌碼掃描週報與神算月度自動校準檢查（方案 A 已整併重複之自選股週報）"
+      "description": "產出 17 檔 ETF 潛力股籌碼掃描週報與神算月度自動校準檢查（方案 A 已整併重複之自選股週報）"
     }
   },
   "thresholds": {

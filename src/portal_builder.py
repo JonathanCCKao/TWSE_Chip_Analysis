@@ -288,9 +288,18 @@ def build_portal_html(root: Path) -> str:
                 all_dates.append(buckets[kind][0]["date"])
     latest_overall = _fmt_date(max(all_dates)) if all_dates else "尚無資料"
 
-    # Active watchlist order: CORE_PRIORITY_IDS first (if in watchlist or has reports), then remaining wl_ids
-    active_ids: List[str] = []
+    # Active watchlist order: live watchlist.txt first (plus legacy core fallback if empty), then core priority IDs
+    core_ids: List[str] = []
+    for wid in wl_ids:
+        if wid not in core_ids:
+            core_ids.append(wid)
     for cid in CORE_PRIORITY_IDS:
+        if cid not in core_ids:
+            core_ids.append(cid)
+    core_id_set = set(core_ids)
+
+    active_ids: List[str] = []
+    for cid in core_ids:
         if cid in wl_ids or cid in stocks:
             active_ids.append(cid)
     for wid in wl_ids:
@@ -382,7 +391,7 @@ def build_portal_html(root: Path) -> str:
     for sid in active_ids:
         buckets = stocks.get(sid, {"daily": [], "weekly": []})
         sname = _resolve_stock_name(sid, wl_names, buckets, root)
-        active_cards.append(_render_stock_card(sid, sname, buckets, is_core=(sid in CORE_PRIORITY_IDS)))
+        active_cards.append(_render_stock_card(sid, sname, buckets, is_core=(sid in core_id_set)))
 
     archived_cards = []
     for sid in archived_ids:

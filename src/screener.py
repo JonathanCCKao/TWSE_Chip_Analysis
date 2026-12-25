@@ -32,7 +32,7 @@ from src.collector import (
 )
 from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
 from src.geo_broker import get_company_city, is_geo_broker
-from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
+from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map, fetch_active_cb_map_with_status
 from src.tdcc_protection import (
     evaluate_tdcc_protection,
     extract_tdcc_tier_metrics,
@@ -875,7 +875,10 @@ def screen_overheated_pullback_watch(
         })
 
     items.sort(key=lambda x: x["score"], reverse=True)
-    cb_map = fetch_active_cb_map()
+    cb_map, cb_meta = fetch_active_cb_map_with_status()
+    cb_available = bool(cb_meta.get("available"))
+    if not cb_available:
+        logger.warning("⚠️ [Stage2] CB 資料暫缺，將標示 cb_unavailable=True，絕不偽裝為無 CB。")
     spo_map = fetch_spo_events_map()
     try:
         refresh_rebalance_etf_snapshots(db)
@@ -891,12 +894,15 @@ def screen_overheated_pullback_watch(
         tags: List[str] = list(it.get("stage2_tags") or [])
         m_data = None
         inst_data = None
-        has_cb = sid in cb_map
+        has_cb = (sid in cb_map) if cb_available else False
+        it["cb_unavailable"] = not cb_available
         cb_ctx = {}
         etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb)
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb if cb_available else None)
+            if not cb_available:
+                m_sig["is_spo_arb"] = False
             it["margin_summary"] = m_sig
             if m_sig["available"]:
                 for t in m_sig["tags"]:
@@ -986,7 +992,10 @@ def enrich_top_candidates_with_brokers(
             day_traders = json.loads(tpath.read_text(encoding="utf-8")).get("day_traders", [])
         except Exception:
             pass
-    cb_map = fetch_active_cb_map()
+    cb_map, cb_meta = fetch_active_cb_map_with_status()
+    cb_available = bool(cb_meta.get("available"))
+    if not cb_available:
+        logger.warning("⚠️ [Stage2] CB 資料暫缺，將標示 cb_unavailable=True，絕不偽裝為無 CB。")
     spo_map = fetch_spo_events_map()
     try:
         refresh_rebalance_etf_snapshots(db)
@@ -1056,12 +1065,15 @@ def enrich_top_candidates_with_brokers(
 
         m_data = None
         inst_data = None
-        has_cb = sid in cb_map
+        has_cb = (sid in cb_map) if cb_available else False
+        it["cb_unavailable"] = not cb_available
         cb_ctx = {}
         etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb)
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb if cb_available else None)
+            if not cb_available:
+                m_sig["is_spo_arb"] = False
             it["margin_summary"] = m_sig
             if m_sig["available"]:
                 for mt in m_sig["tags"]:
@@ -1497,21 +1509,9 @@ def load_latest_screener_picks_meta(
     picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
 ) -> Tuple[List[Dict[str, Any]], str, bool]:
     """Load latest weekly strict-screen picks along with tdcc_week and market_is_bull flag."""
-    if not picks_path.exists():
-        picks, tdcc_week = _parse_picks_from_screener_html(picks_path.parent)
-        return picks, tdcc_week, True
-    try:
-        data = json.loads(picks_path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return [], "", True
-        picks = data.get("strict_picks", []) or []
-        tdcc_week = str(data.get("tdcc_week", ""))
-        market_is_bull = bool(data.get("market_is_bull", True))
-        return picks, tdcc_week, market_is_bull
-    except Exception as e:
-        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
-        picks, tdcc_week = _parse_picks_from_screener_html(picks_path.parent)
-        return picks, tdcc_week, True
+    from src.picks_io import load_latest_screener_picks_meta as _load_meta
+
+    return _load_meta(picks_path)
 
 
 def load_latest_screener_picks(

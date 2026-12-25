@@ -7,6 +7,7 @@ entry/exit recommendations inside Daily & Weekly reports whenever any watched br
 exceeds its calibrated 1D or 5D net-volume threshold.
 """
 
+import datetime
 import json
 import logging
 import sqlite3
@@ -95,8 +96,8 @@ def _query_db_broker_1d_5d(
                     d for d in dates
                     if (anchor_dt - datetime.date.fromisoformat(d[:10])).days <= 14
                 ]
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                logger.warning(f"關鍵分點日期過濾失敗 ({stock_id}): {exc}")
         if not dates:
             return d1_map, d5_map
         latest_d = dates[0]

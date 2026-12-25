@@ -46,11 +46,13 @@ class ChipReportMailer:
         app_password: Optional[str] = None,
         recipient_email: Optional[str] = None
     ):
-        self.sender_email = sender_email or os.environ.get("GMAIL_USER") or "iamjonathan.tw@gmail.com"
+        from src.picks_io import resolve_key_dir, resolve_local_gmail_user
+
+        self.sender_email = sender_email or resolve_local_gmail_user()
         self.app_password = app_password or os.environ.get("GMAIL_APP_PASSWORD")
 
         if not self.app_password:
-            local_pass_cand = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gmail_app_password.txt")
+            local_pass_cand = resolve_key_dir() / "gmail_app_password.txt"
             if local_pass_cand.exists():
                 self.app_password = local_pass_cand.read_text(encoding='utf-8').strip()
 

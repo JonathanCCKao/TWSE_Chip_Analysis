@@ -424,16 +424,24 @@ def _extract_stock_ids_from_clause(clause: str, name_to_id: Dict[str, str], vali
         if m in valid_ids and m not in seen:
             seen.add(m)
             found.append(m)
-    # Exact known Chinese stock names (longest first, skip 1-char names to avoid false positives)
-    tokens = re.split(r"[、，,／/\s與及和（）()「」『』\[\]]+", clause)
+    # Exact known Chinese stock names (strip common rebalance verbs/suffixes; skip 1-char names)
+    tokens = re.split(r"[、，,／/\s與及和（）()「」『』\[\]：:]+", clause)
+    prefix_re = re.compile(r"^(?:00\d{2,4}[A-Za-z]?)?(?:新增|納入|增納|新納|剔除|刪除|移除|排除|換入|換出|成分股|包括|包含|為|有)+")
+    suffix_re = re.compile(r"(?:等\d*檔|等股|等)+$")
     for tok in tokens:
         t = tok.strip()
         if len(t) < 2:
             continue
-        sid = name_to_id.get(t)
-        if sid and sid not in seen:
-            seen.add(sid)
-            found.append(sid)
+        candidates = [t]
+        t_clean = suffix_re.sub("", prefix_re.sub("", t)).strip()
+        if t_clean and t_clean != t and len(t_clean) >= 2:
+            candidates.append(t_clean)
+        for cand in candidates:
+            sid = name_to_id.get(cand)
+            if sid and sid not in seen:
+                seen.add(sid)
+                found.append(sid)
+                break
     return found
 
 
@@ -471,13 +479,29 @@ def refresh_etf_announcement_events(
         res = StockResolver()
         name_to_id: Dict[str, str] = {}
         valid_ids = set()
-        for sid, info in (getattr(res, "stocks", {}) or {}).items():
+        # StockResolver exposes `code_to_name` and `name_to_code`
+        for sid, nm_raw in (getattr(res, "code_to_name", None) or {}).items():
             sid_s = str(sid).strip()
-            nm = str((info or {}).get("name") or "").strip() if isinstance(info, dict) else str(info or "").strip()
+            nm = str(nm_raw or "").strip()
             if re.match(r"^[1-9]\d{3}$", sid_s):
                 valid_ids.add(sid_s)
                 if len(nm) >= 2:
                     name_to_id[nm] = sid_s
+        for nm, sid in (getattr(res, "name_to_code", None) or {}).items():
+            sid_s = str(sid).strip()
+            nm_s = str(nm or "").strip()
+            if re.match(r"^[1-9]\d{3}$", sid_s) and len(nm_s) >= 2:
+                valid_ids.add(sid_s)
+                name_to_id.setdefault(nm_s, sid_s)
+        # Fallback for mock resolvers exposing legacy `stocks` / `name_to_id`
+        if not valid_ids:
+            for sid, info in (getattr(res, "stocks", {}) or {}).items():
+                sid_s = str(sid).strip()
+                nm = str((info or {}).get("name") or "").strip() if isinstance(info, dict) else str(info or "").strip()
+                if re.match(r"^[1-9]\d{3}$", sid_s):
+                    valid_ids.add(sid_s)
+                    if len(nm) >= 2:
+                        name_to_id[nm] = sid_s
         if not name_to_id and hasattr(res, "name_to_id"):
             for nm, sid in (res.name_to_id or {}).items():
                 sid_s = str(sid).strip()
@@ -516,20 +540,23 @@ def refresh_etf_announcement_events(
             root = ET.fromstring(r.content)
             for item in root.findall("./channel/item")[:10]:
                 title = (item.findtext("title") or "").strip()
-                if code not in title:
+                desc_raw = (item.findtext("description") or "").strip()
+                desc_clean = re.sub(r"<[^>]+>", " ", desc_raw)
+                scan_text = f"{title} {desc_clean}".strip()
+                if code not in scan_text:
                     continue
-                if not any(k in title for k in ("納入", "新增", "剔除", "刪除")):
+                if not any(k in scan_text for k in ("納入", "新增", "剔除", "刪除")):
                     continue
                 # Extract explicit effective date if stated (e.g. 12/18生效 or 12月18日生效)
                 ev_eff = eff_iso
-                m_eff = re.search(r"(\d{1,2})[/月](\d{1,2})日?\s*生效", title)
+                m_eff = re.search(r"(\d{1,2})[/月](\d{1,2})日?\s*生效", scan_text)
                 if m_eff:
                     try:
                         ev_eff = date(rd.year, int(m_eff.group(1)), int(m_eff.group(2))).isoformat()
                     except Exception:
                         pass
-                # Split headline into added/removed clauses
-                m_add = re.search(r"(?:納入|新增)([^，；。！|]*(?:刪除|剔除|$))", title)
+                # Split headline + description into added/removed clauses
+                m_add = re.search(r"(?:納入|新增)([^。！|]*(?:刪除|剔除|$))", scan_text)
                 if m_add:
                     clause_add = re.sub(r"(?:刪除|剔除).*$", "", m_add.group(1))
                     for sid in _extract_stock_ids_from_clause(clause_add, name_to_id, valid_ids):
@@ -546,7 +573,7 @@ def refresh_etf_announcement_events(
                                 "detected_date": rd.isoformat(),
                             }
                             new_hits += 1
-                m_rem = re.search(r"(?:刪除|剔除)([^，；。！|]*)", title)
+                m_rem = re.search(r"(?:刪除|剔除)([^。！|]*)", scan_text)
                 if m_rem:
                     for sid in _extract_stock_ids_from_clause(m_rem.group(1), name_to_id, valid_ids):
                         k = (code, ev_eff, sid, "removed")
@@ -595,9 +622,11 @@ def _merge_etf_changes(
     max_age_days: int = 35,
 ) -> List[Dict[str, Any]]:
     """
-    Merge Track A (`快照確認`) and Track B (`公告預告`) ETF events for one stock.
-    When both report the same `(etf_code, action)`, keep ONE entry with `source="快照確認"`
-    and prefer the announced `effective_date` if available.
+    Merge Track A (`快照確認`) and Track B (`公告確認` / `公告預告`) ETF events for one stock.
+    - When Track B says `removed` AND Track A shows `exiting`, merge into ONE `action="removed"`
+      record with `label="🚫剛剔除(過渡出清中)"` and `source="公告確認+快照驗證"`.
+    - When both report the same `(etf_code, action)`, keep ONE entry preferring `effective_date`
+      from Track B and noting confirmation source.
     """
     by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
     sid_c = str(stock_id).strip()
@@ -613,17 +642,22 @@ def _merge_etf_changes(
         eff_d = _parse_iso_date(ev.get("effective_date"))
         if eff_d and abs((ref_date - eff_d).days) > max_age_days:
             continue
-        label = "🆕預告納入" if action == "added" else "🚫預告剔除"
+        src = str(ev.get("source") or "公告預告").strip()
+        if src == "公告確認":
+            label = "🆕新納入" if action == "added" else "🚫剛剔除"
+        else:
+            label = "🆕預告納入" if action == "added" else "🚫預告剔除"
         by_key[(code, action)] = {
             "etf_code": code,
             "etf_name": str(ev.get("etf_name") or _ETF_CODE_NAME_MAP.get(code, code)),
             "action": action,
             "label": label,
             "effective_date": str(ev.get("effective_date") or ""),
+            "transition_end": str(ev.get("transition_end") or ""),
             "weight_now": None,
             "weight_prev": None,
             "weight_delta": None,
-            "source": "公告預告",
+            "source": src,
             "headline": str(ev.get("headline") or ""),
         }
 
@@ -633,27 +667,45 @@ def _merge_etf_changes(
         action = str(d.get("action") or "").strip()
         if not code or not action:
             continue
+        # Special case: Track A `exiting` confirms Track B `removed` during multi-day transition!
+        if action == "exiting" and (code, "removed") in by_key:
+            existing = by_key[(code, "removed")]
+            ex_src = existing.get("source") or "公告確認"
+            merged_src = "公告確認+快照驗證" if ex_src == "公告確認" else "快照確認"
+            existing.update({
+                "label": "🚫剛剔除(過渡出清中)",
+                "weight_now": d.get("weight_now"),
+                "weight_prev": d.get("weight_prev"),
+                "weight_delta": d.get("weight_delta"),
+                "snapshot_date": d.get("snapshot_date", ""),
+                "prev_snapshot_date": d.get("prev_snapshot_date", ""),
+                "source": merged_src,
+            })
+            continue
         key = (code, action)
         existing = by_key.get(key)
         eff_date = (existing or {}).get("effective_date") or str(d.get("effective_date") or d.get("snapshot_date") or "")
+        ex_src = (existing or {}).get("source", "")
+        merged_src = "公告確認+快照驗證" if ex_src == "公告確認" else "快照確認"
         by_key[key] = {
             "etf_code": code,
             "etf_name": str(d.get("etf_name") or _ETF_CODE_NAME_MAP.get(code, code)),
             "action": action,
             "label": str(d.get("label") or ("🆕新納入" if action == "added" else "🚫剛剔除")),
             "effective_date": eff_date,
+            "transition_end": (existing or {}).get("transition_end", ""),
             "weight_now": d.get("weight_now"),
             "weight_prev": d.get("weight_prev"),
             "weight_delta": d.get("weight_delta"),
             "snapshot_date": d.get("snapshot_date", ""),
             "prev_snapshot_date": d.get("prev_snapshot_date", ""),
-            "source": "快照確認",
+            "source": merged_src,
             "headline": (existing or {}).get("headline", ""),
         }
 
-    order_map = {"added": 0, "removed": 1, "weight_up": 2, "weight_down": 3}
+    order_map = {"removed": 0, "exiting": 1, "added": 2, "weight_up": 3, "weight_down": 4}
     merged = list(by_key.values())
-    merged.sort(key=lambda x: (order_map.get(x["action"], 9), 0 if x["source"] == "快照確認" else 1, x["etf_code"]))
+    merged.sort(key=lambda x: (order_map.get(x["action"], 9), 0 if "確認" in x["source"] else 1, x["etf_code"]))
     return merged
 
 
@@ -727,14 +779,25 @@ def evaluate_stock_chip_events(
         if ch["action"] in ("added", "removed"):
             shown_add_rem_codes.add(ch["etf_code"])
             mmdd = _short_mmdd(ch.get("effective_date", ""))
-            verb = "納入" if ch["action"] == "added" else "剔除"
+            verb = "納入" if ch["action"] == "added" else ("出清中" if "過渡出清" in str(ch.get("label") or "") else "剔除")
             icon = "🆕" if ch["action"] == "added" else "🚫"
             pre = "預告" if ch["source"] == "公告預告" else ""
+            w_sfx = f" {float(ch['weight_now']):.2f}%" if (ch["action"] == "removed" and ch.get("weight_now")) else ""
             date_sfx = f"({mmdd})" if mmdd else ""
             tone = "info" if ch["action"] == "added" else "danger"
             compact_badges.append({
-                "text": f"{icon}{ch['etf_code']}{pre}{verb}{date_sfx}",
+                "text": f"{icon}{ch['etf_code']}{pre}{verb}{date_sfx}{w_sfx}",
                 "tone": tone,
+                "kind": "etf_change",
+                "source": ch["source"],
+            })
+        elif ch["action"] == "exiting":
+            shown_add_rem_codes.add(ch["etf_code"])
+            w_now = float(ch.get("weight_now") or 0.0)
+            w_prev = float(ch.get("weight_prev") or 0.0)
+            compact_badges.append({
+                "text": f"📉{ch['etf_code']}過渡減碼({w_prev:.2f}%→{w_now:.2f}%)",
+                "tone": "danger",
                 "kind": "etf_change",
                 "source": ch["source"],
             })
@@ -769,20 +832,32 @@ def evaluate_stock_chip_events(
 
     # 5. Zero-noise LINE high-alert line (ONLY emitted inside high-alert windows)
     line_parts: List[str] = []
+    etf_removed_or_exiting = False
     if is_etf_distorted:
         line_parts.append("⚠️ETF換股失真")
     for ch in etf_changes:
-        if ch["action"] not in ("added", "removed"):
+        if ch["action"] not in ("added", "removed", "exiting"):
             continue
         eff_d = _parse_iso_date(ch.get("effective_date"))
-        if eff_d and abs((rd - eff_d).days) > 14:
+        if eff_d and abs((rd - eff_d).days) > 21:
             continue
         mmdd = _short_mmdd(ch.get("effective_date", ""))
-        verb = "新納入" if ch["action"] == "added" else "剛剔除"
-        if ch["source"] == "公告預告":
-            verb = "預告納入" if ch["action"] == "added" else "預告剔除"
-        line_parts.append(f"{ch['etf_code']}{verb}({mmdd})" if mmdd else f"{ch['etf_code']}{verb}")
-    if not any("納入" in p or "剔除" in p for p in line_parts):
+        if ch["action"] == "removed":
+            etf_removed_or_exiting = True
+            if "過渡出清" in str(ch.get("label") or ""):
+                w_now = ch.get("weight_now")
+                w_txt = f"剩{float(w_now):.2f}%" if w_now else "出清中"
+                line_parts.append(f"🚫{ch['etf_code']}剔除({mmdd}・{w_txt})" if mmdd else f"🚫{ch['etf_code']}剔除({w_txt})")
+            else:
+                verb = "預告剔除" if ch["source"] == "公告預告" else "剔除"
+                line_parts.append(f"🚫{ch['etf_code']}{verb}({mmdd})" if mmdd else f"🚫{ch['etf_code']}{verb}")
+        elif ch["action"] == "exiting":
+            etf_removed_or_exiting = True
+            line_parts.append(f"📉{ch['etf_code']}過渡出清中({float(ch.get('weight_now') or 0):.2f}%)")
+        else:
+            verb = "預告納入" if ch["source"] == "公告預告" else "新納入"
+            line_parts.append(f"{ch['etf_code']}{verb}({mmdd})" if mmdd else f"{ch['etf_code']}{verb}")
+    if not any(k in p for p in line_parts for k in ("納入", "剔除", "出清中")):
         for ae in (ec.get("active_rebalance_etfs") or [])[:1]:
             eff_d = _parse_iso_date(str(ae.get("effective_date") or ""))
             if eff_d and -5 <= (eff_d - rd).days <= 7:
@@ -825,7 +900,8 @@ def evaluate_stock_chip_events(
         "cb": cb,
         "compact_badges": compact_badges,
         "line_alert_text": line_alert_text,
-        "has_any_alert": bool(line_alert_text or is_etf_distorted or spo.get("is_sell_pressure_guard")),
+        "etf_removed_or_exiting": etf_removed_or_exiting,
+        "has_any_alert": bool(line_alert_text or is_etf_distorted or etf_removed_or_exiting or spo.get("is_sell_pressure_guard")),
         "skip_auto_pick": bool(is_etf_distorted or spo.get("is_sell_pressure_guard")),
         "ai_summary_text": " ｜ ".join(ai_lines),
     }

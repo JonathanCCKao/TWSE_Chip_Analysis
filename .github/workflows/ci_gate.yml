@@ -1,0 +1,59 @@
+name: CI Quality & Parity Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: 📦 Install Full Dependencies + Ruff
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+
+      - name: 🔍 Static Fatal Error Scan (Undefined Names / Syntax)
+        run: |
+          ruff check --select F821,F811,F822,F823,E9 .
+
+      - name: 🧪 Unit & Contract Tests
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: 🛡️ 4-Gate Real-World Sanity Check
+        run: |
+          python scripts/sanity_gate.py
+
+  intraday-lightweight-env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: 📦 Install Exact Lightweight Packages from intraday_line_alert.yml
+        run: |
+          python -m pip install --upgrade pip
+          PKGS=$(python -c "import re; t=open('.github/workflows/intraday_line_alert.yml', encoding='utf-8').read(); m=re.search(r'pip install (requests [^\n]+)', t); print(m.group(1).strip())")
+          echo "Installing: $PKGS"
+          pip install $PKGS
+
+      - name: 🚀 Lightweight Import & 4-Tier Watchlist Smoke Test
+        run: |
+          python -c "import run_intraday_line; from src.dynamic_watchlist import build_4tier_watchlist; r=build_4tier_watchlist(include_private_details=False); print('OK total_count=', r['meta']['total_count'])"

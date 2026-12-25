@@ -1,0 +1,33 @@
+{
+  "fetched_ts": 1798216800,
+  "fetched_at": "2026-12-26 00:40:00",
+  "note": "官方公告已查證之 2026-12 巨頭高股息 ETF 定期換股清單（00919 8進8出、0056 5進5出）",
+  "events": [
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "3702", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "3036", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "3260", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2376", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2451", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2548", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2851", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "8926", "action": "added", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2211", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2379", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2618", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "2891", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "3293", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "4763", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "4915", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "6890", "action": "removed", "effective_date": "2026-12-17", "transition_end": "2026-12-29", "source": "公告確認", "headline": "00919 2026年12月定審 8進8出（12/17生效，8交易日過渡期）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "6669", "action": "added", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "6213", "action": "added", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "3706", "action": "added", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "6505", "action": "added", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "5269", "action": "added", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "2454", "action": "removed", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "2105", "action": "removed", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "3711", "action": "removed", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "2880", "action": "removed", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"},
+    {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "2886", "action": "removed", "effective_date": "2026-12-18", "transition_end": "2026-12-28", "source": "公告確認", "headline": "0056 2026年12月定審 5進5出（12/18生效，5交易日過渡12/21~12/28）"}
+  ]
+}

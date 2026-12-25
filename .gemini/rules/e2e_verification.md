@@ -20,3 +20,29 @@
 ## 4. 定期文件與設定同步紀律（免提醒自動執行）
 - **單一事實來源同步**：凡新增／移除自選股、變更雲端排程、增減策略／核心模組、調整篩選門檻或新增資料品質防線，**必須在同一次任務主動同步更新** `README.md`、`config.json`、`docs/CLOUD_AUTOMATION_SUMMARY.md`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/architecture.html`、`src/portal_builder.py` 與 `twse-chip-forensics/references/playbook_and_apis.md`，不得等到使用者提醒。
 - **自動化守門驗證**：每次異動後必跑 `python -m unittest discover -s tests -v`，其中的 `test_project_docs_and_configs_stay_consistent` 會自動偵測 `watchlist.txt`、`config.json`、workflow 模型名、Portal 預設名稱、架構圖連結、關鍵 JSON 與文件是否產生矛盾。
+
+## 5. 真實世界驗收 4 道強制關卡（Real-World Sanity Gate）
+凡涉及**資料擷取、事件偵測、快取比對、選股護欄或雲端同步**，僅靠 Mock 單元測試全綠**不得宣告完成或提議推送**；必須實際通過並如實回報以下 4 道關卡：
+
+- [ ] **關卡 1｜數量級與分布合理性檢查（反確認偏誤）**：不得只看單一目標案例是否亮燈；必須印出全體命中總數、各類別分布（如各 ETF `added / removed / exiting` 筆數）與抽樣清單。凡出現違反市場常識之異常數量（如 5 進 5 出卻跑出十幾筆新增、刪除筆數為 0、或應抓公告卻回傳 0 筆），必須立即停機追根因，嚴禁帶過。
+- [ ] **關卡 2｜核心 6 檔「雙向外部事實對帳」（反假陽性＋反漏抓）**：針對 **Tier 1 庫存股 ＋ Tier 2 重點關注股（目前 6 檔）** 全數印出真實輸出，逐檔與外部公開事實核對 **「該亮的有沒有亮（Recall）」＋「不該亮的有沒有誤報（Precision）」**。
+- [ ] **關卡 3｜本機 vs 雲端環境契約對照（反雙資料夾分裂）**：凡涉及環境變數、Google Drive 路徑、交接 JSON 或排程，必須實查「本機預設環境」與「GitHub Actions Secrets 環境」讀寫的**實際路徑／資料夾 ID 與 `git add` 範圍**是否 100% 一致。
+- [ ] **關卡 4｜舊快取／歷史髒資料體檢（反歷史污染）**：凡在新功能中讀取既有 `data/chips.db` 或快取 JSON，必須先檢查舊資料筆數、欄位完整性與解析器版本（如檔數合理性、不含自身代碼），設好防呆門檻並先清理髒資料，才允許執行比對或上線。
+
+### 自動化程式阻斷指令（推送前必跑）
+```powershell
+ruff check --select F821,F811,F822,F823,E9 .
+python -m unittest discover -s tests -v
+python scripts/sanity_gate.py
+```
+並由 `.github/workflows/ci_gate.yml` 於每次 `push` / `PR` 自動執行全量測試與 `intraday_line_alert.yml` 輕量環境隔離冒煙測試。
+
+## 6. 獨立對抗式稽核制度（Independent Process Auditor）
+- 凡完成跨模組重大改造、新增排程／外部 API 串接，或執行月度全專案健檢時，應啟用**唯讀、對抗式 `process_auditor` 角色**，逐項檢核六大面向：
+  1. 本機 vs 雲端環境契約與依賴一致性
+  2. 資料完整性、快取衛生、UTC+8 時區與 API 脆性
+  3. 策略一／二／三／盤後雷達護欄一致性
+  4. 交接 JSON 契約、公開 Repo 隱私防線與 LINE / Email UX
+  5. GitHub Actions 併發鎖、失敗隔離與文件／設定單一事實同步
+  6. 單元測試是否出現假綠 Mock，以及靜態掃描／`sanity_gate.py` 是否全數過關
+- 所有發現須附精確 `檔案:行號` 與實證，分級為 `P0 / P1 / P2` 回報，嚴禁只憑印象背書。

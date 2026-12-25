@@ -1,7 +1,10 @@
 import re
 import time
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
+
+_TW_TZ = timezone(timedelta(hours=8))
 import requests
 from bs4 import BeautifulSoup
 import numpy as np
@@ -685,9 +688,9 @@ def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Option
         try:
             base_dt = _dt.strptime(clean_date, "%Y%m%d")
         except Exception:
-            base_dt = _dt.now()
+            base_dt = _dt.now(_TW_TZ).replace(tzinfo=None)
     else:
-        base_dt = _dt.now()
+        base_dt = _dt.now(_TW_TZ).replace(tzinfo=None)
 
     best_b_info: Dict[str, int] = {}
     best_s_info: Dict[str, int] = {}
@@ -769,9 +772,9 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
         try:
             base_dt = _dt.strptime(trade_date.replace("-", ""), "%Y%m%d")
         except Exception:
-            base_dt = _dt.now()
+            base_dt = _dt.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
     else:
-        base_dt = _dt.now()
+        base_dt = _dt.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
 
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     for offset in range(6):

@@ -51,7 +51,9 @@ def load_config(config_path: str = "config.json") -> dict:
     with open(config_path, "r", encoding="utf-8") as f:
         return json.load(f)
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+
+_TW_TZ = timezone(timedelta(hours=8))
 
 def run(
     stock_ids: List[str] = None,
@@ -63,7 +65,7 @@ def run(
     config = load_config()
     db_path = config.get("db_path", "data/chips.db")
     windows = config.get("windows", [1, 5, 20, 60, 120, 240])
-    gemini_key_path = config.get("gemini_key_path", "")
+    gemini_key_path = os.path.expanduser(config.get("gemini_key_path", "") or "")
     broker_tags_path = config.get("broker_tags_path", "data/broker_tags.json")
     output_dir = config.get("output_dir", "reports")
     model_name = (os.environ.get("GEMINI_MODEL") or "").strip() or config.get("model_name", "gemini-2.5-flash")
@@ -240,7 +242,7 @@ def run(
             metrics["stock_name"] = stock_name
 
             # 2.3.2 關鍵大戶分點知識庫 (.md) 增量帳本同步與「判讀邏輯自我驗證」
-            effective_trade_date = metrics.get("trade_date") or anchor_date or datetime.now().strftime("%Y-%m-%d")
+            effective_trade_date = metrics.get("trade_date") or anchor_date or datetime.now(_TW_TZ).strftime("%Y-%m-%d")
             kb_result = broker_kb.sync_stock_knowledge_base(
                 stock_id=stock_id,
                 stock_name=stock_name,

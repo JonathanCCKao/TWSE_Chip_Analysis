@@ -20,6 +20,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 
+from src.picks_io import resolve_key_dir
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s [%(levelname)s] %(message)s'
@@ -41,7 +43,7 @@ class GoogleDriveSync:
 
     SCOPES = ['https://www.googleapis.com/auth/drive']
     DEFAULT_PROJECT_FOLDER_NAME = "台股籌碼戰情報告"
-    LOCAL_FOLDER_ID_PATH = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_folder_id.txt")
+    LOCAL_FOLDER_ID_PATH = resolve_key_dir() / "gdrive_folder_id.txt"
 
     def __init__(self, service_account_key: Optional[str] = None, root_folder_id: Optional[str] = None, dry_run: bool = False):
         self.dry_run = dry_run
@@ -114,7 +116,7 @@ class GoogleDriveSync:
                 logger.warning(f"⚠️ 個人 OAuth 連線失敗: {e}，嘗試備用方案")
 
         # 優先策略 2: 本地使用者授權檔案
-        user_token_cand = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_user_token.json")
+        user_token_cand = resolve_key_dir() / "gdrive_user_token.json"
         if user_token_cand.exists():
             try:
                 from google.oauth2.credentials import Credentials
@@ -130,7 +132,7 @@ class GoogleDriveSync:
         if not self.service_account_key:
             # Check local file fallback
             local_candidates = [
-                Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_service_account.json"),
+                resolve_key_dir() / "gdrive_service_account.json",
                 Path("service_account.json"),
                 Path(".secrets/service_account.json"),
                 Path("../service_account.json")
@@ -479,13 +481,23 @@ def main():
     args = parser.parse_args()
 
     sync = GoogleDriveSync(root_folder_id=args.folder_id, dry_run=args.dry_run)
+    if not args.dry_run and not sync.service:
+        logger.error("❌ Google Drive 驗證失敗或未連線，中止同步（exit 1）。")
+        raise SystemExit(1)
 
+    ok = True
     # 若指定了 --sync-reports 或 --date，或兩者旗標皆未指定時，均執行報告同步
     if args.sync_reports or args.date or not (args.sync_reports or args.backup_db):
         sync.sync_daily_reports(target_date_str=args.date, stock_id=args.stock)
 
     if args.backup_db or not (args.sync_reports or args.backup_db):
-        sync.backup_database()
+        db_res = sync.backup_database()
+        if not args.dry_run and not db_res:
+            logger.error("❌ Google Drive chips.db 備份失敗（exit 1）。")
+            ok = False
+
+    if not ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

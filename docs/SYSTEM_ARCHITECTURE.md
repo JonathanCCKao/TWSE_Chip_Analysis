@@ -43,7 +43,7 @@ flowchart TD
         OUT1["策略一：個股戰術日報 (run_agent.py + Gemini AI)"]
         OUT2["每日專信 (src/mailer.py: elite / daily / screener)"]
         OUT3["盤中 LINE 雙卡 Carousel (run_intraday_line.py)"]
-        OUT4["9933 盤後雷達 (run_ctci_postmarket_radar.py)"]
+        OUT4["4 區段盤後雷達 (run_postmarket_radar.py)"]
         OUT5["GitHub Pages 總覽入口 (index.html + portal_builder.py)"]
     end
 
@@ -79,7 +79,8 @@ flowchart TD
     HUB --> OUT3
     G2 -.->|"高警戒窗才亮燈 (零噪音)"| OUT3
     G2 -.->|"三合一看板卡"| OUT1
-    S2 --> OUT4
+    OUT1 -->|"latest_daily_radar.json"| OUT4
+    HUB --> OUT4
     OUT1 --> OUT5
     STR2 --> OUT5
     STR3 --> OUT5
@@ -127,7 +128,7 @@ flowchart LR
 | **平日 `08:30`** | `intraday_line_alert.yml` | 富邦成交信備援同步 → 美股隔夜／新聞／今日重點 **LINE Flex 雙卡** |
 | **平日 `09:30~12:30`** | `intraday_line_alert.yml` | 3 層即時報價（MIS → 鉅亨網 → 委託簿）＋事件警戒 **LINE Flex 雙卡** |
 | **平日 `13:32`** | `intraday_line_alert.yml` | 當日收盤結算＋均線乖離＋隔日觀察重點 **LINE Flex 雙卡** |
-| **平日 `21:45`** | `daily_chip_report.yml` | `trade_mail_sync` → `run_elite_broker_radar.py` → `run_agent.py`（4 區段）→ 寄送 `--mode elite` 專信＋`--mode daily` 專信＋`9933` 盤後 LINE 雷達 |
+| **平日 `21:45`** | `daily_chip_report.yml` | `trade_mail_sync` → `run_elite_broker_radar.py` → `run_agent.py`（4 區段，匯出 `latest_daily_radar.json`）→ 寄送 `--mode elite` 專信＋`--mode daily` 專信＋**4 區段盤後 LINE 雙卡雷達** |
 | **每週六 `10:00`** | `daily_chip_report.yml` | **方案 A 整併**：僅執行 `run_screener.py` 潛力股週報 → 寄送 `--mode screener` 專信（不再重複寄自選股週報） |
 | **每月 `1~7` 日首次** | `daily_chip_report.yml` | 自動執行 `run_elite_broker_calibration.py --monthly-auto` 與 `run_monthly_health_check.py --monthly-auto` 並寄出健檢信 |
 

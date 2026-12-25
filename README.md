@@ -18,7 +18,7 @@
 | **策略一：自選個股盤後戰報** | `run_agent.py` + `src/dynamic_watchlist.py` + `src/reporter.py` | 週一至週五 `21:45`（`--mode daily`） | 採統一 **4 區段自動化清單**（庫存 → 重點關注 → 神算2檔 → 週報2檔，與 LINE 同步），產出多週期分點、法人、資券、SBL 借券、CB、TDCC 集保與 Gemini AI 診斷 |
 | **策略二：潛力股籌碼掃描週報** | `run_screener.py` + `src/screener.py` + `src/etf_pool.py` | 每週六 `10:00`（`--mode screener`） | 掃描 17 檔 ETF 成分股（排除前 20 大權值股），B1 方案（雙軌右側＋高息獨有股 26W 鐵板/轉折護欄）＋Stage 2 5D 資券／券資比＋**過熱等拉回清單**＋`T+1 開盤` **T+3 週 (15D)** 回測 |
 | **策略三：神算分點反向選股日報** | `run_elite_broker_radar.py` + `run_elite_broker_calibration.py` | 週一至週五 `21:45`（`--mode elite`）＋每月自動校準 | 監控 9 家認證神算分點反向掃描全市場（`zgb0.djhtm`），附 HiStock 連結、4 軸 TDCC 互動圖、**3C 首選 5D 資券標籤**、CB 狀態、`[DATA_GATE]` 與前瞻計分板 |
-| **盤中整點 & 9933 盤後 LINE 雷達** | `run_intraday_line.py` + `run_ctci_postmarket_radar.py` | 平日 `08:30 / 09:30~12:30 / 13:32` ＋ `21:45` | 3 層即時報價引擎（MIS → 鉅亨網 → 委託簿）推播盤中戰情 Flex 卡片，並於盤後推播 `9933 中鼎` 資券／CB 雷達 |
+| **盤中整點 & 盤後 4 區段 LINE 雷達** | `run_intraday_line.py` + `run_postmarket_radar.py` | 平日 `08:30 / 09:30~12:30 / 13:32` ＋ `21:45` | 盤中 3 層即時報價推播雙卡；盤後 `21:45` 直接複用 `latest_daily_radar.json`（含 `9933` 等專屬大戶／CB 券償規則）推播夜間深色 **4 區段籌碼紅綠燈雙卡** |
 
 ---
 
@@ -31,7 +31,7 @@
 | **平日 `08:30`** | `intraday_line_alert.yml` | `slot=premarket` | 美股隔夜／新聞／今日操作重點 LINE Flex |
 | **平日 `09:30~12:30`** | `intraday_line_alert.yml` | `slot=intraday` | 整點即時報價（3 層備援）與持倉損益 LINE Flex |
 | **平日 `13:32`** | `intraday_line_alert.yml` | `slot=postclose` | 當日收盤結算與明日觀察重點 LINE Flex |
-| **平日 `21:45`** | `daily_chip_report.yml` | `mode=daily` | 先同步富邦成交信 → 先跑策略三神算日報 → 以最新 **4 區段自動化清單** 跑策略一日報＋月度校準檢查＋`9933` 盤後 LINE；寄送 `--mode elite` 專信與 `--mode daily` 4 區段專信 |
+| **平日 `21:45`** | `daily_chip_report.yml` | `mode=daily` | 先同步富邦成交信 → 先跑策略三神算日報 → 以最新 **4 區段自動化清單** 跑策略一日報（匯出 `latest_daily_radar.json`）＋月度校準檢查＋**4 區段盤後 LINE 雙卡雷達**；寄送 `--mode elite` 專信與 `--mode daily` 4 區段專信 |
 | **每週六 `10:00`** | `daily_chip_report.yml` | `mode=weekly` | **方案 A 整併**：只跑 `run_screener.py` 潛力股週報＋月度校準檢查；寄送 `--mode screener` 專信（不再重複寄送自選股週報） |
 | **手動觸發 / 月度健檢** | `daily_chip_report.yml` | `both` / `calibrate` / `health` / `--stock` | 支援單股日報／週報補跑、手動神算校準與全專案健檢（每月 1～7 日首次排程亦自動跑 `run_monthly_health_check.py --monthly-auto` 並寄出健檢信） |
 
@@ -57,7 +57,8 @@
 ├── run_elite_broker_radar.py        # 策略三：神算分點反向選股日報入口
 ├── run_elite_broker_calibration.py  # 策略三：神算分點月度校準與前瞻計分板
 ├── run_intraday_line.py             # 盤前/盤中/收盤 LINE Flex 通報
-├── run_ctci_postmarket_radar.py     # 9933 中鼎盤後資券×CB LINE 雷達
+├── run_postmarket_radar.py          # 21:45 統一 4 區段盤後籌碼紅綠燈雙卡雷達（複用 latest_daily_radar.json）
+├── run_ctci_postmarket_radar.py     # 舊版 9933 專屬雷達（保留相容測試）
 ├── run_monthly_health_check.py      # 每月全專案健檢（測試＋新鮮度＋50% 抽檢＋寄信）
 ├── config.json                      # 策略一全域參數、模型與新聞來源設定
 ├── watchlist.txt                    # 區段 2「重點關注」手動清單（與庫存/神算/週報整合為 4 區段）

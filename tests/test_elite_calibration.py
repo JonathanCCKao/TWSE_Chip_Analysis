@@ -2216,6 +2216,123 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertEqual(rows_alert[-1]["color"], "#B91C1C")
         self.assertEqual(_validate_flex_no_empty_text({"type": "box", "layout": "vertical", "contents": rows_alert}), [])
 
+    def test_trade_sync_missing_state_guard_and_gdrive_root_resolution(self) -> None:
+        from unittest.mock import MagicMock
+        from src.gdrive_sync import GoogleDriveSync
+        from src.trade_mail_sync import sync_portfolio_from_gmail
+
+        # 1) Missing trade_sync_state.json MUST pause sync (never replay historical fills!)
+        sample_pf = [{"stock_id": "9933", "name": "中鼎", "role": "hold", "lots": 10, "cost": 57.92}]
+        with patch("src.trade_mail_sync._init_gdrive_client", return_value=None), \
+             patch("src.trade_mail_sync._load_portfolio_and_state", return_value=(sample_pf, {"processed_keys": [], "_state_missing": True}, "env")), \
+             patch("src.trade_mail_sync.fetch_fubon_trade_emails_imap") as mock_imap, \
+             patch("src.trade_mail_sync._save_portfolio_and_state") as mock_save, \
+             patch("src.trade_mail_sync.send_line_push") as mock_line:
+            res = sync_portfolio_from_gmail(dry_run=False, notify_line=True)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["reason"], "missing_sync_state")
+        mock_imap.assert_not_called()
+        mock_save.assert_not_called()
+        mock_line.assert_called_once()
+        self.assertIn("trade_sync_state.json", mock_line.call_args.args[0])
+
+        # 2) GoogleDriveSync resolves canonical project folder when root_folder_id is omitted
+        gd = GoogleDriveSync(dry_run=True)
+        gd.root_folder_id = None
+        gd.service = MagicMock()
+        gd.service.files.return_value.list.return_value.execute.return_value = {
+            "files": [{"id": "canonical-root-id", "name": gd.DEFAULT_PROJECT_FOLDER_NAME}]
+        }
+        resolved = gd._resolve_default_project_folder()
+        self.assertEqual(resolved, "canonical-root-id")
+        self.assertEqual(gd.root_folder_id, "canonical-root-id")
+
+    def test_postmarket_4tier_radar_signal_and_flex_carousel(self) -> None:
+        from run_postmarket_radar import (
+            _validate_flex_no_empty_text,
+            build_postmarket_radar_carousel,
+            evaluate_postmarket_stock_signal,
+            save_daily_radar_snapshot,
+        )
+
+        # 1) Traffic-light verdict rules
+        sig_red_cb = evaluate_postmarket_stock_signal({
+            "stock_id": "9933", "inst": {"total_net": 500},
+            "margin": {"margin_diff": -600, "short_repay_today": 180, "short_repay_5d": 300},
+            "cb": {"status_code": "arbitrage_pressure"},
+        })
+        self.assertEqual(sig_red_cb["level"], "red")
+
+        sig_red_dt = evaluate_postmarket_stock_signal({
+            "stock_id": "3706", "inst": {"total_net": 1000},
+            "margin": {"margin_diff": -200}, "brokers": {"day_trader_alert": True},
+            "vwap_5d": 73.5,
+        })
+        self.assertEqual(sig_red_dt["level"], "red")
+        self.assertIn("隔日沖", sig_red_dt["action_hint"])
+
+        sig_red_etf = evaluate_postmarket_stock_signal({
+            "stock_id": "3706", "inst": {"total_net": 5000},
+            "chip_events": {"etf_distorted": True},
+        })
+        self.assertEqual(sig_red_etf["level"], "red")
+
+        sig_green = evaluate_postmarket_stock_signal({
+            "stock_id": "6670", "inst": {"total_net": 320},
+            "margin": {"margin_diff": -120, "margin_diff_5d": -450}, "vwap_5d": 282.0,
+        })
+        self.assertEqual(sig_green["level"], "green")
+
+        sig_amber = evaluate_postmarket_stock_signal({
+            "stock_id": "6782", "inst": {"total_net": 0},
+            "margin": {"margin_diff": 20}, "ma20": 325.0,
+        })
+        self.assertEqual(sig_amber["level"], "amber")
+
+        # 2) save_daily_radar_snapshot strips private keys & merges same-date entries
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = Path(tmp) / "latest_daily_radar.json"
+            save_daily_radar_snapshot(
+                {"9933": {"stock_id": "9933", "trade_date": "2026-12-25", "close": 59.7, "lots": 10, "cost": 57.92}},
+                out_path=sp,
+            )
+            save_daily_radar_snapshot(
+                {"2618": {"stock_id": "2618", "trade_date": "2026-12-25", "close": 45.2}},
+                out_path=sp,
+                merge_existing=True,
+            )
+            saved = json.loads(sp.read_text(encoding="utf-8"))
+            self.assertEqual(set(saved["stocks"].keys()), {"9933", "2618"})
+            self.assertNotIn("lots", saved["stocks"]["9933"])
+            self.assertNotIn("cost", saved["stocks"]["9933"])
+
+        # 3) Night-mode 2-card carousel validity (size="mega", URIs, zero private info, <30KB)
+        tiers = {
+            1: [{"stock_id": "9933", "name": "中鼎", "resonance_badges": []}],
+            2: [{"stock_id": "3706", "name": "神達", "resonance_badges": []}],
+            3: [{"stock_id": "1476", "name": "儒鴻", "resonance_badges": ["🎯神算共振"]}],
+            4: [{"stock_id": "6670", "name": "復盛應用", "resonance_badges": []}],
+        }
+        snaps = {
+            "9933": {"stock_id": "9933", "stock_name": "中鼎", "close": 59.7, "pct": 0.34, "inst": {"foreign_net": 500, "trust_net": 10, "total_net": 510}, "margin": {"available": True, "margin_diff": -300, "margin_diff_5d": -800}, "cb": {"has_active_cb": True}, "brokers": {"custom_watch": {"top_alerts": [{"broker_name": "富邦-基隆", "net_1d": 220}]}}, "chip_events": {"line_alert_text": ""}, "report_href": "reports/9933/2026-12/daily_report_9933_20261225.html"},
+            "3706": {"stock_id": "3706", "stock_name": "神達", "close": 75.1, "pct": 2.88, "inst": {"foreign_net": -4000, "trust_net": 8000, "total_net": 4000}, "margin": {"available": True, "margin_diff": -800, "margin_diff_5d": -2400}, "brokers": {}, "chip_events": {"etf_distorted": True, "spo_guard": True, "line_alert_text": "⚡ 0056新納入(12/18) ・ 💸現增52元(-31%) 01/05上市"}, "report_href": "reports/3706/2026-12/daily_report_3706_20261225.html"},
+            "1476": {"stock_id": "1476", "stock_name": "儒鴻", "close": 410.0, "pct": 1.2, "inst": {"foreign_net": 300, "trust_net": 50, "total_net": 350}, "margin": {"available": True, "margin_diff": -20, "margin_diff_5d": -50}, "brokers": {"top_buyer_1d": {"name": "永豐金-匯立", "net": 150}}, "chip_events": {"line_alert_text": ""}, "report_href": "reports/1476/2026-12/daily_report_1476_20261225.html"},
+            "6670": {"stock_id": "6670", "stock_name": "復盛應用", "close": 290.0, "pct": 0.7, "inst": {"foreign_net": 200, "trust_net": 80, "total_net": 280}, "margin": {"available": True, "margin_diff": -10, "margin_diff_5d": -30}, "brokers": {}, "chip_events": {"line_alert_text": ""}, "report_href": "reports/6670/2026-12/daily_report_6670_20261225.html"},
+        }
+        alt, car, tally = build_postmarket_radar_carousel(
+            "2026-12-25", tiers, snaps,
+            {"elite_date": "2026-12-24", "screener_week": "2026-12-24", "screener_is_bull": False},
+            market_regime={"available": True, "is_bull": False},
+        )
+        self.assertEqual(car["type"], "carousel")
+        self.assertEqual([b["size"] for b in car["contents"]], ["mega", "mega"])
+        self.assertEqual(tally, {"red": 1, "green": 3, "amber": 0})
+        self.assertEqual(_validate_flex_no_empty_text(car), [])
+        raw_js = json.dumps(car, ensure_ascii=False)
+        self.assertLess(len(raw_js.encode("utf-8")), 30000)
+        self.assertIn("daily_report_9933_20261225.html", raw_js)
+        self.assertIn("0056新納入", raw_js)
+
 
 if __name__ == "__main__":
     unittest.main()

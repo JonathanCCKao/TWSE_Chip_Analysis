@@ -543,8 +543,8 @@
                 <div class="node-desc">JK 金牛頭像 Flex Carousel，事件高警戒窗才亮 1 行紅字</div>
               </button>
               <button type="button" class="node-card out" data-id="ctci">
-                <div class="node-title">9933 盤後雷達 <span class="node-tag">平日 21:45</span></div>
-                <div class="node-desc">中鼎專屬資券 × CB 套利與四人團分點雷達</div>
+                <div class="node-title">4 區段盤後雷達 <span class="node-tag">平日 21:45</span></div>
+                <div class="node-desc">夜間深色 LINE 雙卡，複用日報結果並內含 9933 等專屬大戶／CB 警示</div>
               </button>
               <button type="button" class="node-card out" data-id="portal">
                 <div class="node-title">GitHub Pages 入口 <span class="node-tag">Web</span></div>
@@ -593,7 +593,7 @@
         <div class="t-card t-blue">
           <span class="t-time">平日 21:45</span>
           <h3>盤後主流程</h3>
-          <p>成交信同步 → 策略三神算 → 策略一（4 區段）→ 雙專信＋9933 LINE 雷達。</p>
+          <p>成交信同步 → 策略三神算 → 策略一（4 區段）→ 雙專信＋4 區段盤後 LINE 雙卡雷達。</p>
         </div>
         <div class="t-card t-amber">
           <span class="t-time">每週六 10:00</span>
@@ -893,14 +893,14 @@
           out: "LINE Messaging API 推播至 JK Stock Notice。"
         },
         ctci: {
-          kicker: "LAYER 5 ・ 專案雷達",
-          title: "9933 中鼎盤後資券 × CB 雷達",
-          summary: "追蹤中鼎專屬關鍵分點、四人團動向與 CB 套利壓盤／融資變化。",
-          code: "run_ctci_postmarket_radar.py",
-          when: "平日 21:45",
-          in: "9933 關鍵分點設定、資券與 CB 狀態",
-          rule: "CB 警示燈號優先於偏多解讀，防範假多頭訊號。",
-          out: "LINE 專屬盤後快訊。"
+          kicker: "LAYER 5 ・ 晚間 30 秒總控台",
+          title: "4 區段盤後籌碼雙卡雷達",
+          summary: "升級自舊版 9933 單股雷達，直接複用 run_agent.py 算好的籌碼結果，零重複爬蟲產出夜間深色紅綠燈雙卡。",
+          code: "run_postmarket_radar.py",
+          when: "平日 21:45（於策略一日報與 GitHub 推送完成後發送）",
+          in: "reports/latest_daily_radar.json + 4 區段清單（含 9933 等專屬大戶與 CB 券償）",
+          rule: "燈號：🔴警戒（ETF失真/現增賣壓/CB券償/隔日沖）、🟢轉強、🟡觀察；點每檔直達完整 HTML 日報，不含張數成本。",
+          out: "LINE 夜間深靛藍雙卡 Carousel（JK 金牛盤後雷達）。"
         },
         portal: {
           kicker: "LAYER 5 ・ 線上入口",

@@ -40,16 +40,50 @@ class GoogleDriveSync:
     """Manages headless file upload and folder structure in Google Drive."""
 
     SCOPES = ['https://www.googleapis.com/auth/drive']
+    DEFAULT_PROJECT_FOLDER_NAME = "台股籌碼戰情報告"
+    LOCAL_FOLDER_ID_PATH = Path(r"C:\Users\jonathancc_kao\Vibe_Coding\Key_No_Release\gdrive_folder_id.txt")
 
     def __init__(self, service_account_key: Optional[str] = None, root_folder_id: Optional[str] = None, dry_run: bool = False):
         self.dry_run = dry_run
-        self.root_folder_id = root_folder_id or os.environ.get("GDRIVE_FOLDER_ID")
+        resolved_root = root_folder_id or os.environ.get("GDRIVE_FOLDER_ID")
+        if not resolved_root and self.LOCAL_FOLDER_ID_PATH.exists():
+            try:
+                txt = self.LOCAL_FOLDER_ID_PATH.read_text(encoding="utf-8").strip()
+                if txt:
+                    resolved_root = txt
+            except Exception as e:
+                logger.warning(f"⚠️ 讀取本地 GDrive Folder ID 失敗: {e}")
+        self.root_folder_id = resolved_root
         self.service_account_key = service_account_key or os.environ.get("GDRIVE_SERVICE_ACCOUNT_KEY")
         self.service = None
         self._folder_cache: Dict[str, str] = {}  # "parent_id/folder_name" -> folder_id
 
         if not self.dry_run:
             self._init_service()
+            if self.service and not self.root_folder_id:
+                self._resolve_default_project_folder()
+
+    def _resolve_default_project_folder(self) -> Optional[str]:
+        """Resolve the canonical project folder (`台股籌碼戰情報告`) so local & cloud share one Drive root."""
+        try:
+            q = (
+                f"name = '{self.DEFAULT_PROJECT_FOLDER_NAME}' and "
+                "mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            )
+            results = self.service.files().list(
+                q=q,
+                spaces='drive',
+                fields='files(id, name)',
+                pageSize=5,
+            ).execute()
+            files = results.get('files', [])
+            if files:
+                self.root_folder_id = files[0]['id']
+                logger.info(f"📁 已自動定位專案雲端根目錄: '{self.DEFAULT_PROJECT_FOLDER_NAME}' (ID: {self.root_folder_id})")
+                return self.root_folder_id
+        except Exception as e:
+            logger.warning(f"⚠️ 自動定位專案雲端根目錄 '{self.DEFAULT_PROJECT_FOLDER_NAME}' 失敗: {e}")
+        return None
 
     def _init_service(self):
         if not GDRIVE_AVAILABLE:

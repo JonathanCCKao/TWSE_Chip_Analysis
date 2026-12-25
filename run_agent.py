@@ -134,6 +134,7 @@ def run(
             target_stocks = config.get("stock_list", ["6782"])
 
     results_summary = {}
+    daily_radar_entries = {}
     failed_stocks: List[str] = []
 
     # 2. 逐一處理目標個股（單檔異常隔離，避免中斷整條排程）
@@ -317,6 +318,9 @@ def run(
                 "reference_price": metrics.get("reference_price", 0.0),
                 "warnings": metrics.get("data_warnings", []),
             }
+            if mode in ("daily", "both"):
+                from run_postmarket_radar import build_daily_radar_entry
+                daily_radar_entries[stock_id] = build_daily_radar_entry(stock_id, stock_name, metrics)
 
             # 終端列印核心摘要
             ref_p = fmt_price(metrics.get("reference_price", 0.0))
@@ -359,6 +363,17 @@ def run(
             failed_stocks.append(stock_id)
             logger.error(f"❌ [Fatal] {display_label} 處理失敗，跳過本檔以保護其餘排程: {exc}", exc_info=True)
             continue
+
+    if mode in ("daily", "both") and daily_radar_entries:
+        try:
+            from run_postmarket_radar import save_daily_radar_snapshot
+            snap_path = save_daily_radar_snapshot(
+                daily_radar_entries,
+                merge_existing=bool(stock_ids),
+            )
+            logger.info(f"🌙 已匯出 4 區段盤後雷達共用快照 -> {snap_path} ({len(daily_radar_entries)} 檔，不含私人張數/成本)")
+        except Exception as exc:
+            logger.warning(f"匯出盤後雷達共用快照失敗: {exc}")
 
     if failed_stocks:
         logger.warning(f"⚠️ 本次共有 {len(failed_stocks)}/{len(target_stocks)} 檔個股執行失敗: {', '.join(failed_stocks)}")

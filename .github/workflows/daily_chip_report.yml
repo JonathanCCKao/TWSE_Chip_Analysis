@@ -202,10 +202,16 @@ jobs:
             python run_monthly_health_check.py --send-pending-email || echo "::warning::health check email skipped/failed"
           fi
 
-      - name: 🎯 Push 9933 CTCI Post-Market Margin & CB Radar to LINE
-        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both') && (steps.mode_step.outputs.stock_arg == '' || steps.mode_step.outputs.stock_arg == '9933')
+      - name: 🌙 Push 4-Tier Post-Market Chip Radar to LINE
+        if: (steps.mode_step.outputs.mode == 'daily' || steps.mode_step.outputs.mode == 'both') && steps.mode_step.outputs.stock_arg == ''
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
         run: |
-          python run_ctci_postmarket_radar.py
+          python run_postmarket_radar.py

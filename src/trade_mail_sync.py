@@ -441,7 +441,9 @@ def _load_portfolio_and_state(gd: Optional[Any]) -> Tuple[List[Dict[str, Any]], 
             except Exception as exc:
                 logger.warning(f"⚠️ PORTFOLIO_JSON 解析失敗: {exc}")
 
-    return portfolio or [], state or {"processed_keys": []}, source
+    if state is None:
+        return portfolio or [], {"processed_keys": [], "_state_missing": True}, source
+    return portfolio or [], state, source
 
 
 def _save_portfolio_and_state(
@@ -449,12 +451,13 @@ def _save_portfolio_and_state(
     portfolio: List[Dict[str, Any]],
     state: Dict[str, Any],
 ) -> None:
+    clean_state = {k: v for k, v in (state or {}).items() if not str(k).startswith("_")}
     if gd is not None:
         gd.upload_json_content(PORTFOLIO_FILENAME, portfolio, folder_name=PRIVATE_DRIVE_FOLDER)
-        gd.upload_json_content(STATE_FILENAME, state, folder_name=PRIVATE_DRIVE_FOLDER)
+        gd.upload_json_content(STATE_FILENAME, clean_state, folder_name=PRIVATE_DRIVE_FOLDER)
     if LOCAL_KEY_DIR.exists():
         LOCAL_PORTFOLIO_PATH.write_text(json.dumps(portfolio, ensure_ascii=False, indent=2), encoding="utf-8")
-        LOCAL_STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        LOCAL_STATE_PATH.write_text(json.dumps(clean_state, ensure_ascii=False, indent=2), encoding="utf-8")
         logger.info(f"💾 已同步備份至本機 {LOCAL_KEY_DIR}")
 
 
@@ -516,6 +519,22 @@ def sync_portfolio_from_gmail(
     if not portfolio:
         logger.warning("⚠️ 未取得任何既有庫存基準，略過自動同步以避免誤蓋（請先執行 --upload-baseline）。")
         return {"ok": False, "reason": "no_baseline", "applied": [], "warnings": []}
+
+    if state.get("_state_missing") or (not state.get("baseline_date") and not state.get("processed_keys")):
+        warn_msg = (
+            "⚠️【庫存同步防呆】雲端找不到 trade_sync_state.json（或尚未建立基準日/已處理紀錄），"
+            "已暫停自動入帳以防重算歷史成交，請確認基準檔。"
+        )
+        logger.warning(warn_msg)
+        if notify_line and not dry_run:
+            send_line_push(warn_msg, sender_name="JK 金牛成交記帳")
+        return {
+            "ok": False,
+            "reason": "missing_sync_state",
+            "applied": [],
+            "warnings": ["missing_sync_state"],
+            "portfolio": portfolio,
+        }
 
     gmail_user, app_pw = _get_gmail_credentials()
     fills = fetch_fubon_trade_emails_imap(gmail_user, app_pw, lookback_days=lookback_days)

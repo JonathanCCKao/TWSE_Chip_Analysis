@@ -57,12 +57,16 @@ def _stock_link(stock_id: str, stock_name: str) -> str:
 
 
 def _stage2_pill_style(tag: str) -> str:
-    """Return semantic inline CSS style for stage2 / CB badges."""
+    """Return semantic inline CSS style for stage2 / CB / ETF / SPO badges."""
     t = (tag or "").strip()
-    if t.startswith("⚠️") or t.startswith("🚨"):
-        return "background:#fff7ed;color:#c2410c;border-color:#fed7aa;"
-    if t.startswith("💎") or t.startswith("📌"):
+    if t.startswith(("⚠️", "🚨", "🚫")):
+        return "background:#fef2f2;color:#b91c1c;border-color:#fca5a5;"
+    if t.startswith("💸"):
+        return "background:#fff7ed;color:#c2410c;border-color:#fdba74;"
+    if t.startswith(("💎", "📌", "🆕")):
         return "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;"
+    if t.startswith("📅"):
+        return "background:#fef3c7;color:#92400e;border-color:#fde68a;"
     return "background:#ecfdf5;color:#047857;border-color:#a7f3d0;"
 
 
@@ -126,13 +130,23 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
         if m_sig.get("available"):
             m_col = "#dc2626" if m_sig.get("tone") == "bull" else ("#c2410c" if m_sig.get("tone") == "warn" else "#64748b")
             m_str = f'<div style="font-size:0.72rem;color:{m_col};margin-top:2px;">{m_sig.get("compact_text", "")}</div>'
+        ed = it.get("etf_distortion") or {}
+        ed_str = (
+            f'<div style="font-size:0.71rem;color:#b91c1c;font-weight:700;margin-top:2px;">⚠️ {ed.get("reason", "")}</div>'
+            if ed.get("is_distorted") else ""
+        )
+        spo_ev = (it.get("chip_events") or {}).get("spo") or {}
+        spo_str = (
+            f'<div style="font-size:0.71rem;color:#c2410c;font-weight:700;margin-top:2px;">💸 {spo_ev.get("reason", "")}</div>'
+            if spo_ev.get("is_sell_pressure_guard") else ""
+        )
         stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
         cap_val = float(it.get("cap_yi") or 0.0)
         tdcc_tone = str(it.get("tdcc_tone") or "unknown")
         rows_html += f"""
         <tr class="sc-filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">
             <td><strong>#{i}</strong></td>
-            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}{m_str}</td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}{m_str}{ed_str}{spo_str}</td>
             {_sc_cap_cell(cap_val)}
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
@@ -230,19 +244,36 @@ def _render_overheated_pullback_rows(items: List[Dict[str, Any]]) -> str:
             m5 = int(m_sig.get("margin_diff_5d") or 0)
             m1 = int(m_sig.get("margin_diff") or 0)
             sm = float(m_sig.get("short_margin_ratio") or 0.0)
-            m_cls = "val-red" if m5 < 0 else ("val-warn" if m_sig.get("tone") == "warn" else "")
-            sm_cls = "val-red" if sm >= 15.0 else ""
-            margin_cell = (
-                f'<td style="text-align:right;white-space:nowrap;">'
-                f'<span class="{m_cls}"><strong>5D {m5:+,}張</strong></span><br>'
-                f'<small style="color:#64748b;">當日 {m1:+,} ｜ <span class="{sm_cls}">券資比 {sm:.1f}%</span></small></td>'
-            )
+            if m_sig.get("is_spo_arb"):
+                margin_cell = (
+                    f'<td style="text-align:right;white-space:nowrap;">'
+                    f'<span class="val-warn"><strong>⚠️ 現增鎖價</strong></span><br>'
+                    f'<small style="color:#c2410c;">資5D {m5:+,}｜券資比 {sm:.1f}%</small></td>'
+                )
+            else:
+                m_cls = "val-red" if m5 < 0 else ("val-warn" if m_sig.get("tone") == "warn" else "")
+                sm_cls = "val-red" if sm >= 15.0 else ""
+                margin_cell = (
+                    f'<td style="text-align:right;white-space:nowrap;">'
+                    f'<span class="{m_cls}"><strong>5D {m5:+,}張</strong></span><br>'
+                    f'<small style="color:#64748b;">當日 {m1:+,} ｜ <span class="{sm_cls}">券資比 {sm:.1f}%</span></small></td>'
+                )
         else:
             margin_cell = '<td style="text-align:right;color:#94a3b8;">—</td>'
+        ed = it.get("etf_distortion") or {}
+        ed_str = (
+            f'<div style="font-size:0.71rem;color:#b91c1c;font-weight:700;margin-top:2px;">⚠️ {ed.get("reason", "")}</div>'
+            if ed.get("is_distorted") else ""
+        )
+        spo_ev = (it.get("chip_events") or {}).get("spo") or {}
+        spo_str = (
+            f'<div style="font-size:0.71rem;color:#c2410c;font-weight:700;margin-top:2px;">💸 {spo_ev.get("reason", "")}</div>'
+            if spo_ev.get("is_sell_pressure_guard") else ""
+        )
         rows += f"""
         <tr>
             <td><strong>#{i}</strong></td>
-            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str}<br><div style="margin-top:4px;">{etf_html}</div>{tags_html}</td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str}<br><div style="margin-top:4px;">{etf_html}</div>{tags_html}{ed_str}{spo_str}</td>
             {_sc_cap_cell(cap_val)}
             <td style="text-align:right;white-space:nowrap;"><strong>{it['price']}</strong><br><small style="color:#be123c;font-weight:700;">20MA {it['bias20']:+.1f}% ｜ 60MA {it['bias60']:+.1f}%</small></td>
             <td style="text-align:right;white-space:nowrap;"><strong style="color:#1d4ed8;">{it['pullback_low']} ～ {it['pullback_high']}</strong><br><small style="color:#64748b;">月線 {it['ma20']} ～ +8%/10MA</small></td>
@@ -722,14 +753,20 @@ def main():
         hot_industries=hot_industries,
         overheated_list=overheated_list,
     )
+    clean_strict_picks = [
+        it for it in strict_list
+        if not it.get("etf_distorted") and not it.get("spo_sell_pressure_guard")
+    ]
     picks_json = save_latest_screener_picks(
         tdcc_week or "最新",
-        strict_list,
+        clean_strict_picks,
         max_daily_picks=10,
         market_is_bull=bool(market_regime["is_bull"]),
     )
+    etf_blocked_cnt = sum(1 for it in strict_list if it.get("etf_distorted"))
+    spo_blocked_cnt = sum(1 for it in strict_list if it.get("spo_sell_pressure_guard"))
     logger.info(
-        f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(strict_list)} 檔, 大盤={'多頭' if market_regime['is_bull'] else '🔴月線下觀察'}) "
+        f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(clean_strict_picks)} 檔, 攔截ETF失真={etf_blocked_cnt}檔, 攔截現增賣壓={spo_blocked_cnt}檔, 大盤={'多頭' if market_regime['is_bull'] else '🔴月線下觀察'}) "
         f"| 🔥 過熱等拉回: {len(overheated_list)} 檔 | 🚨 地板抄底警報: {len(floor_alerts)} 檔"
     )
     for i, it in enumerate(overheated_list[:6], 1):

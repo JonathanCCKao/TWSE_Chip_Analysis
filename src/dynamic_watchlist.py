@@ -170,6 +170,8 @@ def select_elite_top_picks(
         sid = str(raw.get("sid") or raw.get("stock_id") or "").strip()
         if not sid:
             continue
+        if raw.get("etf_distorted") or raw.get("spo_sell_pressure_guard"):
+            continue
         excluded, act_rank = _elite_action_rank(raw)
         if excluded:
             continue
@@ -242,6 +244,8 @@ def select_screener_top_picks(
     ranked: List[Tuple[Tuple[int, float], Dict[str, Any]]] = []
     for raw in picks or []:
         if not isinstance(raw, dict):
+            continue
+        if raw.get("etf_distorted") or raw.get("spo_sell_pressure_guard"):
             continue
         sid = str(raw.get("stock_id") or "").strip()
         if not sid or sid in excl:
@@ -374,6 +378,7 @@ def build_4tier_watchlist(
 
     tiers = {1: tier1, 2: tier2, 3: tier3, 4: tier4}
     all_rows = tier1 + tier2 + tier3 + tier4
+    _attach_chip_event_alerts(all_rows)
     return {
         "tiers": tiers,
         "all_rows": all_rows,
@@ -385,6 +390,51 @@ def build_4tier_watchlist(
             "total_count": len(all_rows),
         },
     }
+
+
+def _attach_chip_event_alerts(rows: List[Dict[str, Any]]) -> None:
+    """Attach local-cache ETF/SPO event badges & LINE alert lines without network calls or failing."""
+    if not rows:
+        return
+    try:
+        from src.chip_events import (
+            evaluate_stock_chip_events,
+            load_cached_spo_events_map,
+            load_etf_announcement_events,
+        )
+        from src.db import ChipDatabase
+        from src.etf_pool import compute_etf_constituent_diffs
+
+        db_obj = None
+        etf_diffs_map: Dict[str, List[Dict[str, Any]]] = {}
+        try:
+            db_obj = ChipDatabase()
+            etf_diffs_map = compute_etf_constituent_diffs(db_obj)
+        except Exception:
+            db_obj = None
+        spo_map = load_cached_spo_events_map()
+        ann_events = load_etf_announcement_events()
+
+        for it in rows:
+            sid = str(it.get("stock_id") or "").strip()
+            if not sid:
+                continue
+            price_val = float(it.get("price") or 0.0)
+            ce = evaluate_stock_chip_events(
+                db_obj,
+                sid,
+                current_price=price_val,
+                spo_map=spo_map,
+                etf_diffs_map=etf_diffs_map,
+                announcement_events=ann_events,
+            )
+            it["event_badges"] = [
+                b for b in (ce.get("compact_badges") or [])
+                if b.get("kind") in ("etf_dist", "etf_change", "spo", "etf_window")
+            ]
+            it["line_event_alert"] = str(ce.get("line_alert_text") or "")
+    except Exception as exc:
+        logger.debug(f"4區段附加籌碼事件徽章略過: {exc}")
 
 
 def main() -> None:

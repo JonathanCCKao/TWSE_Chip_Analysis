@@ -212,6 +212,17 @@ class ChipDatabase:
             );
             """)
 
+            # 11b. ETF 成分股日快照表 (支援換股期前後 Diff 偵測新納入 / 剛剔除 / 權重調升調降)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS etf_constituent_snapshots (
+                etf_code          TEXT NOT NULL,
+                snapshot_date     TEXT NOT NULL,
+                constituents_json TEXT NOT NULL,
+                updated_at        TEXT NOT NULL,
+                PRIMARY KEY (etf_code, snapshot_date)
+            );
+            """)
+
             # 12. 集保股權分散週歷史表 (供潛力股掃描與策略歷史回測使用)
             cursor.execute("""
             CREATE TABLE IF NOT EXISTS tdcc_weekly_history (
@@ -998,8 +1009,72 @@ class ChipDatabase:
             "sbl_sell_20d_diff": sum(int(r["sell_diff"]) for r in rows[:20]),
         }
 
+    def save_etf_constituent_snapshot(self, etf_code: str, snapshot_date: str, items: List[Dict[str, Any]]):
+        """儲存指定日期之 ETF 成分股快照（供換股期前後 Diff 比對）"""
+        sql = """
+        INSERT INTO etf_constituent_snapshots (etf_code, snapshot_date, constituents_json, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(etf_code, snapshot_date) DO UPDATE SET
+            constituents_json = excluded.constituents_json,
+            updated_at = excluded.updated_at;
+        """
+        with self.get_connection() as conn:
+            conn.execute(sql, (
+                etf_code,
+                snapshot_date,
+                json.dumps(items, ensure_ascii=False),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ))
+            conn.commit()
+
+    def backfill_etf_snapshots_from_cache(self, etf_code: Optional[str] = None) -> int:
+        """將既有月快取 etf_constituents_cache 無損回填至 etf_constituent_snapshots，避免刷新覆蓋前次基準"""
+        sql_sel = (
+            "SELECT etf_code, updated_month, constituents_json, updated_at FROM etf_constituents_cache"
+            + (" WHERE etf_code = ?" if etf_code else "")
+        )
+        params = (etf_code,) if etf_code else ()
+        sql_ins = """
+        INSERT OR IGNORE INTO etf_constituent_snapshots (etf_code, snapshot_date, constituents_json, updated_at)
+        VALUES (?, ?, ?, ?);
+        """
+        inserted = 0
+        with self.get_connection() as conn:
+            rows = conn.execute(sql_sel, params).fetchall()
+            for r in rows:
+                upd_at = str(r["updated_at"] or "").strip()
+                snap_d = upd_at[:10] if len(upd_at) >= 10 and upd_at[4] == "-" and upd_at[7] == "-" else f"{r['updated_month']}-01"
+                cur = conn.execute(sql_ins, (r["etf_code"], snap_d, r["constituents_json"], upd_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+                inserted += cur.rowcount or 0
+            conn.commit()
+        return inserted
+
+    def get_etf_snapshot_history(self, etf_code: str, limit: int = 2) -> List[Dict[str, Any]]:
+        """依日期由新到舊讀取指定 ETF 成分股快照歷史"""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT snapshot_date, constituents_json, updated_at FROM etf_constituent_snapshots "
+                "WHERE etf_code = ? ORDER BY snapshot_date DESC LIMIT ?",
+                (etf_code, limit),
+            ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            try:
+                items = json.loads(r["constituents_json"])
+            except Exception:
+                items = []
+            out.append({
+                "snapshot_date": str(r["snapshot_date"]),
+                "items": items if isinstance(items, list) else [],
+                "updated_at": str(r["updated_at"]),
+            })
+        return out
+
     def save_etf_constituents_cache(self, etf_code: str, month_str: str, items: List[Dict[str, Any]]):
-        """儲存 ETF 成分股月快取"""
+        """儲存 ETF 成分股月快取（先保留既有快取為日快照，再同步寫入最新日快照）"""
+        self.backfill_etf_snapshots_from_cache(etf_code)
+        now_dt = datetime.now()
+        now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
         sql = """
         INSERT INTO etf_constituents_cache (etf_code, updated_month, constituents_json, updated_at)
         VALUES (?, ?, ?, ?)
@@ -1009,10 +1084,10 @@ class ChipDatabase:
         """
         with self.get_connection() as conn:
             conn.execute(sql, (
-                etf_code, month_str, json.dumps(items, ensure_ascii=False),
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                etf_code, month_str, json.dumps(items, ensure_ascii=False), now_str
             ))
             conn.commit()
+        self.save_etf_constituent_snapshot(etf_code, now_dt.strftime("%Y-%m-%d"), items)
 
     def get_etf_constituents_cache(self, etf_code: str, month_str: str) -> Optional[List[Dict[str, Any]]]:
         """讀取指定月份的 ETF 成分股快取"""

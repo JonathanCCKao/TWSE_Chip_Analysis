@@ -185,8 +185,50 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             gap: 16px;
             margin-bottom: 20px;
         }}
+        .chip-events-grid {{
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }}
+        .ce-subcard {{
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }}
+        .ce-subcard.warn {{
+            background: #fff7ed;
+            border-color: #fdba74;
+        }}
+        .ce-subcard.danger {{
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }}
+        .ce-subcard.info {{
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }}
+        .ce-pill {{
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin: 2px 4px 2px 0;
+            border: 1px solid transparent;
+        }}
+        .ce-pill-danger {{ background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }}
+        .ce-pill-warn {{ background: #ffedd5; color: #c2410c; border-color: #fdba74; }}
+        .ce-pill-info {{ background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }}
+        .ce-pill-bull {{ background: #dcfce7; color: #166534; border-color: #86efac; }}
+        .ce-pill-neutral {{ background: #e2e8f0; color: #334155; border-color: #cbd5e1; }}
         @media (max-width: 768px) {{
             .radar-grid {{
+                grid-template-columns: 1fr;
+            }}
+            .chip-events-grid {{
                 grid-template-columns: 1fr;
             }}
         }}
@@ -1021,6 +1063,9 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         </div>
 
         {macro_alert_html}
+
+        <!-- 0.5 籌碼干擾事件雷達 (ETF 換股 × 現增上市 × CB 三合一) -->
+        {chip_events_card_html}
 
         <!-- 1. 多週期量化指標矩陣看板 -->
         <div class="section-card">
@@ -2082,6 +2127,13 @@ class ChipReporter:
                 f"\n* **📅 ETF 換股／權重調整窗口**：{etf_reb.get('summary_text', '')}（留意投信規則性換股買賣壓對短線價格的干擾）。"
                 if etf_reb.get("is_in_rebalance_window") else ""
             )
+            ce_fb = metrics.get("chip_events", {}) or {}
+            spo_fb = ce_fb.get("spo") or {}
+            spo_fb_line = (
+                f"\n* **💸 現金增資(SPO)上市提醒**：{spo_fb.get('summary_text', '')}"
+                + (f"（{spo_fb['reason']}）" if spo_fb.get("reason") else "")
+                if spo_fb.get("has_active_spo") else ""
+            )
             cb_sum = metrics.get("cb_summary", {}) or {}
             cb_fb_line = (
                 f"\n* **📌 可轉債(CB)籌碼狀態**：{cb_sum.get('tag', '')} — {cb_sum.get('summary_text', '')}"
@@ -2110,7 +2162,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{cb_fb_line}{cw_fb_line}
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{cw_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2378,6 +2430,116 @@ class ChipReporter:
             mi = f"{int(m2.group(4)):02d}" if m2.group(4) else "00"
             return f"9999-{mo}-{d} {h}:{mi}:00"
         return raw
+
+    def _build_chip_events_section(self, metrics: Dict[str, Any]) -> str:
+        """Render the unified 3-in-1 '⚡ 籌碼干擾事件雷達（ETF 換股 × 現增上市 × CB）' dashboard card."""
+        import html as _html_mod
+        ce = metrics.get("chip_events") or {}
+        etf_sec = ce.get("etf") or metrics.get("etf_rebalance_summary") or {}
+        spo = ce.get("spo") or {}
+        cb = ce.get("cb") or metrics.get("cb_summary") or {}
+
+        # Sub-card 1: ETF membership / inclusion / exclusion / distortion
+        held = etf_sec.get("held_by_etfs") or []
+        changes = etf_sec.get("changes") or []
+        dist = etf_sec.get("distortion") or {}
+        active_wins = etf_sec.get("active_rebalance_etfs") or []
+        etf_cls = "ce-subcard danger" if dist.get("is_distorted") else (
+            "ce-subcard info" if any(c.get("action") == "added" for c in changes) else (
+                "ce-subcard warn" if active_wins else "ce-subcard"
+            )
+        )
+        etf_lines: List[str] = []
+        if dist.get("is_distorted"):
+            etf_lines.append(
+                f'<div><span class="ce-pill ce-pill-danger">⚠️ ETF換股失真</span></div>'
+                f'<div style="color:#b91c1c;font-size:0.78rem;margin-top:2px;">{_html_mod.escape(str(dist.get("reason") or ""))}</div>'
+            )
+        for ch in changes[:3]:
+            act = ch.get("action")
+            p_cls = "ce-pill-info" if act == "added" else ("ce-pill-danger" if act == "removed" else "ce-pill-neutral")
+            src_txt = _html_mod.escape(str(ch.get("source") or "快照確認"))
+            eff_txt = _html_mod.escape(str(ch.get("effective_date") or ""))
+            eff_sfx = f"・{eff_txt}生效" if eff_txt else ""
+            etf_lines.append(
+                f'<div><span class="ce-pill {p_cls}">{_html_mod.escape(ch["etf_code"])} {_html_mod.escape(ch["label"])}</span>'
+                f'<small style="color:#475569;">[{src_txt}]{eff_sfx}</small></div>'
+            )
+        if active_wins:
+            win_str = "、".join(f"{_html_mod.escape(str(a['code']))}({_html_mod.escape(str(a.get('window_desc') or ''))})" for a in active_wins[:2])
+            etf_lines.append(f'<div style="color:#92400e;font-size:0.78rem;margin-top:3px;">換股窗：{win_str}</div>')
+        if held:
+            held_pills = " ".join(
+                f'<span class="ce-pill ce-pill-neutral">{_html_mod.escape(str(e["code"]))} {float(e.get("weight") or 0):.1f}%</span>'
+                for e in held[:5]
+            )
+            etf_lines.append(f'<div style="margin-top:4px;">{held_pills}</div>')
+        elif not etf_lines:
+            etf_lines.append('<div style="color:#16a34a;font-weight:700;">✅ 非主要被動ETF成分股（無干擾）</div>')
+
+        # Sub-card 2: SPO (現金增資) & new share listing sell-pressure
+        spo_cls = "ce-subcard danger" if spo.get("is_sell_pressure_guard") else ("ce-subcard warn" if spo.get("has_active_spo") else "ce-subcard")
+        if spo.get("has_active_spo"):
+            disc = spo.get("discount_pct")
+            disc_txt = f"（現價折溢價 {disc:+.1f}%）" if disc is not None else ""
+            td = spo.get("trading_days_to_listing")
+            td_txt = "今日撥券上市" if td == 0 else (f"上市後 T+{abs(td)} 消化" if td is not None and td < 0 else f"倒數 {td} 交易日")
+            guard_html = (
+                '<div style="margin-top:3px;"><span class="ce-pill ce-pill-danger">🚨 賣壓窗降級保護</span>'
+                f'<small style="color:#b91c1c;">{_html_mod.escape(str(spo.get("reason") or ""))}</small></div>'
+                if spo.get("is_sell_pressure_guard") else ""
+            )
+            spo_body = (
+                f'<div><span class="ce-pill {"ce-pill-danger" if spo.get("is_sell_pressure_guard") else "ce-pill-warn"}">'
+                f'{_html_mod.escape(str(spo.get("phase_label") or "現增進行中"))}</span></div>'
+                f'<div style="margin-top:3px;">承銷價 <strong>{spo.get("offer_price"):g} 元</strong>{disc_txt}</div>'
+                f'<div style="font-size:0.78rem;color:#475569;">申購：{spo.get("sub_start") or "—"}～{spo.get("sub_end") or "—"}｜抽籤：{spo.get("draw_date") or "—"}</div>'
+                f'<div style="font-size:0.78rem;color:#0f172a;"><strong>撥券上市：{spo.get("listing_date") or "—"}</strong>（{td_txt}・{int(spo.get("public_lots") or 0):,}張）</div>'
+                f'{guard_html}'
+            )
+        else:
+            spo_body = '<div style="color:#16a34a;font-weight:700;">✅ 近期無現金增資上市賣壓</div>'
+
+        # Sub-card 3: CB (可轉債)
+        cb_code = str(cb.get("status_code") or "")
+        cb_cls = "ce-subcard danger" if cb_code == "arbitrage_pressure" else ("ce-subcard info" if cb_code == "put_catalyst" else "ce-subcard")
+        if cb.get("has_active_cb"):
+            cb_p_cls = "ce-pill-danger" if cb_code == "arbitrage_pressure" else ("ce-pill-bull" if cb_code == "put_catalyst" else "ce-pill-neutral")
+            cb_body = (
+                f'<div><span class="ce-pill {cb_p_cls}">{_html_mod.escape(str(cb.get("tag") or "有流通CB"))}</span></div>'
+                f'<div style="font-size:0.8rem;color:#334155;margin-top:3px;">{_html_mod.escape(str(cb.get("summary_text") or ""))}</div>'
+            )
+        else:
+            cb_body = '<div style="color:#16a34a;font-weight:700;">✅ 無流通可轉債（無CB套利干擾）</div>'
+
+        has_flag = bool(ce.get("has_any_alert") or cb_code == "arbitrage_pressure")
+        badge_head = (
+            '<span class="ce-pill ce-pill-danger" style="margin-left:auto;">⚠️ 偵測到籌碼干擾事件</span>'
+            if has_flag
+            else '<span class="ce-pill ce-pill-bull" style="margin-left:auto;">✅ 目前無重大制度性干擾</span>'
+        )
+        return f"""
+        <div class="section-card" style="padding:18px 22px;">
+            <div class="section-title" style="font-size:1.06rem;margin-bottom:12px;">
+                <span>⚡ 籌碼干擾事件雷達（ETF 換股 × 現增上市 × CB）</span>
+                {badge_head}
+            </div>
+            <div class="chip-events-grid">
+                <div class="{etf_cls}">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">📅 ETF 成分股與換股</div>
+                    {''.join(etf_lines)}
+                </div>
+                <div class="{spo_cls}">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">💸 現金增資（SPO）與上市賣壓</div>
+                    {spo_body}
+                </div>
+                <div class="{cb_cls}">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">🎫 可轉債（CB）狀態</div>
+                    {cb_body}
+                </div>
+            </div>
+        </div>
+        """
 
     def _build_news_section(
         self,
@@ -2880,7 +3042,7 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲", "專屬關鍵分點", "CB套利", "CB潛在"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲", "專屬關鍵分點", "CB套利", "CB潛在", "現增", "上市賣壓", "新納入", "剛剔除", "成分股異動"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -3209,6 +3371,7 @@ class ChipReporter:
         news_list = (metrics.get("news_by_mode") or {}).get(mode, metrics.get("news_items", []))
         resonance = (metrics.get("resonance_by_mode") or {}).get(mode, metrics.get("chip_news_resonance", {}))
         news_section_html = self._build_news_section(news_list, resonance, mode=mode)
+        chip_events_card_html = self._build_chip_events_section(metrics)
 
         return HTML_DASHBOARD_TEMPLATE.format(
             stock_id=stock_id,
@@ -3228,6 +3391,7 @@ class ChipReporter:
             kline_section_html=kline_section_html,
             generated_at_minute=generated_at_minute,
             macro_alert_html=macro_alert_html,
+            chip_events_card_html=chip_events_card_html,
             matrix_rows=matrix_rows,
             hero_decision_html=hero_decision_html,
             tabs_buttons=tab_buttons,
@@ -3297,7 +3461,8 @@ class ChipReporter:
             if disc_info else "中性常態進出"
         )
         etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
-        etf_prompt = etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
+        ce_ai = metrics.get("chip_events", {}) or {}
+        etf_prompt = ce_ai.get("ai_summary_text") or etf_reb.get("summary_text") or "非主要被動/高股息ETF成分股"
         cb_sum = metrics.get("cb_summary", {}) or {}
         cb_prompt = f"{cb_sum.get('tag', '')} ({cb_sum.get('summary_text', '')})" if cb_sum.get("has_active_cb") else "無流通可轉債"
         cw_sum = metrics.get("custom_broker_watch", {}) or {}

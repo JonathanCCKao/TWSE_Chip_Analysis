@@ -1459,6 +1459,19 @@ def _build_flex_stock_rows(
         {"type": "text", "text": f"▸ {action_txt}", "size": "xs", "color": "#374151", "wrap": True},
     ]
 
+    ev_alert = str(s.get("line_event_alert") or "").strip()
+    if ev_alert:
+        card_rows.append(
+            {
+                "type": "text",
+                "text": ev_alert,
+                "size": "xxs",
+                "weight": "bold",
+                "color": "#B91C1C",
+                "wrap": True,
+            }
+        )
+
     if slot == "postclose":
         ohl_line = (
             f"開{_format_num_opt(s.get('open'))} 高{_format_num_opt(s.get('high'))} 低{_format_num_opt(s.get('low'))}"
@@ -1976,6 +1989,42 @@ def main():
     if not stock_rows:
         print("[ERROR] 無法取得任何個股報價，中止推播。")
         raise SystemExit(1)
+
+    # Refresh chip event alerts (SPO + ETF rebalance) using live prices (zero noise when no active window)
+    try:
+        from src.chip_events import (
+            evaluate_stock_chip_events,
+            fetch_spo_events_map,
+            load_etf_announcement_events,
+        )
+        from src.db import ChipDatabase
+        from src.etf_pool import compute_etf_constituent_diffs
+
+        ev_db = None
+        ev_diffs = {}
+        try:
+            ev_db = ChipDatabase()
+            ev_diffs = compute_etf_constituent_diffs(ev_db)
+        except Exception:
+            ev_db = None
+        ev_spo_map = fetch_spo_events_map()
+        ev_ann = load_etf_announcement_events()
+        today_iso = now_tw.strftime("%Y-%m-%d")
+        for s_row in stock_rows:
+            ce = evaluate_stock_chip_events(
+                ev_db,
+                str(s_row["stock_id"]),
+                current_price=float(s_row.get("price") or 0.0),
+                trade_date=today_iso,
+                spo_map=ev_spo_map,
+                etf_diffs_map=ev_diffs,
+                announcement_events=ev_ann,
+            )
+            s_row["line_event_alert"] = str(ce.get("line_alert_text") or "")
+            if s_row["line_event_alert"]:
+                print(f"[EVENT ALERT] {s_row['stock_id']} {s_row.get('name','')} -> {s_row['line_event_alert']}")
+    except Exception as exc:
+        print(f"[WARN] 籌碼事件警戒更新略過: {exc}")
 
     if slot == "premarket":
         mkt_q = "台股 盤前 OR 美股 OR 費半 OR 台積電 ADR when:1d"

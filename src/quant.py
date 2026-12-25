@@ -1918,6 +1918,64 @@ class QuantEngine:
                 f"💎 【CB潛在作價觀察】{cb_ctx['summary_text']}；尚有大額未轉換且無明顯券償壓盤，留意拉抬作價行情。"
             )
 
+        # 7.65 檢查 ETF 被動換股失真（單一大桶子吞併背離／土洋極端對作）與無 CB 現增鎖價假軋空
+        try:
+            from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
+            tdcc_6w = self.db.get_tdcc_weekly_history(stock_id, limit=6)
+            etf_dist = evaluate_etf_rebalance_distortion(
+                stock_id=stock_id,
+                tdcc_hist=tdcc_6w,
+                inst_data=institutional_data,
+                margin_data=margin_data,
+                has_cb=bool(cb_ctx.get("has_active_cb")),
+                ref_date=anchor_date,
+            )
+            etf_ctx["distortion"] = etf_dist
+            analysis_result["etf_rebalance_summary"] = etf_ctx
+            if etf_dist.get("is_distorted"):
+                warn_line = f"🚨 【ETF換股被動買盤失真警示】{etf_dist['reason']}"
+                analysis_result["macro_signals"].append(warn_line)
+                prev_sum = str(etf_ctx.get("summary_text") or "").strip()
+                etf_ctx["summary_text"] = f"{prev_sum}｜{warn_line}" if prev_sum else warn_line
+            elif etf_dist.get("is_spo_arb"):
+                spo_line = "⚠️ 【現增/套利鎖價假軋空警示】無 CB 但融資大減＋融券暴增＋高券資比，屬現增鎖價套利，撥券前嚴禁追高。"
+                analysis_result["macro_signals"].append(spo_line)
+                prev_sum = str(etf_ctx.get("summary_text") or "").strip()
+                etf_ctx["summary_text"] = f"{prev_sum}｜{spo_line}" if prev_sum else spo_line
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} ETF 失真檢核異常: {e}")
+            etf_dist = {}
+
+        # 7.68 統一彙整「⚡ 籌碼干擾事件雷達（ETF 換股 × 現增上市 × CB）」
+        try:
+            from src.chip_events import evaluate_stock_chip_events
+            chip_ev = evaluate_stock_chip_events(
+                self.db,
+                stock_id=stock_id,
+                current_price=float(ref_price or 0.0),
+                trade_date=anchor_date,
+                cb_ctx=cb_ctx,
+                etf_ctx=etf_ctx,
+                etf_distortion=etf_dist,
+            )
+            analysis_result["chip_events"] = chip_ev
+            spo_ev = chip_ev.get("spo") or {}
+            if spo_ev.get("has_active_spo"):
+                prefix_icon = "🚨" if spo_ev.get("is_sell_pressure_guard") else "💸"
+                analysis_result["macro_signals"].append(
+                    f"{prefix_icon} 【現金增資上市賣壓警戒】{spo_ev['summary_text']}"
+                    + (f"（{spo_ev['reason']}）" if spo_ev.get("reason") else "")
+                )
+            for ch in (chip_ev.get("etf", {}).get("changes") or [])[:3]:
+                if ch.get("action") in ("added", "removed"):
+                    eff_lbl = f"{ch['effective_date']}生效" if ch.get("effective_date") else "近期異動"
+                    analysis_result["macro_signals"].append(
+                        f"📅 【ETF 成分股異動】{ch['etf_code']} {ch['label']}（{eff_lbl}｜{ch['source']}）"
+                    )
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} 統一籌碼事件雷達異常: {e}")
+            analysis_result["chip_events"] = {}
+
         # 8. 統一計算所有衍生判讀訊號 (供 reporter 各區塊共用，確保文字與看板 100% 一致)
         # 7.7 檢視個股專屬歷史認證關鍵分點異動 (6782/2301/2618/9933)，提示走勢推演與進出場建議
         try:

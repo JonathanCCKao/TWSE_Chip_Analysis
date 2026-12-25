@@ -129,10 +129,22 @@ class ChipReportMailer:
             online_url = f"{pages_base}/reports/{stock_code}/{ym_dir}/{p.name}"
             card_title = item["title"] or f"{stock_code} 籌碼戰情報告"
             teaser = item["headline"] or "已完成各週期主力鎖碼、大戶散戶人數、八大官股與代操席位數據整合分析。"
-            extra_badges = "".join(
-                f'<span style="font-size:11px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:2px 7px; border-radius:10px; font-weight:700; margin-left:6px;">{b}</span>'
-                for b in bm.get(stock_code, [])
-            )
+            extra_badges = ""
+            for b in bm.get(stock_code, []):
+                if isinstance(b, dict):
+                    b_txt = str(b.get("text") or "").strip()
+                    b_tone = str(b.get("tone") or "warn")
+                    if not b_txt:
+                        continue
+                    if b_tone == "danger":
+                        st = "background:#fef2f2; color:#b91c1c; border:1px solid #fca5a5;"
+                    elif b_tone == "info":
+                        st = "background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"
+                    else:
+                        st = "background:#fff7ed; color:#c2410c; border:1px solid #fdba74;"
+                    extra_badges += f'<span style="font-size:11px; {st} padding:2px 7px; border-radius:10px; font-weight:700; margin-left:6px;">{b_txt}</span>'
+                else:
+                    extra_badges += f'<span style="font-size:11px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:2px 7px; border-radius:10px; font-weight:700; margin-left:6px;">{b}</span>'
 
             cards_html += f"""
             <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:18px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.04);">
@@ -420,7 +432,12 @@ class ChipReportMailer:
                 cap_s = f"{float(x.get('cap_yi') or 0):.1f}億" if x.get("cap_yi") else ""
                 tdcc_s = str(x.get("tdcc_label") or "")
                 cb_s = str(x.get("cb_label") or "")
-                meta_parts = [p for p in (cap_s, tdcc_s, cb_s) if p]
+                ev_badges = [
+                    str(b.get("text") or "").strip()
+                    for b in (x.get("chip_event_badges") or [])
+                    if isinstance(b, dict) and b.get("kind") in ("etf_dist", "etf_change", "spo", "etf_window") and str(b.get("text") or "").strip()
+                ]
+                meta_parts = [p for p in ([cap_s, tdcc_s] + ([cb_s] if (cb_s and (cb_s != "無CB" or not ev_badges)) else []) + ev_badges) if p]
                 cost_val = x.get("avg_cost")
                 cost_s = f"均 {cost_val}" if cost_val else ""
                 act_s = str(x.get("action_label") or "")
@@ -795,8 +812,11 @@ class ChipReportMailer:
                     seen_sids.add(sid_e)
                     tier_files[t_num].append(file_by_sid[sid_e])
                     all_attach_files.append(file_by_sid[sid_e])
-                    if entry.get("resonance_badges"):
-                        badges_map[sid_e] = entry["resonance_badges"]
+                    merged_b: List[Any] = list(entry.get("resonance_badges") or [])
+                    for eb in (entry.get("event_badges") or [])[:3]:
+                        merged_b.append(eb)
+                    if merged_b:
+                        badges_map[sid_e] = merged_b
             if not all_attach_files:
                 logger.warning(f"⚠️ 4 區段清單內尚無 {target_date_str} 對應戰報檔（請先跑 run_agent.py）")
                 return False

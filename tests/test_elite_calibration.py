@@ -1776,7 +1776,7 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn("✨5D資減", sig_bull["tags"])
         self.assertEqual(sig_bull["score_delta"], 4.0)
 
-        sig_sq = classify_margin_5d_signal({"margin_diff": -696, "margin_diff_5d": -800, "margin_balance": 16724, "short_diff_5d": 2416, "short_margin_ratio": 27.83})
+        sig_sq = classify_margin_5d_signal({"margin_diff": -100, "margin_diff_5d": -300, "margin_balance": 16724, "short_diff_5d": 400, "short_margin_ratio": 27.83}, has_cb=False)
         self.assertIn("✨5D資減", sig_sq["tags"])
         self.assertIn("🔥高券資比(27.8%)", sig_sq["tags"])
 
@@ -1993,6 +1993,210 @@ class TestEliteCalibration(unittest.TestCase):
             payload_f = mock_post.call_args.kwargs["json"]
             self.assertEqual(payload_f["messages"][0]["sender"]["name"], "JK 金牛9933雷達")
             self.assertEqual(payload_f["messages"][0]["sender"]["iconUrl"], DEFAULT_SENDER_ICON_URL)
+
+    def test_etf_rebalance_distortion_and_spo_arb_guard(self) -> None:
+        from src.collector import classify_margin_5d_signal
+        from src.dynamic_watchlist import select_elite_top_picks
+        from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
+
+        # 1) 3706 神達 fingerprint: ETF passive absorption + foreign dump + non-CB SPO lock-up
+        tdcc_3706 = [
+            {"week_date": "2026-12-11", "over_200_ratio": 57.55, "over_200_count": 262},
+            {"week_date": "2026-12-18", "over_200_ratio": 57.96, "over_200_count": 265},
+            {"week_date": "2026-12-24", "over_200_ratio": 59.12, "over_200_count": 251},
+        ]
+        inst_3706 = {"trust_5d": 70243, "foreign_5d": -36914, "iso_date": "2026-12-24"}
+        margin_3706 = {"margin_diff": -696, "margin_diff_5d": -2473, "margin_balance": 16724, "short_diff_5d": 4453, "short_margin_ratio": 27.83}
+
+        m_sig = classify_margin_5d_signal(margin_3706, has_cb=False)
+        self.assertTrue(m_sig["is_spo_arb"])
+        self.assertEqual(m_sig["tone"], "warn")
+        self.assertEqual(m_sig["score_delta"], -6.0)
+        self.assertNotIn("✨5D資減", m_sig["tags"])
+        self.assertTrue(any("現增/套利鎖價" in t for t in m_sig["tags"]))
+
+        ed_3706 = evaluate_etf_rebalance_distortion("3706", tdcc_hist=tdcc_3706, inst_data=inst_3706, margin_data=margin_3706, has_cb=False, ref_date="2026-12-24")
+        self.assertEqual(ed_3706["level"], "high")
+        self.assertTrue(ed_3706["is_distorted"])
+        self.assertTrue(ed_3706["is_spo_arb"])
+        self.assertEqual(ed_3706["tag"], "⚠️ETF換股失真")
+        self.assertEqual(ed_3706["score_penalty"], -18.0)
+
+        # 2) 3260 威剛 & 2548 華固 also trigger high distortion
+        ed_3260 = evaluate_etf_rebalance_distortion(
+            "3260",
+            tdcc_hist=[{"week_date": "2026-12-18", "over_200_ratio": 42.8, "over_200_count": 208}, {"week_date": "2026-12-24", "over_200_ratio": 45.72, "over_200_count": 200}],
+            inst_data={"trust_5d": 23584, "foreign_5d": -7862},
+            has_cb=True,
+        )
+        self.assertEqual(ed_3260["level"], "high")
+        self.assertTrue(ed_3260["is_distorted"])
+
+        # 3) 3005 神基 (holders expanded +7) -> only watch, NOT distorted
+        ed_3005 = evaluate_etf_rebalance_distortion(
+            "3005",
+            tdcc_hist=[{"week_date": "2026-12-11", "over_200_ratio": 78.2, "over_200_count": 295}, {"week_date": "2026-12-18", "over_200_ratio": 78.6, "over_200_count": 293}, {"week_date": "2026-12-24", "over_200_ratio": 79.8, "over_200_count": 300}],
+            inst_data={"trust_5d": 10914, "foreign_5d": -1582},
+            has_cb=False,
+        )
+        self.assertEqual(ed_3005["level"], "watch")
+        self.assertFalse(ed_3005["is_distorted"])
+        self.assertEqual(ed_3005["tag"], "📌投信/ETF主導買盤")
+
+        # 4) 6670 復盛應用 / 9933 中鼎 -> clean none
+        ed_6670 = evaluate_etf_rebalance_distortion(
+            "6670",
+            tdcc_hist=[{"week_date": "2026-12-18", "over_200_ratio": 88.4, "over_200_count": 120}, {"week_date": "2026-12-24", "over_200_ratio": 88.9, "over_200_count": 121}],
+            inst_data={"trust_5d": 114, "foreign_5d": 421},
+            has_cb=True,
+        )
+        self.assertEqual(ed_6670["level"], "none")
+        self.assertFalse(ed_6670["is_distorted"])
+
+        # 5) select_elite_top_picks blocks etf_distorted=True items
+        with tempfile.TemporaryDirectory() as tmp:
+            ej = Path(tmp) / "elite.json"
+            ej.write_text(json.dumps({
+                "trade_date": "2026-12-24",
+                "champion_3c": [
+                    {"sid": "3706", "name": "神達", "cap_yi": 20.0, "score": 180, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "etf_distorted": True},
+                    {"sid": "1476", "name": "儒鴻", "cap_yi": 27.4, "score": 150, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "etf_distorted": False},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            sel, _, _ = select_elite_top_picks(elite_json_path=ej, limit=2)
+            self.assertEqual([x["stock_id"] for x in sel], ["1476"])
+
+    def test_unified_chip_events_spo_and_etf_dual_track(self) -> None:
+        from datetime import date, datetime
+        from src.chip_events import (
+            _parse_twse_public_form_rows,
+            evaluate_spo_context,
+            evaluate_stock_chip_events,
+        )
+        from src.db import ChipDatabase
+        from src.dynamic_watchlist import select_elite_top_picks, select_screener_top_picks
+        from src.etf_pool import compute_etf_constituent_diffs
+        from src.reporter import ChipReporter
+        from run_intraday_line import _build_flex_stock_rows, _validate_flex_no_empty_text
+
+        # 1) TWSE publicForm parsing + 3706 神達 SPO sell-pressure guard
+        fake_payload = {
+            "fields": [
+                "序號", "抽籤日期", "證券名稱", "證券代號", "發行市場",
+                "申購開始日", "申購結束日", "承銷股數", "實際承銷股數",
+                "承銷價(元)", "實際承銷價(元)", "撥券日期(上市、上櫃日期)",
+                "主辦券商", "申購股數", "總金額", "總合格件數", "中籤率(%)", "取消公開抽籤",
+            ],
+            "data": [
+                ["5", "115/12/24", "神達", "3706", "上市增資", "115/12/18", "115/12/22", "10,200,000", "10,200,000", "52", "52", "116/01/05", "凱基", "1,000", "530,400,000", "140,486", "7.26", ""],
+                ["9", "115/12/24", "某新股", "7899", "初上市", "115/12/18", "115/12/22", "5,000,000", "5,000,000", "100", "100", "116/01/05", "元大", "1,000", "0", "0", "1.0", ""],
+            ],
+        }
+        spo_map = _parse_twse_public_form_rows(fake_payload)
+        self.assertIn("3706", spo_map)
+        self.assertNotIn("7899", spo_map)  # IPO excluded
+
+        spo_3706 = evaluate_spo_context("3706", current_price=75.1, ref_date="2026-12-25", spo_map=spo_map)
+        self.assertTrue(spo_3706["has_active_spo"])
+        self.assertEqual(spo_3706["listing_date"], "2027-01-05")
+        self.assertEqual(spo_3706["public_lots"], 10200)
+        self.assertAlmostEqual(spo_3706["discount_pct"], -30.8, places=1)
+        self.assertTrue(spo_3706["is_sell_pressure_guard"])
+        self.assertEqual(spo_3706["score_penalty"], -8.0)
+        self.assertTrue(spo_3706["is_line_alert"])
+
+        # After T+3 (e.g. 2027-01-12), SPO guard clears automatically
+        spo_after = evaluate_spo_context("3706", current_price=75.1, ref_date="2027-01-12", spo_map=spo_map)
+        self.assertFalse(spo_after["has_active_spo"])
+        self.assertFalse(spo_after["is_sell_pressure_guard"])
+
+        # 2) Dated ETF snapshots preserve baseline + detect added / removed cleanly
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(db_path=str(Path(tmp) / "chips.db"))
+            db.save_etf_constituent_snapshot("0056", "2026-12-01", [
+                {"stock_id": "2301", "stock_name": "光寶科", "weight": 2.5},
+                {"stock_id": "9999", "stock_name": "測試舊", "weight": 1.2},
+            ])
+            db.save_etf_constituent_snapshot("0056", "2026-12-20", [
+                {"stock_id": "2301", "stock_name": "光寶科", "weight": 2.6},
+                {"stock_id": "3706", "stock_name": "神達", "weight": 1.5},
+            ])
+            diffs = compute_etf_constituent_diffs(db, ref_date=date(2026, 12, 25), etf_codes=["0056"])
+            self.assertEqual(diffs["3706"][0]["action"], "added")
+            self.assertEqual(diffs["3706"][0]["source"], "快照確認")
+            self.assertEqual(diffs["9999"][0]["action"], "removed")
+
+            # Track A + Track B merge prefers source="快照確認" & keeps Track B effective_date
+            ann_events = [
+                {"etf_code": "0056", "etf_name": "元大高股息", "stock_id": "3706", "action": "added", "effective_date": "2026-12-18", "source": "公告預告"},
+                {"etf_code": "00919", "etf_name": "群益台灣精選高息", "stock_id": "3005", "action": "added", "effective_date": "2026-12-28", "source": "公告預告"},
+            ]
+            ce_3706 = evaluate_stock_chip_events(
+                db, "3706", current_price=75.1, trade_date="2026-12-25",
+                spo_map=spo_map, etf_diffs_map=diffs, announcement_events=ann_events,
+                cb_ctx={"has_active_cb": False},
+            )
+            ch_3706 = ce_3706["etf"]["changes"][0]
+            self.assertEqual(ch_3706["source"], "快照確認")
+            self.assertEqual(ch_3706["effective_date"], "2026-12-18")
+            self.assertTrue(ce_3706["skip_auto_pick"])
+            self.assertIn("0056", ce_3706["line_alert_text"])
+            self.assertIn("現增52元", ce_3706["line_alert_text"])
+
+            # Pre-effective Track B alone keeps source="公告預告"
+            ce_3005 = evaluate_stock_chip_events(
+                db, "3005", current_price=122.5, trade_date="2026-12-25",
+                spo_map={}, etf_diffs_map={}, announcement_events=ann_events,
+                cb_ctx={"has_active_cb": False},
+            )
+            self.assertEqual(ce_3005["etf"]["changes"][0]["source"], "公告預告")
+            self.assertIn("預告納入", ce_3005["line_alert_text"])
+
+            # Strategy 1 3-in-1 card renders cleanly
+            rep = ChipReporter(key_path="")
+            card_html = rep._build_chip_events_section({"chip_events": ce_3706})
+            self.assertIn("籌碼干擾事件雷達", card_html)
+            self.assertIn("0056", card_html)
+            self.assertIn("2027-01-05", card_html)
+            self.assertIn("賣壓窗降級保護", card_html)
+
+            # Tier 3 / Tier 4 skip spo_sell_pressure_guard=True and backfill
+            ej = Path(tmp) / "elite.json"
+            ej.write_text(json.dumps({
+                "trade_date": "2026-12-24",
+                "champion_3c": [
+                    {"sid": "3706", "name": "神達", "cap_yi": 20.0, "score": 180, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "spo_sell_pressure_guard": True},
+                    {"sid": "6472", "name": "保瑞", "cap_yi": 12.0, "score": 140, "action_tone": "strong_buy", "action_label": "🔴 建議買入", "spo_sell_pressure_guard": False},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            sel3, _, _ = select_elite_top_picks(elite_json_path=ej, limit=2)
+            self.assertEqual([x["stock_id"] for x in sel3], ["6472"])
+
+            sp = Path(tmp) / "picks.json"
+            sp.write_text(json.dumps({
+                "tdcc_week": "2026-12-24",
+                "market_is_bull": True,
+                "strict_picks": [
+                    {"stock_id": "3706", "stock_name": "神達", "score": 99, "cap_yi": 20.0, "spo_sell_pressure_guard": True},
+                    {"stock_id": "1232", "stock_name": "大統益", "score": 88, "cap_yi": 16.0, "spo_sell_pressure_guard": False},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            sel4, _, _, _ = select_screener_top_picks(screener_picks_path=sp, limit=2)
+            self.assertEqual([x["stock_id"] for x in sel4], ["1232"])
+
+        # 3) LINE Flex zero-noise check
+        base_row = {
+            "stock_id": "3706", "name": "神達", "role": "watch_buy", "price": 75.1,
+            "_chg": 2.1, "_pct": 2.88, "_pnl_pct": 0.0, "_pnl_amt": 0.0,
+            "ma5": 73.0, "ma20": 70.0, "ma60": 68.0, "volume_lots": 18255,
+            "intraday_ignition": {"est_vol_ratio": 1.2}, "line_event_alert": "",
+        }
+        now_tw = datetime(2026, 12, 25, 10, 0)
+        rows_quiet = _build_flex_stock_rows(base_row, {}, now_tw, "intraday")
+        rows_alert = _build_flex_stock_rows({**base_row, "line_event_alert": ce_3706["line_alert_text"]}, {}, now_tw, "intraday")
+        self.assertEqual(len(rows_alert), len(rows_quiet) + 1)
+        self.assertEqual(rows_alert[-1]["color"], "#B91C1C")
+        self.assertEqual(_validate_flex_no_empty_text({"type": "box", "layout": "vertical", "contents": rows_alert}), [])
 
 
 if __name__ == "__main__":

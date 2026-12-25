@@ -11,14 +11,26 @@ import yfinance as yf
 import pandas as pd
 
 from src.db import ChipDatabase
-from src.etf_pool import is_high_div_only_stock
+from src.etf_pool import (
+    compute_etf_constituent_diffs,
+    is_high_div_only_stock,
+    refresh_rebalance_etf_snapshots,
+)
+from src.chip_events import (
+    evaluate_stock_chip_events,
+    fetch_spo_events_map,
+    load_etf_announcement_events,
+    refresh_etf_announcement_events,
+)
 from src.collector import (
     classify_margin_5d_signal,
     fetch_day_trading_ratio,
     fetch_historical_range_brokers,
+    fetch_institutional_investors,
     fetch_margin_trading,
     _fetch_dispersion_norway,
 )
+from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
 from src.geo_broker import get_company_city, is_geo_broker
 from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map
 from src.tdcc_protection import (
@@ -864,13 +876,27 @@ def screen_overheated_pullback_watch(
 
     items.sort(key=lambda x: x["score"], reverse=True)
     cb_map = fetch_active_cb_map()
+    spo_map = fetch_spo_events_map()
+    try:
+        refresh_rebalance_etf_snapshots(db)
+    except Exception:
+        pass
+    try:
+        ann_events = refresh_etf_announcement_events()
+    except Exception:
+        ann_events = load_etf_announcement_events()
+    etf_diffs_map = compute_etf_constituent_diffs(db)
     for it in items[:top_n]:
         sid = it["stock_id"]
-        tags = list(it.get("stage2_tags") or [])
+        tags: List[str] = list(it.get("stage2_tags") or [])
         m_data = None
+        inst_data = None
+        has_cb = sid in cb_map
+        cb_ctx = {}
+        etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data)
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb)
             it["margin_summary"] = m_sig
             if m_sig["available"]:
                 for t in m_sig["tags"]:
@@ -882,7 +908,24 @@ def screen_overheated_pullback_watch(
                 it["score"] = round(min(100.0, max(0.0, float(it["score"]) + delta)), 1)
         except Exception as exc:
             logger.warning(f"過熱清單資券查詢失敗 ({sid}): {exc}")
-        if sid in cb_map:
+        try:
+            inst_data = fetch_institutional_investors(sid)
+        except Exception as exc:
+            logger.warning(f"過熱清單三大法人查詢失敗 ({sid}): {exc}")
+        try:
+            tdcc_6w = db.get_tdcc_weekly_history(sid, limit=6)
+            etf_dist = evaluate_etf_rebalance_distortion(
+                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb
+            )
+            it["etf_distortion"] = etf_dist
+            it["etf_distorted"] = bool(etf_dist["is_distorted"])
+            if etf_dist["tag"] and etf_dist["tag"] not in tags:
+                tags.append(etf_dist["tag"])
+            if etf_dist["score_penalty"]:
+                it["score"] = round(min(100.0, max(0.0, float(it["score"]) + float(etf_dist["score_penalty"]))), 1)
+        except Exception as exc:
+            logger.warning(f"過熱清單 ETF 失真檢核失敗 ({sid}): {exc}")
+        if has_cb:
             try:
                 cb_ctx = evaluate_cb_context(
                     sid,
@@ -896,6 +939,28 @@ def screen_overheated_pullback_watch(
                     tags.append(cb_tag)
             except Exception:
                 pass
+        try:
+            ce = evaluate_stock_chip_events(
+                db,
+                sid,
+                current_price=float(it.get("price") or 0.0),
+                cb_ctx=cb_ctx,
+                etf_distortion=etf_dist,
+                spo_map=spo_map,
+                etf_diffs_map=etf_diffs_map,
+                announcement_events=ann_events,
+            )
+            it["chip_events"] = ce
+            it["spo_sell_pressure_guard"] = bool(ce["spo"]["is_sell_pressure_guard"])
+            it["chip_event_badges"] = ce["compact_badges"]
+            it["line_event_alert"] = ce["line_alert_text"]
+            for b in ce["compact_badges"]:
+                if b.get("kind") in ("spo", "etf_change") and b["text"] not in tags:
+                    tags.append(b["text"])
+            if ce["spo"]["score_penalty"]:
+                it["score"] = round(min(100.0, max(0.0, float(it["score"]) + float(ce["spo"]["score_penalty"]))), 1)
+        except Exception as exc:
+            logger.warning(f"過熱清單統一籌碼事件檢核失敗 ({sid}): {exc}")
         it["stage2_tags"] = tags
 
     items[:top_n] = sorted(items[:top_n], key=lambda x: x["score"], reverse=True)
@@ -922,6 +987,16 @@ def enrich_top_candidates_with_brokers(
         except Exception:
             pass
     cb_map = fetch_active_cb_map()
+    spo_map = fetch_spo_events_map()
+    try:
+        refresh_rebalance_etf_snapshots(db)
+    except Exception:
+        pass
+    try:
+        ann_events = refresh_etf_announcement_events()
+    except Exception:
+        ann_events = load_etf_announcement_events()
+    etf_diffs_map = compute_etf_constituent_diffs(db)
 
     tw_now = datetime.now(timezone(timedelta(hours=8)))
     end_d = tw_now.strftime("%Y-%m-%d")
@@ -980,9 +1055,13 @@ def enrich_top_candidates_with_brokers(
             logger.warning(f"Stage2 回測快取讀取失敗 ({sid}): {exc}")
 
         m_data = None
+        inst_data = None
+        has_cb = sid in cb_map
+        cb_ctx = {}
+        etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data)
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb)
             it["margin_summary"] = m_sig
             if m_sig["available"]:
                 for mt in m_sig["tags"]:
@@ -993,7 +1072,26 @@ def enrich_top_candidates_with_brokers(
         except Exception as exc:
             logger.warning(f"Stage2 資券查詢失敗 ({sid}): {exc}")
 
-        if sid in cb_map:
+        try:
+            inst_data = fetch_institutional_investors(sid)
+        except Exception as exc:
+            logger.warning(f"Stage2 三大法人查詢失敗 ({sid}): {exc}")
+        try:
+            tdcc_6w = db.get_tdcc_weekly_history(sid, limit=6)
+            etf_dist = evaluate_etf_rebalance_distortion(
+                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb
+            )
+            it["etf_distortion"] = etf_dist
+            it["etf_distorted"] = bool(etf_dist["is_distorted"])
+            if etf_dist["tag"] and etf_dist["tag"] not in tags:
+                tags.append(etf_dist["tag"])
+            if etf_dist["reason"]:
+                details.append(etf_dist["reason"])
+            delta_score += float(etf_dist["score_penalty"])
+        except Exception as exc:
+            logger.warning(f"Stage2 ETF 失真檢核失敗 ({sid}): {exc}")
+
+        if has_cb:
             try:
                 cb_ctx = evaluate_cb_context(
                     sid,
@@ -1008,6 +1106,30 @@ def enrich_top_candidates_with_brokers(
                     details.append(cb_ctx["detail_compact"])
             except Exception:
                 pass
+
+        try:
+            ce = evaluate_stock_chip_events(
+                db,
+                sid,
+                current_price=float(it.get("price") or 0.0),
+                cb_ctx=cb_ctx,
+                etf_distortion=etf_dist,
+                spo_map=spo_map,
+                etf_diffs_map=etf_diffs_map,
+                announcement_events=ann_events,
+            )
+            it["chip_events"] = ce
+            it["spo_sell_pressure_guard"] = bool(ce["spo"]["is_sell_pressure_guard"])
+            it["chip_event_badges"] = ce["compact_badges"]
+            it["line_event_alert"] = ce["line_alert_text"]
+            for b in ce["compact_badges"]:
+                if b.get("kind") in ("spo", "etf_change") and b["text"] not in tags:
+                    tags.append(b["text"])
+            if ce["spo"]["reason"]:
+                details.append(ce["spo"]["reason"])
+            delta_score += float(ce["spo"]["score_penalty"])
+        except Exception as exc:
+            logger.warning(f"Stage2 統一籌碼事件檢核失敗 ({sid}): {exc}")
 
         it["stage2_tags"] = tags
         it["stage2_detail"] = " ｜ ".join(details)
@@ -1314,6 +1436,10 @@ def save_latest_screener_picks(
             "tdcc_label": str(it.get("tdcc_label") or "").strip(),
             "o200_4w": it.get("o200_4w"),
             "margin_compact": str(m_sig.get("compact_text") or "").strip(),
+            "etf_distorted": bool(it.get("etf_distorted")),
+            "spo_sell_pressure_guard": bool(it.get("spo_sell_pressure_guard")),
+            "chip_event_badges": it.get("chip_event_badges") or [],
+            "line_event_alert": str(it.get("line_event_alert") or "").strip(),
         })
     payload = {
         "tdcc_week": tdcc_week,

@@ -486,9 +486,14 @@ def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def classify_margin_5d_signal(margin_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def classify_margin_5d_signal(
+    margin_data: Optional[Dict[str, Any]],
+    has_cb: bool = False,
+) -> Dict[str, Any]:
     """
     共用 5D 融資融券與券資比訊號分類器（供策略二、策略三共用 Single Source of Truth）：
+    - 無 CB 但 5D 融資大減 (<= -500) 且融券暴增 (>= +1,000) 且券資比 >= 15%：
+      ⚠️現增/套利鎖價(非真軋空)（-6.0，絕不誤標 ✨5D資減 或 🔥高券資比）
     - 5D 融資淨減 (< 0)：✨5D資減（籌碼沉澱，+4.0）
     - 5D 融資激增 (>= 500 張或佔比 >= 15% 且 >= 150 張)：⚠️5D資增過熱（-5.0）
     - 券資比 >= 15%：🔥高券資比(xx.x%)
@@ -502,6 +507,7 @@ def classify_margin_5d_signal(margin_data: Optional[Dict[str, Any]]) -> Dict[str
             "margin_balance": 0,
             "short_diff_5d": 0,
             "short_margin_ratio": 0.0,
+            "is_spo_arb": False,
             "tags": [],
             "tone": "unknown",
             "score_delta": 0.0,
@@ -513,6 +519,22 @@ def classify_margin_5d_signal(margin_data: Optional[Dict[str, Any]]) -> Dict[str
     s_5d = int(margin_data.get("short_diff_5d", margin_data.get("short_diff") or 0) or 0)
     sm_ratio = float(margin_data.get("short_margin_ratio") or 0.0)
     m_date = str(margin_data.get("iso_date") or margin_data.get("date") or "")
+
+    if not has_cb and m_5d <= -500 and s_5d >= 1000 and sm_ratio >= 15.0:
+        return {
+            "available": True,
+            "date": m_date,
+            "margin_diff": m_diff,
+            "margin_diff_5d": m_5d,
+            "margin_balance": m_bal,
+            "short_diff_5d": s_5d,
+            "short_margin_ratio": sm_ratio,
+            "is_spo_arb": True,
+            "tags": [f"⚠️現增/套利鎖價(券資比{sm_ratio:.1f}%・非真軋空)"],
+            "tone": "warn",
+            "score_delta": -6.0,
+            "compact_text": f"⚠️現增/套利鎖價｜資5D {m_5d:+,}張・券5D {s_5d:+,}張｜券資比{sm_ratio:.1f}%",
+        }
 
     tags: List[str] = []
     if m_5d < 0:
@@ -539,6 +561,7 @@ def classify_margin_5d_signal(margin_data: Optional[Dict[str, Any]]) -> Dict[str
         "margin_balance": m_bal,
         "short_diff_5d": s_5d,
         "short_margin_ratio": sm_ratio,
+        "is_spo_arb": False,
         "tags": tags,
         "tone": tone,
         "score_delta": score_delta,

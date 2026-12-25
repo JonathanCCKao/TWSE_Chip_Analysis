@@ -24,7 +24,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from src.collector import classify_margin_5d_signal, fetch_latest_trade_date, fetch_margin_trading
+from src.collector import classify_margin_5d_signal, fetch_institutional_investors, fetch_latest_trade_date, fetch_margin_trading
+from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
+from src.etf_pool import compute_etf_constituent_diffs, refresh_rebalance_etf_snapshots
+from src.chip_events import (
+    evaluate_stock_chip_events,
+    fetch_spo_events_map,
+    load_etf_announcement_events,
+    refresh_etf_announcement_events,
+)
 from src.tdcc_protection import build_15tier_weekly_row, evaluate_tdcc_protection
 
 REGISTRY_PATH = ROOT / "data" / "elite_brokers_registry.json"
@@ -1107,12 +1115,17 @@ def _render_tdcc_cell(x: Dict[str, Any], has_chart: bool) -> str:
         m_tags = " ".join(html.escape(str(t)) for t in (x.get("margin_tags") or []))
         m_prefix = f"<strong>{m_tags}</strong> " if m_tags else ""
         margin_html = f'<div class="subnum" style="color:{m_col};margin-top:2px;">{m_prefix}{html.escape(m_compact)}</div>'
+    etf_warn_html = ""
+    ed_tag = str(x.get("etf_dist_tag") or "").strip()
+    if ed_tag:
+        ed_col = "#b91c1c" if x.get("etf_distorted") else "#475569"
+        etf_warn_html = f'<div class="subnum" style="color:{ed_col};font-weight:700;margin-top:2px;">{html.escape(ed_tag)}</div>'
     btn = (
         f'<button type="button" class="chart-btn" onclick="openTdccModal(\'{sid_esc}\')">📊 看趨勢圖</button>'
         if has_chart
         else ""
     )
-    return f'<td class="tdcccol">{badge}{detail}{margin_html}{btn}</td>'
+    return f'<td class="tdcccol">{badge}{detail}{margin_html}{etf_warn_html}{btn}</td>'
 
 
 def _histock_link(sid: str, name: str, show_arrow: bool = False) -> str:
@@ -1132,6 +1145,37 @@ def _fmt_price(val: float) -> str:
     if 0 < v < 100:
         return f"{v:,.2f}"
     return f"{v:,.1f}"
+
+
+def _render_chip_event_cell(x: Dict[str, Any]) -> str:
+    """Render unified '⚡ 籌碼事件' cell combining CB + ETF added/removed/rebalance + SPO badges."""
+    cb_lbl = str(x.get("cb_label") or "無CB").strip()
+    cb_tone = str(x.get("cb_tone") or "none").strip()
+    badges = [
+        b for b in (x.get("chip_event_badges") or [])
+        if isinstance(b, dict) and b.get("kind") in ("etf_change", "etf_window", "spo")
+    ]
+    pills: List[str] = []
+    # Keep CB pill if active/warning/unavailable OR if no ETF/SPO events exist
+    if cb_lbl not in ("無CB", "") or not badges:
+        pills.append(_cb_pill(cb_lbl, cb_tone))
+    tone_styles = {
+        "danger": "background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;",
+        "warn": "background:#fff7ed;color:#c2410c;border:1px solid #fdba74;",
+        "info": "background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;",
+        "bull": "background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;",
+        "neutral": "background:#f8fafc;color:#475569;border:1px solid #cbd5e1;",
+    }
+    for b in badges[:3]:
+        txt = html.escape(str(b.get("text") or ""))
+        src = html.escape(str(b.get("source") or ""))
+        st = tone_styles.get(str(b.get("tone") or "neutral"), tone_styles["neutral"])
+        title_attr = f' title="來源：{src}"' if src else ""
+        pills.append(
+            f'<span style="display:inline-block;margin:1px 0;padding:2px 6px;border-radius:999px;'
+            f'font-size:11px;font-weight:700;white-space:nowrap;{st}"{title_attr}>{txt}</span>'
+        )
+    return "<br>".join(pills)
 
 
 def _render_table_rows(
@@ -1173,7 +1217,7 @@ def _render_table_rows(
             f'<td class="num">{_fmt_price(float(x.get("price") or 0.0))}</td>'
             f"{cost_html}"
             f'{_render_tdcc_cell(x, has_chart=(x["sid"] in cs))}'
-            f'<td>{_cb_pill(x["cb_label"], x["cb_tone"])}</td>'
+            f'<td>{_render_chip_event_cell(x)}</td>'
             f'<td class="num" style="color:{amt_color};font-weight:700;">{_fmt_amt(x["net_wan"])}<div class="subnum">純度 {x["purity"]:.0f}%</div></td>'
             f"{d1_col}"
             f'<td class="brokers">{b_list}</td>'
@@ -1187,46 +1231,140 @@ def enrich_champion_margin_signals(
     source_lists: List[List[Dict[str, Any]]],
     max_stocks: int = 15,
 ) -> None:
-    """Enrich Strategy 3 3C Golden Picks (and matching source rows) with 5D margin/short-ratio signals."""
+    """Enrich Strategy 3 3C Golden Picks with 5D margin/short-ratio + ETF rebalance distortion guards."""
+    by_sid: Dict[str, Dict[str, Any]] = {}
     sids: List[str] = []
-    seen = set()
     for it in (champion_3c or [])[:max_stocks]:
         sid = str(it.get("sid") or "").strip()
-        if sid and sid not in seen:
-            seen.add(sid)
+        if sid and sid not in by_sid:
+            by_sid[sid] = it
             sids.append(sid)
     if not sids:
         return
 
-    margin_map: Dict[str, Dict[str, Any]] = {}
+    db_obj = None
+    try:
+        from src.db import ChipDatabase
+        db_obj = ChipDatabase()
+    except Exception:
+        db_obj = None
+
+    enrich_map: Dict[str, Dict[str, Any]] = {}
 
     def _fetch_one(sid: str) -> Tuple[str, Dict[str, Any]]:
+        item_ref = by_sid[sid]
+        has_cb = str(item_ref.get("cb_label") or "") not in ("", "無CB", "⚠️CB資料暫缺")
+        m_raw = None
+        inst_raw = None
         try:
             m_raw = fetch_margin_trading(sid)
-            return sid, classify_margin_5d_signal(m_raw)
         except Exception:
-            return sid, classify_margin_5d_signal(None)
+            m_raw = None
+        try:
+            inst_raw = fetch_institutional_investors(sid)
+        except Exception:
+            inst_raw = None
+        sig = classify_margin_5d_signal(m_raw, has_cb=has_cb)
+        tdcc_6w = []
+        if db_obj is not None:
+            try:
+                tdcc_6w = db_obj.get_tdcc_weekly_history(sid, limit=6)
+            except Exception:
+                tdcc_6w = []
+        ed = evaluate_etf_rebalance_distortion(
+            sid, tdcc_hist=tdcc_6w, inst_data=inst_raw, margin_data=m_raw, has_cb=has_cb
+        )
+        return sid, {"margin": sig, "etf": ed}
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         futs = [ex.submit(_fetch_one, sid) for sid in sids]
         for fut in as_completed(futs):
-            sid, sig = fut.result()
-            if sig.get("available"):
-                margin_map[sid] = sig
-
-    if not margin_map:
-        return
+            sid, pack = fut.result()
+            enrich_map[sid] = pack
 
     for lst in [champion_3c] + list(source_lists or []):
         for it in lst or []:
             sid = str(it.get("sid") or "").strip()
-            sig = margin_map.get(sid)
-            if sig:
+            pack = enrich_map.get(sid)
+            if not pack:
+                continue
+            sig = pack["margin"]
+            if sig.get("available"):
                 it["margin_diff_5d"] = sig["margin_diff_5d"]
                 it["short_margin_ratio"] = sig["short_margin_ratio"]
                 it["margin_tags"] = sig["tags"]
                 it["margin_tone"] = sig["tone"]
                 it["margin_compact"] = sig["compact_text"]
+                it["is_spo_arb"] = bool(sig.get("is_spo_arb"))
+            ed = pack["etf"]
+            it["etf_distorted"] = bool(ed.get("is_distorted"))
+            it["etf_dist_tag"] = ed.get("tag", "")
+            it["etf_dist_reason"] = ed.get("reason", "")
+
+
+def enrich_items_chip_events(
+    lists: List[List[Dict[str, Any]]],
+    anchor_date: Optional[str] = None,
+) -> None:
+    """Attach unified ETF/SPO/CB chip events (cached local lookup — zero per-stock HTTP overhead)."""
+    db_obj = None
+    try:
+        from src.db import ChipDatabase
+        db_obj = ChipDatabase()
+        try:
+            refresh_rebalance_etf_snapshots(db_obj)
+        except Exception:
+            pass
+        etf_diffs_map = compute_etf_constituent_diffs(db_obj)
+    except Exception:
+        etf_diffs_map = {}
+
+    try:
+        spo_map = fetch_spo_events_map()
+    except Exception:
+        spo_map = {}
+    try:
+        ann_events = refresh_etf_announcement_events()
+    except Exception:
+        ann_events = load_etf_announcement_events()
+
+    cache_by_sid: Dict[str, Dict[str, Any]] = {}
+    for lst in lists or []:
+        for it in lst or []:
+            sid = str(it.get("sid") or "").strip()
+            if not sid:
+                continue
+            ce = cache_by_sid.get(sid)
+            if ce is None:
+                cb_lbl = str(it.get("cb_label") or "")
+                has_cb = cb_lbl not in ("", "無CB", "⚠️CB資料暫缺")
+                cb_ctx = {
+                    "has_active_cb": has_cb,
+                    "short_tag": cb_lbl if has_cb else "",
+                    "tag": cb_lbl if has_cb else "",
+                    "status_code": "arbitrage_pressure" if it.get("cb_tone") == "danger" else "",
+                }
+                etf_dist = {
+                    "is_distorted": bool(it.get("etf_distorted")),
+                    "tag": str(it.get("etf_dist_tag") or ""),
+                    "reason": str(it.get("etf_dist_reason") or ""),
+                }
+                ce = evaluate_stock_chip_events(
+                    db_obj,
+                    sid,
+                    current_price=float(it.get("price") or 0.0),
+                    trade_date=anchor_date,
+                    cb_ctx=cb_ctx,
+                    etf_distortion=etf_dist,
+                    spo_map=spo_map,
+                    etf_diffs_map=etf_diffs_map,
+                    announcement_events=ann_events,
+                )
+                cache_by_sid[sid] = ce
+            it["chip_events"] = ce
+            it["spo_sell_pressure_guard"] = bool(ce["spo"]["is_sell_pressure_guard"])
+            it["chip_event_badges"] = ce["compact_badges"]
+            it["line_event_alert"] = ce["line_alert_text"]
 
 
 def build_champion_3c(
@@ -1373,6 +1511,7 @@ def build_html_report(
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
     enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
+    enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor_date)
     mr = market_regime or {}
     if mr.get("available"):
         mr_close = float(mr["close"])
@@ -1626,7 +1765,7 @@ def build_html_report(
       <h2>👑 零、3C 黃金首選（神算買進 × 鐵板保護／轉折吸籌｜1Y回測 T+20勝率 64.8%・PF 3.52）</h2>
       <div class="champ-meta">已跨榜去重（10D重押＋1D突襲＋大型同步買超），並排除新發深套CB與散戶浮額過重標的｜共 {len(champion_3c)} 檔</div>
       <table>
-        <thead><tr><th>標的 / 訊號來源</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
+        <thead><tr><th>標的 / 訊號來源</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
         <tbody>{_render_table_rows(champion_3c, is_buy=True, show_d1=True, chart_sids=chart_sids, show_src=True)}</tbody>
       </table>
     </section>
@@ -1634,7 +1773,7 @@ def build_html_report(
     <section class="panel">
       <h2>🔥 一、近 10 日「小股本（≤35 億）高純度重押榜」</h2>
       <table>
-        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
         <tbody>{_render_table_rows(small_10d[:18], is_buy=True, show_d1=True, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
@@ -1642,7 +1781,7 @@ def build_html_report(
     <section class="panel">
       <h2>⚡ 二、今日（{html.escape(anchor_date)}）單日突襲買超快訊</h2>
       <table>
-        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日買均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">單日淨買</th><th>出手神算分點（金額/買純度/均價）</th></tr></thead>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日買均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">單日淨買</th><th>出手神算分點（金額/買純度/均價）</th></tr></thead>
         <tbody>{_render_table_rows(small_1d[:12], is_buy=True, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
@@ -1650,7 +1789,7 @@ def build_html_report(
     <section class="panel">
       <h2>⚠️ 三、認證神手「高檔大賣避險榜」（近 10 日｜自選股置頂）</h2>
       <table>
-        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波賣均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨賣</th><th>調節神算分點（金額/賣純度/均價）</th></tr></thead>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波賣均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨賣</th><th>調節神算分點（金額/賣純度/均價）</th></tr></thead>
         <tbody>{_render_table_rows(sells_10d[:15], is_buy=False, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
@@ -1658,7 +1797,7 @@ def build_html_report(
     <section class="panel">
       <h2>⚡ 四、今日（{html.escape(anchor_date)}）單日突襲賣超警戒</h2>
       <table>
-        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日賣均</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">單日淨賣</th><th>倒貨神算分點（金額/賣純度/均價）</th></tr></thead>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日賣均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">單日淨賣</th><th>倒貨神算分點（金額/賣純度/均價）</th></tr></thead>
         <tbody>{_render_table_rows(sells_1d[:10], is_buy=False, show_d1=False, chart_sids=chart_sids)}</tbody>
       </table>
     </section>
@@ -1666,7 +1805,7 @@ def build_html_report(
     <details class="panel">
       <summary>🏦 五、大型／權值股（&gt;35 億）同步買超動向（共 {len(large_10d)} 檔，點此展開）</summary>
       <table style="margin-top:10px;">
-        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>CB 狀態</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點</th></tr></thead>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點</th></tr></thead>
         <tbody>{_render_table_rows(large_10d[:15], is_buy=True, show_d1=True, chart_sids=chart_sids)}</tbody>
       </table>
     </details>
@@ -2124,6 +2263,7 @@ def main():
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
     enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
+    enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor_date)
 
     expected_tdcc_week = ""
     try:

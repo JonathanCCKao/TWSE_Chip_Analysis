@@ -1416,10 +1416,28 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn(f"GEMINI_MODEL: '{cfg['model_name']}'", yml_text)
 
         # 5. Authoritative docs exist and have no stale contradictions
-        for doc_rel in ("README.md", "docs/CLOUD_AUTOMATION_SUMMARY.md", "docs/潛力股籌碼掃描週報需求企劃書.md"):
+        for doc_rel in ("README.md", "docs/CLOUD_AUTOMATION_SUMMARY.md", "docs/潛力股籌碼掃描週報需求企劃書.md", "docs/SYSTEM_ARCHITECTURE.md", "docs/architecture.html"):
             txt = (PROJECT_ROOT / doc_rel).read_text(encoding="utf-8")
             self.assertNotIn("4 檔互補型 ETF", txt, f"Stale 4-ETF spec found in {doc_rel}")
             self.assertNotIn("每週五 22:00", txt, f"Stale Fri-22:00 schedule found in {doc_rel}")
+
+        # 6. Architecture infographic & Mermaid doc stay aligned with live modules and portal
+        from src.portal_builder import build_portal_html
+        required_arch_tokens = (
+            "dynamic_watchlist",
+            "chip_events",
+            "etf_rebalance_guard",
+            "run_screener",
+            "run_elite_broker_radar",
+            "run_intraday_line",
+            "週六",
+        )
+        for doc_rel in ("docs/SYSTEM_ARCHITECTURE.md", "docs/architecture.html"):
+            txt = (PROJECT_ROOT / doc_rel).read_text(encoding="utf-8")
+            for tok in required_arch_tokens:
+                self.assertIn(tok, txt, f"Missing '{tok}' in {doc_rel}")
+        portal_html = build_portal_html(PROJECT_ROOT)
+        self.assertIn('href="docs/architecture.html"', portal_html)
 
     def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
         from run_monthly_health_check import (

@@ -453,6 +453,28 @@ def build_portal_html(root: Path) -> str:
       font-size: 1.3rem;
       letter-spacing: 0.02em;
     }}
+    .header-actions {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }}
+    .arch-link {{
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      background: rgba(59, 130, 246, 0.24);
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #ffffff;
+    }}
+    .arch-link:hover {{
+      background: rgba(59, 130, 246, 0.42);
+    }}
     .status-pill {{
       background: rgba(255, 255, 255, 0.14);
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -701,7 +723,10 @@ def build_portal_html(root: Path) -> str:
     <div class="wrap">
       <div class="header-top">
         <h1>📊 台股籌碼戰報總覽</h1>
-        <span class="status-pill">最新報表：{html.escape(latest_overall)}</span>
+        <div class="header-actions">
+          <a class="arch-link" href="docs/architecture.html">🗺️ 系統運作架構圖</a>
+          <span class="status-pill">最新報表：{html.escape(latest_overall)}</span>
+        </div>
       </div>
       <p class="sub">一鍵開啟日報分點明細、集保大戶週報與互動 K 線圖（手機／桌面自適應）</p>
       <input id="stockFilter" class="search-box" type="search" placeholder="🔍 快速篩選代號或股名（如 9933、視陽）..." autocomplete="off" />

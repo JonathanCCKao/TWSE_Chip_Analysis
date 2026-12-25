@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股籌碼分析系統・全景運作架構圖</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --navy-2: #1e293b;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --blue: #0284c7;
+      --blue-bg: #e0f2fe;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --red: #dc2626;
+      --red-bg: #fee2e2;
+      --purple: #6d28d9;
+      --purple-bg: #ede9fe;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 20px 16px 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .back-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .ver-pill {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #bfdbfe;
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+    header h1 {
+      margin: 12px 0 6px;
+      font-size: clamp(1.32rem, 3vw, 1.9rem);
+      letter-spacing: -0.01em;
+    }
+    header p {
+      margin: 0 0 14px;
+      color: #cbd5e1;
+      font-size: 0.92rem;
+    }
+    .nav-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .nav-chip {
+      text-decoration: none;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .nav-chip:hover { background: rgba(255, 255, 255, 0.24); }
+
+    main { padding: 20px 16px 40px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1.18rem;
+      color: var(--navy);
+    }
+    .panel-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Interactive 5-layer flow */
+    .flow-layout {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .flow-layout { grid-template-columns: 1fr; }
+    }
+    .layer-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #f8fafc;
+    }
+    .layer-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 10px;
+    }
+    .layer-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+    }
+    .node-card {
+      text-align: left;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+      font-family: inherit;
+      color: var(--text);
+    }
+    .node-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.09);
+    }
+    .node-card.active {
+      border-width: 2px;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    }
+    .node-card.src { border-left: 4px solid var(--blue); }
+    .node-card.src.active { border-color: var(--blue); }
+    .node-card.scanner { border-left: 4px solid var(--amber); }
+    .node-card.scanner.active { border-color: var(--amber); }
+    .node-card.guard { border-left: 4px solid var(--red); }
+    .node-card.guard.active { border-color: var(--red); }
+    .node-card.hub { border-left: 4px solid var(--purple); }
+    .node-card.hub.active { border-color: var(--purple); }
+    .node-card.out { border-left: 4px solid var(--green); }
+    .node-card.out.active { border-color: var(--green); }
+    .node-title {
+      font-size: 0.88rem;
+      font-weight: 800;
+      margin-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+    .node-desc {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+    .node-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: #64748b;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 7px 0;
+    }
+    .flow-arrow::before,
+    .flow-arrow::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: repeating-linear-gradient(to right, #cbd5e1 0, #cbd5e1 5px, transparent 5px, transparent 9px);
+    }
+
+    /* Sticky Inspector */
+    .inspector {
+      position: sticky;
+      top: 16px;
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .insp-kicker {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #1d4ed8;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .insp-title {
+      font-size: 1.06rem;
+      font-weight: 800;
+      margin: 0 0 8px;
+      color: var(--navy);
+    }
+    .insp-summary {
+      font-size: 0.84rem;
+      color: #334155;
+      margin: 0 0 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed #cbd5e1;
+    }
+    .insp-row {
+      margin-bottom: 9px;
+      font-size: 0.81rem;
+    }
+    .insp-row strong {
+      display: block;
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .insp-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      word-break: break-all;
+    }
+
+    /* Timeline */
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 960px) {
+      .timeline { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 520px) {
+      .timeline { grid-template-columns: 1fr; }
+    }
+    .t-card {
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .t-time {
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-block;
+      width: fit-content;
+    }
+    .t-green { background: #f0fdf4; border-color: #bbf7d0; }
+    .t-green .t-time { background: #dcfce7; color: #166534; }
+    .t-blue { background: #eff6ff; border-color: #bfdbfe; }
+    .t-blue .t-time { background: #dbeafe; color: #1e40af; }
+    .t-amber { background: #fffbeb; border-color: #fde68a; }
+    .t-amber .t-time { background: #fef3c7; color: #92400e; }
+    .t-purple { background: #f5f3ff; border-color: #ddd6fe; }
+    .t-purple .t-time { background: #ede9fe; color: #5b21b6; }
+    .t-card h3 { margin: 4px 0 0; font-size: 0.92rem; }
+    .t-card p { margin: 0; font-size: 0.78rem; color: #475569; }
+
+    /* Guards 4-col */
+    .guards-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 960px) {
+      .guards-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .guards-grid { grid-template-columns: 1fr; }
+    }
+    .g-card {
+      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+    }
+    .g-card.warn { border-color: #fdba74; background: #fff7ed; }
+    .g-card.info { border-color: #bfdbfe; background: #eff6ff; }
+    .g-card.dark { border-color: #cbd5e1; background: #f8fafc; }
+    .g-card h3 { margin: 0 0 6px; font-size: 0.94rem; }
+    .g-card ul { margin: 0; padding-left: 16px; font-size: 0.79rem; color: #334155; }
+    .g-card li { margin-bottom: 4px; }
+
+    /* 4-tier visual */
+    .tier-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .tier-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .tier-strip { grid-template-columns: 1fr; }
+    }
+    .tier-box {
+      border-radius: 12px;
+      border: 1.5px solid #ddd6fe;
+      background: #faf5ff;
+      padding: 13px;
+    }
+    .tier-num {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #6d28d9;
+      margin-bottom: 3px;
+    }
+    .tier-box h3 { margin: 0 0 5px; font-size: 0.96rem; }
+    .tier-box p { margin: 0; font-size: 0.79rem; color: #475569; }
+    .privacy-bar {
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      color: #166534;
+      font-size: 0.81rem;
+      font-weight: 600;
+    }
+
+    /* Comparison table */
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 0.84rem;
+    }
+    th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 800;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 2px solid var(--border);
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    footer {
+      text-align: center;
+      color: #64748b;
+      font-size: 0.78rem;
+      padding: 0 16px 28px;
+    }
+    footer a { color: #1d4ed8; text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="header-top">
+        <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
+        <span class="ver-pill">最後更新：2026-12-25 ｜ 隨程式碼自動檢核同步</span>
+      </div>
+      <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
+      <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
+      <div class="nav-chips">
+        <a class="nav-chip" href="#sec-flow">① 全景資料流（可點擊）</a>
+        <a class="nav-chip" href="#sec-timeline">② 一週排程時間軸</a>
+        <a class="nav-chip" href="#sec-guards">③ 三合一防線</a>
+        <a class="nav-chip" href="#sec-tiers">④ 4 區段樞紐規則</a>
+        <a class="nav-chip" href="#sec-compare">⑤ 日報 vs 週報分工</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 1. Interactive 5-layer architecture -->
+    <section class="panel" id="sec-flow">
+      <div class="panel-head">
+        <h2>① 全景運作與資料流向（點擊任一卡片檢視細節）</h2>
+        <span class="panel-sub">涵蓋策略一／二／三、三合一籌碼干擾雷達與盤中 LINE 雙卡</span>
+      </div>
+      <div class="flow-layout">
+        <div id="flowDiagram">
+          <!-- Layer 1 -->
+          <div class="layer-box">
+            <div class="layer-label"><span class="layer-dot" style="background:var(--blue)"></span>Layer 1・外部資料來源與私密持倉</div>
+            <div class="nodes-grid">
+              <button type="button" class="node-card src" data-id="twse">
+                <div class="node-title">TWSE / TPEx 官方 <span class="node-tag">API</span></div>
+                <div class="node-desc">收盤價 / MI_INDEX / 0050 大盤濾網 / SBL 借券賣出</div>
+              </button>
+              <button type="button" class="node-card src" data-id="fubon">
+                <div class="node-title">富邦 e點通 / MoneyDJ <span class="node-tag">分點</span></div>
+                <div class="node-desc">券商分點 zgb0、三大法人、融資融券與當沖比</div>
+              </button>
+              <button type="button" class="node-card src" data-id="tdcc">
+                <div class="node-title">TDCC / 神秘金字塔 <span class="node-tag">週集保</span></div>
+                <div class="node-desc">15 級距大戶／散戶比例與人數（陳舊自動回補）</div>
+              </button>
+              <button type="button" class="node-card src" data-id="spo_etf">
+                <div class="node-title">publicForm + etfinfo <span class="node-tag">事件源</span></div>
+                <div class="node-desc">上市櫃現增 SPO 公告＋21 檔 ETF 成分股日快照</div>
+              </button>
+              <button type="button" class="node-card src" data-id="trade_sync">
+                <div class="node-title">Gmail 富邦成交信 <span class="node-tag">私密</span></div>
+                <div class="node-desc">唯讀解析成交回報，同步至私密 Google Drive</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-arrow">▼ 原始量價、分點、集保與事件快照匯入上游選股引擎</div>
+
+          <!-- Layer 2 -->
+          <div class="layer-box">
+            <div class="layer-label"><span class="layer-dot" style="background:var(--amber)"></span>Layer 2・上游全市場選股雷達（由股找股 × 由人找股）</div>
+            <div class="nodes-grid">
+              <button type="button" class="node-card scanner" data-id="screener">
+                <div class="node-title">策略二：潛力股掃描週報 <span class="node-tag">週六 10:00</span></div>
+                <div class="node-desc">掃描 17 檔 ETF 成分股（排除前 20 大權值股）、雙軌 V 型、B1 護欄與過熱等拉回清單</div>
+              </button>
+              <button type="button" class="node-card scanner" data-id="elite">
+                <div class="node-title">策略三：神算分點日報 <span class="node-tag">平日 21:45</span></div>
+                <div class="node-desc">監控 9 家認證神算分點反向掃全市場，含 3C 黃金首選、4 軸集保圖與每月校準</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-arrow">▼ 同步通過三合一籌碼干擾防線與資料品質閘門</div>
+
+          <!-- Layer 3 -->
+          <div class="layer-box">
+            <div class="layer-label"><span class="layer-dot" style="background:var(--red)"></span>Layer 3・三合一籌碼干擾防線 &amp; 品質閘門</div>
+            <div class="nodes-grid">
+              <button type="button" class="node-card guard" data-id="etf_guard">
+                <div class="node-title">ETF 換股失真防護 <span class="node-tag">-18 分</span></div>
+                <div class="node-desc">偵測單一大桶子吞併背離＋土洋極端對作，避免把被動買盤誤認主力</div>
+              </button>
+              <button type="button" class="node-card guard" data-id="chip_events">
+                <div class="node-title">統一籌碼事件雷達 <span class="node-tag">SPO×ETF×CB</span></div>
+                <div class="node-desc">現增上市折價賣壓保護（-8 分）、21 檔 ETF 新納入／剔除雙軌合併</div>
+              </button>
+              <button type="button" class="node-card guard" data-id="cb_tracker">
+                <div class="node-title">CB 可轉債主檔防線 <span class="node-tag">TPEx</span></div>
+                <div class="node-desc">轉換價折溢價、券償套利壓盤警戒、失敗自動標記 ⚠️CB資料暫缺</div>
+              </button>
+              <button type="button" class="node-card guard" data-id="data_gate">
+                <div class="node-title">出貨前品質閘門 <span class="node-tag">DATA_GATE</span></div>
+                <div class="node-desc">產報前強制檢查價/CB/TDCC/0050 新鮮度，絕不靜默偽裝</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-arrow">▼ 交接乾淨候選清單：latest_screener_picks.json + latest_elite_radar.json + 私密持倉</div>
+
+          <!-- Layer 4 -->
+          <div class="layer-box">
+            <div class="layer-label"><span class="layer-dot" style="background:var(--purple)"></span>Layer 4・統一 4 區段單一事實來源樞紐</div>
+            <div class="nodes-grid">
+              <button type="button" class="node-card hub active" data-id="hub">
+                <div class="node-title">dynamic_watchlist.py <span class="node-tag">核心樞紐</span></div>
+                <div class="node-desc">依「1 庫存 &gt; 2 重點關注 &gt; 3 神算2檔 &gt; 4 週報2檔」去重、自動遞補、掛上共振徽章</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-arrow">▼ 驅動所有面向使用者的報告、Email 與即時通知</div>
+
+          <!-- Layer 5 -->
+          <div class="layer-box">
+            <div class="layer-label"><span class="layer-dot" style="background:var(--green)"></span>Layer 5・下游戰報、Email 與盤中即時通知</div>
+            <div class="nodes-grid">
+              <button type="button" class="node-card out" data-id="strategy1">
+                <div class="node-title">策略一：個股戰術日報 <span class="node-tag">平日 21:45</span></div>
+                <div class="node-desc">多週期分點＋三合一事件看板卡＋Gemini AI 深度診斷</div>
+              </button>
+              <button type="button" class="node-card out" data-id="mailer">
+                <div class="node-title">獨立專信寄送 <span class="node-tag">Gmail</span></div>
+                <div class="node-desc">elite / daily 4 區段 / screener 專信＋HTML 離線附件</div>
+              </button>
+              <button type="button" class="node-card out" data-id="line">
+                <div class="node-title">LINE 盤中雙卡推播 <span class="node-tag">即時</span></div>
+                <div class="node-desc">JK 金牛頭像 Flex Carousel，事件高警戒窗才亮 1 行紅字</div>
+              </button>
+              <button type="button" class="node-card out" data-id="ctci">
+                <div class="node-title">9933 盤後雷達 <span class="node-tag">平日 21:45</span></div>
+                <div class="node-desc">中鼎專屬資券 × CB 套利與四人團分點雷達</div>
+              </button>
+              <button type="button" class="node-card out" data-id="portal">
+                <div class="node-title">GitHub Pages 入口 <span class="node-tag">Web</span></div>
+                <div class="node-desc">手機／桌面自適應戰報總覽與互動圖表門戶</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspector Panel -->
+        <aside class="inspector" id="inspector" aria-live="polite">
+          <div class="insp-kicker" id="inspKicker">LAYER 4 ・ 核心樞紐</div>
+          <h3 class="insp-title" id="inspTitle">統一 4 區段自動化清單</h3>
+          <p class="insp-summary" id="inspSummary">讓「策略一個股日報、每日 Email、盤中 LINE 雙卡」永遠看同一批最精選的股票，不重複、不漏接。</p>
+          <div class="insp-row"><strong>對應程式</strong><span class="insp-code" id="inspCode">src/dynamic_watchlist.py</span></div>
+          <div class="insp-row"><strong>觸發時機</strong><span id="inspWhen">平日 21:45 日報產出前、盤前／盤中／收盤 LINE 啟動時</span></div>
+          <div class="insp-row"><strong>輸入來源</strong><span id="inspIn">私密 Google Drive 持倉、watchlist.txt、latest_elite_radar.json、latest_screener_picks.json</span></div>
+          <div class="insp-row"><strong>防護與規則</strong><span id="inspRule">自動剔除對作/觀察股、ETF 換股失真股與現增折價賣壓股並向後遞補；網頁與信件不輸出張數與成本</span></div>
+          <div class="insp-row"><strong>產出／去向</strong><span id="inspOut">驅動 run_agent.py、src/mailer.py、run_intraday_line.py，並附加 🎯神算共振 / 🔍週報共振 徽章</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 2. Weekly Timeline -->
+    <section class="panel" id="sec-timeline">
+      <div class="panel-head">
+        <h2>② 一週自動排程時間軸（台北時間 UTC+8）</h2>
+        <span class="panel-sub">由 Google Apps Script 定時觸發 GitHub Actions workflow_dispatch，避開免費版 cron 延遲</span>
+      </div>
+      <div class="timeline">
+        <div class="t-card t-green">
+          <span class="t-time">平日 08:30</span>
+          <h3>盤前備戰</h3>
+          <p>富邦成交信備援同步 → 美股隔夜、關鍵新聞與今日觀察點 LINE 雙卡。</p>
+        </div>
+        <div class="t-card t-green">
+          <span class="t-time">平日 09:30~12:30</span>
+          <h3>盤中整點戰情</h3>
+          <p>3 層即時報價（MIS → 鉅亨 → 委託簿）＋高警戒窗才亮燈的 ⚡ 事件紅字。</p>
+        </div>
+        <div class="t-card t-green">
+          <span class="t-time">平日 13:32</span>
+          <h3>收盤結算</h3>
+          <p>今日收盤漲跌、均線乖離、量能與隔日關鍵價位 LINE 雙卡總結。</p>
+        </div>
+        <div class="t-card t-blue">
+          <span class="t-time">平日 21:45</span>
+          <h3>盤後主流程</h3>
+          <p>成交信同步 → 策略三神算 → 策略一（4 區段）→ 雙專信＋9933 LINE 雷達。</p>
+        </div>
+        <div class="t-card t-amber">
+          <span class="t-time">每週六 10:00</span>
+          <h3>潛力股週報</h3>
+          <p>方案 A 整併：專注跑 run_screener.py，產出 latest_screener_picks.json 並寄專信。</p>
+        </div>
+        <div class="t-card t-purple">
+          <span class="t-time">每月 1~7 日</span>
+          <h3>自動校準與健檢</h3>
+          <p>神算名單月度校準＋全專案健檢（測試、資料新鮮度、50% 抽檢）並寄信。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 3-in-1 Guards -->
+    <section class="panel" id="sec-guards">
+      <div class="panel-head">
+        <h2>③ 三合一籌碼干擾防線（以 3706 神達實戰為基準校準）</h2>
+        <span class="panel-sub">避免把「被動換股／現增鎖價／CB 套利」誤判為多方主力大買</span>
+      </div>
+      <div class="guards-grid">
+        <div class="g-card">
+          <h3>⚠️ ETF 換股失真防護</h3>
+          <ul>
+            <li>偵測「單一 &gt;200 桶子佔比暴升但人數大減」＋「投信大買、外資大賣」。</li>
+            <li>命中即扣 <strong>-18 分</strong>並標記 <code>⚠️ETF換股失真</code>。</li>
+            <li>自動攔截於策略二嚴選與 Tier 3/4 推薦之外。</li>
+          </ul>
+        </div>
+        <div class="g-card warn">
+          <h3>💸 現金增資（SPO）賣壓窗</h3>
+          <ul>
+            <li>串接證交所官方 <code>publicForm</code> API（涵蓋上市＋上櫃增資）。</li>
+            <li>若「折價 ≥ 15% 且距撥券上市 ≤ 10 交易日（或上市後 T+3）」，扣 <strong>-8 分</strong>並暫停自動推薦。</li>
+            <li>無 CB 但資減＋券增＋券資比 ≥ 15% 時標記 <code>⚠️現增/套利鎖價</code>（非真軋空）。</li>
+          </ul>
+        </div>
+        <div class="g-card info">
+          <h3>📅 21 檔 ETF 雙軌事件</h3>
+          <ul>
+            <li><strong>軌 A（快照確認）</strong>：<code>etf_constituent_snapshots</code> 自動保留舊快照並比對新納入／剛剔除／權重異動。</li>
+            <li><strong>軌 B（公告預告）</strong>：審核月檢索 9 檔巨頭 ETF 公告寫入快取，嚴格驗證股號防雜訊。</li>
+            <li>於策略一三合一卡片與策略二／三統一標示來源。</li>
+          </ul>
+        </div>
+        <div class="g-card dark">
+          <h3>🎫 CB 防線與 DATA_GATE</h3>
+          <ul>
+            <li>TPEx CB 主檔 3 次重試＋本地快取備援，失敗必顯 <code>⚠️CB資料暫缺</code>（絕不假裝無 CB）。</li>
+            <li>策略三出貨前強制檢核收盤基準日、CB、0050 與集保週期。</li>
+            <li>盤中即時報價失敗時明確顯示 <code>⚠️ 部分報價延遲</code>。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 4-Tier Hub -->
+    <section class="panel" id="sec-tiers">
+      <div class="panel-head">
+        <h2>④ 4 區段清單優先序與共振規則（去重 1 &gt; 2 &gt; 3 &gt; 4）</h2>
+        <span class="panel-sub">策略一日報、Email 與盤中 LINE 雙卡共用同一個樞紐清單</span>
+      </div>
+      <div class="tier-strip">
+        <div class="tier-box">
+          <div class="tier-num">TIER 1 ・ 最高優先</div>
+          <h3>📦 庫存股（自動）</h3>
+          <p>來自私密 Google Drive 富邦成交信同步（僅篩選真實持倉 <code>role=hold, lots&gt;0</code>）。</p>
+        </div>
+        <div class="tier-box">
+          <div class="tier-num">TIER 2 ・ 手動維護</div>
+          <h3>⭐ 重點關注</h3>
+          <p>讀取 <code>watchlist.txt</code> 手動追蹤清單（如 6782 視陽、3005 神基、3706 神達），與庫存不重複。</p>
+        </div>
+        <div class="tier-box">
+          <div class="tier-num">TIER 3 ・ 自動精選</div>
+          <h3>🕵️ 神算推薦 Top 2</h3>
+          <p>取策略三 3C 首選（≤35 億優先），自動排除對作、ETF 失真與現增賣壓股並向後遞補。</p>
+        </div>
+        <div class="tier-box">
+          <div class="tier-num">TIER 4 ・ 自動精選</div>
+          <h3>🔍 籌碼週報推薦 Top 2</h3>
+          <p>取策略二嚴選（≤35 億優先），若大盤低於月線自動加註 <code>🔴月線下觀察</code>。</p>
+        </div>
+      </div>
+      <div class="privacy-bar">
+        🔒 <strong>隱私隔離設計</strong>：庫存「張數與成本」僅留存在私密 Google Drive 與個人私推 LINE 損益計算中；GitHub Pages 網頁、Email 專信與公開 JSON 均已完全剔除私人張數／成本。
+      </div>
+    </section>
+
+    <!-- 5. Comparison Table -->
+    <section class="panel" id="sec-compare">
+      <div class="panel-head">
+        <h2>⑤ 日報 vs 週報 vs 盤中 LINE 分工對照（方案 A 整併後）</h2>
+        <span class="panel-sub">已移除重複的自選股週報（週五日報已內含最新集保數據），各司其職零重複</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>報告／管道</th>
+              <th>核心目的</th>
+              <th>更新頻率</th>
+              <th>資料範圍</th>
+              <th>籌碼事件呈現方式</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>策略二：潛力股掃描週報</strong><br><span class="insp-code">run_screener.py</span></td>
+              <td>由股找股・挖掘籌碼剛轉強標的</td>
+              <td>每週六 10:00</td>
+              <td>17 檔 ETF（排除前 20 大權值股）</td>
+              <td>徽章標籤＋賣壓窗扣分／排除推薦＋<code>latest_screener_picks.json</code></td>
+            </tr>
+            <tr>
+              <td><strong>策略三：神算分點日報</strong><br><span class="insp-code">run_elite_broker_radar.py</span></td>
+              <td>由人找股・追蹤 9 家認證神手</td>
+              <td>平日 21:45</td>
+              <td>全上市櫃市場反向掃描</td>
+              <td>表格「⚡ 籌碼事件」欄（CB＋ETF＋SPO 疊加，不加寬欄數）</td>
+            </tr>
+            <tr>
+              <td><strong>策略一：個股戰術日報</strong><br><span class="insp-code">run_agent.py</span></td>
+              <td>持股與焦點標的深度診斷</td>
+              <td>平日 21:45</td>
+              <td>統一 4 區段清單</td>
+              <td>頂部獨立 <strong>三合一事件雷達看板卡</strong>＋Gemini AI 總評</td>
+            </tr>
+            <tr>
+              <td><strong>LINE 盤中雙卡推播</strong><br><span class="insp-code">run_intraday_line.py</span></td>
+              <td>手機 3 秒掃描報價與操作指令</td>
+              <td>平日 08:30 / 整點 / 13:32</td>
+              <td>同一套 4 區段清單</td>
+              <td><strong>高警戒窗才亮 1 行紅字</strong>（平常零噪音）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    持續維護說明：本頁已綁定專案規範與 <code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+  </footer>
+
+  <script>
+    (function () {
+      const DETAILS = {
+        twse: {
+          kicker: "LAYER 1 ・ 官方資料源",
+          title: "TWSE / TPEx 官方 API",
+          summary: "提供最權威的收盤價、0050 大盤月線濾網、借券賣出 (SBL) 與官方交易日曆。",
+          code: "src/collector.py / run_elite_broker_radar.py",
+          when: "每次產報即時抓取（含快取與重試）",
+          in: "STOCK_DAY_ALL / MI_INDEX / STOCK_DAY / TWT72U / TWT93U",
+          rule: "STOCK_DAY_ALL 若落後目標日自動改抓 MI_INDEX 補齊；0050 20MA 改以官方 STOCK_DAY 為主避免 yfinance 延遲。",
+          out: "策略一／二／三之價格、乖離與大盤濾網基準。"
+        },
+        fubon: {
+          kicker: "LAYER 1 ・ 券商分點",
+          title: "富邦 e點通 / MoneyDJ",
+          summary: "取得券商分點進出排行、三大法人連買賣與融資融券餘額／券資比。",
+          code: "src/collector.py / run_elite_broker_radar.py",
+          when: "平日 21:45 盤後與週報精選驗證階段",
+          in: "zgb0.djhtm（金額／張數模式）、三大法人、融資融券",
+          rule: "內建排行雜訊過濾、買賣純度計算、隔日沖標記與 5D 資券訊號分類。",
+          out: "策略一分點雷達與策略三神算反向選股。"
+        },
+        tdcc: {
+          kicker: "LAYER 1 ・ 週度集保",
+          title: "TDCC 集保 / 神秘金字塔",
+          summary: "追蹤 15 級距大戶與散戶持股比例及人數，支援高低價股動態切檔。",
+          code: "src/tdcc_protection.py / src/db.py",
+          when: "每週集保公布後自動增量更新並回填 26 週歷史",
+          in: "TDCC OpenData / 神秘金字塔（norway.twsthr.info）",
+          rule: "比對應發布週 expected_latest_week，陳舊時自動改走神秘金字塔解凍回補。",
+          out: "chips.db tdcc_weekly_history 與 4 軸互動趨勢圖。"
+        },
+        spo_etf: {
+          kicker: "LAYER 1 ・ 事件快照",
+          title: "證交所 publicForm + etfinfo.tw",
+          summary: "官方現增上市時程＋21 檔 ETF 成分股日快照，用來抓出新納入／剛剔除與現增賣壓。",
+          code: "src/chip_events.py / src/etf_pool.py",
+          when: "SPO 12 小時快取；ETF 換股期自動刷新並保留舊快照",
+          in: "TWSE publicForm（上市+上櫃增資）、etfinfo.tw __NUXT_DATA__",
+          rule: "刷新前強制 backfill_etf_snapshots_from_cache()，確保前次基準不遺失。",
+          out: "data/spo_events_cache.json 與 chips.db etf_constituent_snapshots。"
+        },
+        trade_sync: {
+          kicker: "LAYER 1 ・ 私密持倉",
+          title: "Gmail 富邦成交信唯讀同步",
+          summary: "自動讀取富邦成交回報 Email，即時維護你的真實庫存股清單與成本。",
+          code: "src/trade_mail_sync.py",
+          when: "平日 08:30 盤前備援 & 平日 21:45 盤後主流程",
+          in: "Gmail IMAP / API（僅讀取富邦成交信件）",
+          rule: "真實張數與成本只寫入私密 Google Drive _private_portfolio/，絕不進 Git。",
+          out: "Tier 1 庫存股清單（供 LINE 損益與 4 區段排序）。"
+        },
+        screener: {
+          kicker: "LAYER 2 ・ 由股找股",
+          title: "策略二：潛力股籌碼掃描週報",
+          summary: "每週掃描 17 檔精選 ETF 成分股，篩出「大戶連升＋散戶連降＋右側轉強」標的。",
+          code: "run_screener.py / src/screener.py",
+          when: "每週六 10:00（mode=weekly，方案 A 整併後）",
+          in: "17 檔 ETF 成分股（排除前 20 大權值股）、TDCC、價量、SPO/ETF",
+          rule: "B1 雙軌 V 型＋高息獨有股護欄＋過熱等拉回清單＋自動排除換股失真與現增賣壓股。",
+          out: "reports/screener/weekly_screener_*.html + latest_screener_picks.json。"
+        },
+        elite: {
+          kicker: "LAYER 2 ・ 由人找股",
+          title: "策略三：神算分點反向選股日報",
+          summary: "監控 9 家經歷史回測認證的神算分點，反向找出今天與近 10 日重押的小股本標的。",
+          code: "run_elite_broker_radar.py / run_elite_broker_calibration.py",
+          when: "平日 21:45（優先於策略一執行）＋每月自動校準",
+          in: "9 家認證分點 zgb0、TDCC 保護、5D 資券、CB/SPO/ETF",
+          rule: "3C 黃金首選須過 DATA_GATE，表頭原地升級為「⚡ 籌碼事件」欄不增加寬度。",
+          out: "reports/elite_radar/elite_broker_daily_*.html + latest_elite_radar.json。"
+        },
+        etf_guard: {
+          kicker: "LAYER 3 ・ 籌碼防線",
+          title: "ETF 被動換股失真防護",
+          summary: "專治 3706 神達這類「投信被動大買、外資大賣、大戶人數反降卻佔比上升」的假象。",
+          code: "src/etf_rebalance_guard.py",
+          when: "策略一、二、三分析每檔候選股時自動檢核",
+          in: "近 6 週 TDCC（占比與人數）、三大法人 5D 買賣超",
+          rule: "單一大桶子背離＋土洋極端對作 → -18 分、⚠️ETF換股失真，禁止自動推薦。",
+          out: "警示徽章與理由字串，並阻擋進入 Tier 3 / Tier 4 自動清單。"
+        },
+        chip_events: {
+          kicker: "LAYER 3 ・ 統一事件引擎",
+          title: "三合一籌碼干擾事件雷達",
+          summary: "把「ETF 換股、現金增資上市、可轉債 CB」整合成單一資料契約供全站共用。",
+          code: "src/chip_events.py",
+          when: "策略一/二/三產報與 LINE 推播前統一評估",
+          in: "SPO API 快取、Track A 日快照 Diff、Track B 公告預告、CB 狀態",
+          rule: "現增折價 ≥15% 且 -3 ≤ 交易日 ≤ 10 → 扣 -8 分並暫停自動推薦；LINE 僅高警戒窗亮燈。",
+          out: "compact_badges、line_alert_text、skip_auto_pick 與 AI 摘要。"
+        },
+        cb_tracker: {
+          kicker: "LAYER 3 ・ 可轉債防線",
+          title: "TPEx 可轉債 (CB) 追蹤",
+          summary: "辨識新發深套、轉換價折溢價與現券償還套利壓盤。",
+          code: "src/cb_tracker.py",
+          when: "每日抓取並同步 data/cb_active_cache.json",
+          in: "櫃買中心 bond_ISSBD5_data",
+          rule: "3 次重試＋本地快取備援；兩者皆失敗時明確顯示 ⚠️CB資料暫缺，絕不偽裝無 CB。",
+          out: "CB 標籤與套利壓盤警告。"
+        },
+        data_gate: {
+          kicker: "LAYER 3 ・ 品質守門",
+          title: "出貨前品質閘門 [DATA_GATE]",
+          summary: "防止任何過期股價、缺漏 CB 或停滯集保週期在不知情的情況下寄出。",
+          code: "run_elite_broker_radar.py (inspect_report_data_quality)",
+          when: "策略三 HTML 產出前強制執行",
+          in: "個股收盤日、CB 覆蓋數與來源、TDCC 應發布週、0050 基準日",
+          rule: "異常必寫入 Log 並在 HTML 頂部掛出紅／黃警示橫幅。",
+          out: "data_quality 狀態 JSON 與報告頂部橫幅。"
+        },
+        hub: {
+          kicker: "LAYER 4 ・ 核心樞紐",
+          title: "統一 4 區段自動化清單",
+          summary: "讓「策略一個股日報、每日 Email、盤中 LINE 雙卡」永遠看同一批最精選的股票，不重複、不漏接。",
+          code: "src/dynamic_watchlist.py",
+          when: "平日 21:45 日報產出前、盤前／盤中／收盤 LINE 啟動時",
+          in: "私密 Google Drive 持倉、watchlist.txt、latest_elite_radar.json、latest_screener_picks.json",
+          rule: "自動剔除對作/觀察股、ETF 換股失真股與現增折價賣壓股並向後遞補；網頁與信件不輸出張數與成本。",
+          out: "驅動 run_agent.py、src/mailer.py、run_intraday_line.py，並附加 🎯神算共振 / 🔍週報共振 徽章。"
+        },
+        strategy1: {
+          kicker: "LAYER 5 ・ 個股深度報告",
+          title: "策略一：個股籌碼戰術日報",
+          summary: "針對 4 區段清單產出多週期主力成本、關鍵分點、官股代操、K 線與三合一事件看板卡。",
+          code: "run_agent.py / src/quant.py / src/reporter.py",
+          when: "平日 21:45（週五日報已內含當週最新 TDCC）",
+          in: "4 區段清單、分點 DB、籌碼事件雷達、新聞 RSS",
+          rule: "將 SPO 上市日與 ETF 新納入/剔除同步餵給 Gemini AI 總評，防止誤判。",
+          out: "reports/<代號>/YYYY-MM/daily_report_*.html。"
+        },
+        mailer: {
+          kicker: "LAYER 5 ・ Email 專信",
+          title: "獨立專信寄送（三軌分離）",
+          summary: "避免長信截斷：策略三、策略一 4 區段、策略二週報各自寄送精煉摘要＋離線 HTML。",
+          code: "src/mailer.py",
+          when: "平日 21:45（elite + daily）、每週六 10:00（screener）",
+          in: "各策略產出 HTML + 4 區段徽章／事件標籤",
+          rule: "信件中同步顯示事件徽章，並附上可點擊之 GitHub Pages 線上版按鈕。",
+          out: "Gmail 寄送至使用者信箱。"
+        },
+        line: {
+          kicker: "LAYER 5 ・ 手機即時通報",
+          title: "盤中 LINE Flex 雙卡推播",
+          summary: "搭配專屬 JK 金牛頭像，將 4 區段清單濃縮為手機一屏秒懂的雙卡 Carousel。",
+          code: "run_intraday_line.py / src/line_notifier.py",
+          when: "平日 08:30 / 09:30~12:30 / 13:32（休市與颱風自動略過）",
+          in: "3 層即時報價、4 區段清單、live SPO/ETF 警戒",
+          rule: "高警戒窗才顯示 1 行紅字 ⚡ 事件警示；平常無事件零噪音。兩卡統一 size=mega。",
+          out: "LINE Messaging API 推播至 JK Stock Notice。"
+        },
+        ctci: {
+          kicker: "LAYER 5 ・ 專案雷達",
+          title: "9933 中鼎盤後資券 × CB 雷達",
+          summary: "追蹤中鼎專屬關鍵分點、四人團動向與 CB 套利壓盤／融資變化。",
+          code: "run_ctci_postmarket_radar.py",
+          when: "平日 21:45",
+          in: "9933 關鍵分點設定、資券與 CB 狀態",
+          rule: "CB 警示燈號優先於偏多解讀，防範假多頭訊號。",
+          out: "LINE 專屬盤後快訊。"
+        },
+        portal: {
+          kicker: "LAYER 5 ・ 線上入口",
+          title: "GitHub Pages 戰報總覽門戶",
+          summary: "手機／桌面自適應入口，支援關鍵字搜尋並串聯日報、週報、神算報表與本架構圖。",
+          code: "src/portal_builder.py -> index.html",
+          when: "每次雲端或本地重建報表後更新",
+          in: "reports/ 目錄、watchlist.txt、docs/architecture.html",
+          rule: "由 test_project_docs_and_configs_stay_consistent 確保連結不失效。",
+          out: "https://jonathancckao.github.io/TWSE_Chip_Analysis/"
+        }
+      };
+
+      const cards = Array.from(document.querySelectorAll(".node-card"));
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      cards.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const info = DETAILS[btn.dataset.id];
+          if (!info) return;
+          cards.forEach((c) => c.classList.remove("active"));
+          btn.classList.add("active");
+          setTxt("inspKicker", info.kicker);
+          setTxt("inspTitle", info.title);
+          setTxt("inspSummary", info.summary);
+          setTxt("inspCode", info.code);
+          setTxt("inspWhen", info.when);
+          setTxt("inspIn", info.in);
+          setTxt("inspRule", info.rule);
+          setTxt("inspOut", info.out);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

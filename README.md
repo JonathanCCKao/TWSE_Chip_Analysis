@@ -4,6 +4,8 @@
 
 - **GitHub 倉儲**：https://github.com/JonathanCCKao/TWSE_Chip_Analysis
 - **GitHub Pages 線上戰報入口**：https://jonathancckao.github.io/TWSE_Chip_Analysis/
+- **互動式系統運作架構圖**：[docs/architecture.html](docs/architecture.html)（[線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+- **GitHub 原生 Mermaid 流程圖**：[docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)
 - **雲端架構總覽**：[docs/CLOUD_AUTOMATION_SUMMARY.md](docs/CLOUD_AUTOMATION_SUMMARY.md)
 - **策略二規格書**：[docs/潛力股籌碼掃描週報需求企劃書.md](docs/潛力股籌碼掃描週報需求企劃書.md)
 
@@ -62,6 +64,8 @@
 ├── src/
 │   ├── collector.py / db.py / quant.py / reporter.py / signals.py
 │   ├── cb_tracker.py                # TPEx CB 主檔、快取備援與狀態診斷
+│   ├── chip_events.py               # 三合一籌碼干擾事件雷達（ETF 雙軌 × 現增 SPO × CB）
+│   ├── etf_rebalance_guard.py       # ETF 被動換股失真防護（單一桶子背離＋土洋極端對作）
 │   ├── etf_pool.py / screener.py / stock_detail_page.py
 │   ├── tdcc_protection.py           # 4 段等市值動態大戶/散戶趨勢保護分級、15 級距轉換與股本查詢
 │   ├── custom_broker_watch.py / geo_broker.py / broker_kb.py
@@ -88,7 +92,7 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試（目前 60 項，含 4 區段動態清單＋雙卡 Carousel、跨檔案文件／設定一致性、月度健檢、等市值動態 15 級距、17 ETF V 型雙軌＋B1 護欄＋5D 資券與成交信同步測試）
+# 執行全部單元測試（目前 63 項，含 4 區段動態清單＋雙卡 Carousel、三合一籌碼事件雷達、ETF 換股失真防護、跨檔案文件／設定一致性、月度健檢、等市值動態 15 級距、17 ETF V 型雙軌＋B1 護欄＋5D 資券與成交信同步測試）
 python -m unittest discover -s tests -v
 
 # 重建 GitHub Pages 總覽首頁

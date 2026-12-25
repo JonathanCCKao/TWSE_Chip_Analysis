@@ -471,8 +471,10 @@ def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
                 "iso_date": roc_to_iso(latest[0]),
                 "margin_balance": int(_clean_number(latest[4])),
                 "margin_diff": int(_clean_number(latest[5])),
+                "margin_diff_5d": sum(int(_clean_number(r[5])) for r in rows_5),
                 "short_balance": int(_clean_number(latest[11])),
                 "short_diff": int(_clean_number(latest[12])),
+                "short_diff_5d": sum(int(_clean_number(r[12])) for r in rows_5),
                 "short_margin_ratio": _clean_number(latest[13]),
                 "short_buy_today": int(_clean_number(latest[9])),
                 "short_repay_today": int(_clean_number(latest[10])),
@@ -482,6 +484,66 @@ def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
     except Exception as e:
         logger.error(f"抓取 {stock_id} 融資融券資料異常: {e}")
     return None
+
+
+def classify_margin_5d_signal(margin_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    共用 5D 融資融券與券資比訊號分類器（供策略二、策略三共用 Single Source of Truth）：
+    - 5D 融資淨減 (< 0)：✨5D資減（籌碼沉澱，+4.0）
+    - 5D 融資激增 (>= 500 張或佔比 >= 15% 且 >= 150 張)：⚠️5D資增過熱（-5.0）
+    - 券資比 >= 15%：🔥高券資比(xx.x%)
+    """
+    if not margin_data:
+        return {
+            "available": False,
+            "date": "",
+            "margin_diff": 0,
+            "margin_diff_5d": 0,
+            "margin_balance": 0,
+            "short_diff_5d": 0,
+            "short_margin_ratio": 0.0,
+            "tags": [],
+            "tone": "unknown",
+            "score_delta": 0.0,
+            "compact_text": "",
+        }
+    m_diff = int(margin_data.get("margin_diff") or 0)
+    m_5d = int(margin_data.get("margin_diff_5d", m_diff) or 0)
+    m_bal = int(margin_data.get("margin_balance") or 0)
+    s_5d = int(margin_data.get("short_diff_5d", margin_data.get("short_diff") or 0) or 0)
+    sm_ratio = float(margin_data.get("short_margin_ratio") or 0.0)
+    m_date = str(margin_data.get("iso_date") or margin_data.get("date") or "")
+
+    tags: List[str] = []
+    if m_5d < 0:
+        tags.append("✨5D資減")
+        tone = "bull"
+        score_delta = 4.0
+    elif m_5d >= 500 or (m_bal > 0 and m_5d >= 150 and (m_5d / m_bal) >= 0.15):
+        tags.append("⚠️5D資增過熱")
+        tone = "warn"
+        score_delta = -5.0
+    else:
+        tone = "neutral"
+        score_delta = 0.0
+
+    if sm_ratio >= 15.0:
+        tags.append(f"🔥高券資比({sm_ratio:.1f}%)")
+
+    compact_text = f"資5D {m_5d:+,}張(當日{m_diff:+,})｜券資比{sm_ratio:.1f}%"
+    return {
+        "available": True,
+        "date": m_date,
+        "margin_diff": m_diff,
+        "margin_diff_5d": m_5d,
+        "margin_balance": m_bal,
+        "short_diff_5d": s_5d,
+        "short_margin_ratio": sm_ratio,
+        "tags": tags,
+        "tone": tone,
+        "score_delta": score_delta,
+        "compact_text": compact_text,
+    }
 
 
 _SBL_CACHE: Dict[str, Dict[str, Any]] = {}

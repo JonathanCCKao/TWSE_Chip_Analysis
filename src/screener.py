@@ -13,6 +13,7 @@ import pandas as pd
 from src.db import ChipDatabase
 from src.etf_pool import is_high_div_only_stock
 from src.collector import (
+    classify_margin_5d_signal,
     fetch_day_trading_ratio,
     fetch_historical_range_brokers,
     fetch_margin_trading,
@@ -731,6 +732,176 @@ def screen_floor_rebound_alerts(
     return alerts
 
 
+def screen_overheated_pullback_watch(
+    db: ChipDatabase,
+    universe: Dict[str, Dict[str, Any]],
+    ohlcv_map: Dict[str, pd.DataFrame],
+    cap_map: Optional[Dict[str, float]] = None,
+    rev_map: Optional[Dict[str, Any]] = None,
+    top_n: int = 10,
+) -> List[Dict[str, Any]]:
+    """
+    獨立「🔥 籌碼極強但已過熱（等拉回清單）」：
+    專門補捉籌碼完全符合 B1 雙軌條件與 26W 籌碼護欄，但因短線急拉
+    (20MA乖離 > +12% 或 60MA乖離 > +15%) 遭主表防追高安全閥剔除之強勢股，
+    並附上建議等拉回價格區間與最新 5D 融資融券／券資比訊號。
+    不更動主嚴選條件與歷史回測統計。
+    """
+    items: List[Dict[str, Any]] = []
+    for sid, meta in universe.items():
+        hist = db.get_tdcc_weekly_history(sid, limit=30)
+        df = ohlcv_map.get(sid)
+        if len(hist) < 5 or df is None or len(df) < 60:
+            continue
+
+        closes = df["Close"].astype(float)
+        vols_lots = df["Volume"].astype(float) / 1000.0
+        vol_5d_avg = float(vols_lots.tail(5).mean())
+        vol_20d_avg = float(vols_lots.tail(20).mean())
+        if vol_20d_avg < 300:
+            continue
+
+        price = float(closes.iloc[-1])
+        ma10 = float(closes.rolling(10).mean().iloc[-1])
+        ma20 = float(closes.rolling(20).mean().iloc[-1])
+        ma60 = float(closes.rolling(60).mean().iloc[-1])
+        ma20_prev = float(closes.rolling(20).mean().iloc[-5]) if len(closes) >= 25 else ma20
+        if not (ma20 > 0 and ma60 > 0 and ma20 > ma20_prev):
+            continue
+
+        vol_ratio = round(vol_5d_avg / vol_20d_avg, 2) if vol_20d_avg > 0 else 1.0
+        bias20 = round((price - ma20) / ma20 * 100.0, 2)
+        bias60 = round((price - ma60) / ma60 * 100.0, 2)
+        # 精準對應主篩選 `if bias60 > 15.0 or bias20 > 12.0: continue` 剔除區（零重疊）
+        if not (bias20 > 0 and vol_ratio >= 1.1 and (bias20 > 12.0 or bias60 > 15.0)):
+            continue
+
+        ref_price = float(closes.dropna().tail(130).median())
+        tier_cfg = resolve_price_adaptive_tiers(ref_price)
+        big_k = int(tier_cfg["big_threshold"])
+        small_k = int(tier_cfg["small_threshold"])
+        tier_pairs = [extract_tdcc_tier_metrics(h, big_k, small_k) for h in hist]
+        o200 = [t[0] for t in tier_pairs]
+        u10 = [t[2] for t in tier_pairs]
+        o200_2w = round(o200[-1] - o200[-3], 2)
+        o200_4w = round(o200[-1] - o200[-5], 2)
+        u10_2w = round(u10[-1] - u10[-3], 2)
+        u10_4w = round(u10[-1] - u10[-5], 2)
+        rise_streak = _calc_consecutive_rising(o200)
+        fall_streak = _calc_consecutive_falling(u10)
+
+        t1_chip = (o200_2w > 0 and o200_4w >= 0.8 and u10_2w < 0 and u10_4w <= -0.4)
+        t2_chip = (
+            o200_2w >= 0.60
+            and u10_2w <= -0.50
+            and o200_4w > 0
+            and u10_4w < 0
+            and rise_streak >= 2
+            and fall_streak >= 2
+        )
+        if not (t1_chip or t2_chip):
+            continue
+
+        high_div_only = is_high_div_only_stock(meta.get("etfs", []))
+        tdcc_diag = evaluate_tdcc_protection(hist, ref_price=ref_price)
+        tdcc_tone = tdcc_diag["tdcc_tone"]
+        if not _passes_tdcc_b1_guard(tdcc_tone, high_div_only):
+            continue
+
+        pullback_low = round(ma20, 2)
+        pullback_high = round(min(ma10, ma20 * 1.08), 2)
+        if pullback_high < pullback_low:
+            pullback_high = round(ma20 * 1.05, 2)
+
+        cap_yi = float((cap_map or {}).get(sid) or 0.0)
+        rev_info = (rev_map or {}).get(sid, {})
+        score = (
+            50.0
+            + min(20.0, max(0.0, o200_4w * 4.0))
+            + min(15.0, max(0.0, abs(u10_4w) * 3.5))
+            + min(10.0, rise_streak * 2.5)
+            + (10.0 if tdcc_tone == "solid" else (5.0 if tdcc_tone == "turning" else 0.0))
+        )
+        items.append({
+            "stock_id": sid,
+            "stock_name": meta.get("stock_name", sid),
+            "etfs": meta.get("etfs", []),
+            "etf_count": len(meta.get("etfs", [])),
+            "cap_yi": cap_yi,
+            "industry": rev_info.get("industry", ""),
+            "rev_yoy": rev_info.get("yoy_pct"),
+            "rev_mom": rev_info.get("mom_pct"),
+            "price": round(price, 2),
+            "ma10": round(ma10, 2),
+            "ma20": round(ma20, 2),
+            "ma60": round(ma60, 2),
+            "bias20": bias20,
+            "bias60": bias60,
+            "pullback_low": pullback_low,
+            "pullback_high": pullback_high,
+            "vol_ratio": vol_ratio,
+            "major_threshold": big_k,
+            "retail_threshold": small_k,
+            "price_band_label": tier_cfg["band_label"],
+            "o200_now": round(o200[-1], 2),
+            "o200_2w": o200_2w,
+            "o200_4w": o200_4w,
+            "u10_now": round(u10[-1], 2),
+            "u10_2w": u10_2w,
+            "u10_4w": u10_4w,
+            "rise_streak": rise_streak,
+            "fall_streak": fall_streak,
+            "tdcc_tone": tdcc_tone,
+            "tdcc_label": tdcc_diag["tdcc_label"],
+            "o200_pos": tdcc_diag["o200_pos"],
+            "u10_cnt_pos": tdcc_diag["u10_cnt_pos"],
+            "u10_cnt_4w_pct": tdcc_diag["u10_cnt_4w_pct"],
+            "track_tag": "⚡V型2W急加速" if (t2_chip and not t1_chip) else "🚀強勢突破過熱",
+            "stage2_tags": ["⚡V型2W急加速" if (t2_chip and not t1_chip) else "🚀強勢突破過熱"],
+            "margin_summary": classify_margin_5d_signal(None),
+            "score": round(min(100.0, score), 1),
+        })
+
+    items.sort(key=lambda x: x["score"], reverse=True)
+    cb_map = fetch_active_cb_map()
+    for it in items[:top_n]:
+        sid = it["stock_id"]
+        tags = list(it.get("stage2_tags") or [])
+        m_data = None
+        try:
+            m_data = fetch_margin_trading(sid)
+            m_sig = classify_margin_5d_signal(m_data)
+            it["margin_summary"] = m_sig
+            if m_sig["available"]:
+                for t in m_sig["tags"]:
+                    if t not in tags:
+                        tags.append(t)
+                delta = float(m_sig["score_delta"])
+                if m_sig["tone"] == "bull":
+                    delta += 2.0  # 過熱股仍資減加分至 +6
+                it["score"] = round(min(100.0, max(0.0, float(it["score"]) + delta)), 1)
+        except Exception as exc:
+            logger.warning(f"過熱清單資券查詢失敗 ({sid}): {exc}")
+        if sid in cb_map:
+            try:
+                cb_ctx = evaluate_cb_context(
+                    sid,
+                    current_price=float(it.get("price") or 0.0),
+                    margin_data=m_data,
+                    cb_map=cb_map,
+                )
+                it["cb_summary"] = cb_ctx
+                cb_tag = cb_ctx.get("short_tag", "")
+                if cb_tag and cb_tag not in tags:
+                    tags.append(cb_tag)
+            except Exception:
+                pass
+        it["stage2_tags"] = tags
+
+    items[:top_n] = sorted(items[:top_n], key=lambda x: x["score"], reverse=True)
+    return items[:top_n]
+
+
 def enrich_top_candidates_with_brokers(
     db: ChipDatabase,
     candidates: List[Dict[str, Any]],
@@ -808,9 +979,22 @@ def enrich_top_candidates_with_brokers(
         except Exception as exc:
             logger.warning(f"Stage2 回測快取讀取失敗 ({sid}): {exc}")
 
+        m_data = None
+        try:
+            m_data = fetch_margin_trading(sid)
+            m_sig = classify_margin_5d_signal(m_data)
+            it["margin_summary"] = m_sig
+            if m_sig["available"]:
+                for mt in m_sig["tags"]:
+                    if mt not in tags:
+                        tags.append(mt)
+                details.append(m_sig["compact_text"])
+                delta_score += float(m_sig["score_delta"])
+        except Exception as exc:
+            logger.warning(f"Stage2 資券查詢失敗 ({sid}): {exc}")
+
         if sid in cb_map:
             try:
-                m_data = fetch_margin_trading(sid)
                 cb_ctx = evaluate_cb_context(
                     sid,
                     current_price=float(it.get("price") or 0.0),
@@ -818,7 +1002,7 @@ def enrich_top_candidates_with_brokers(
                     cb_map=cb_map,
                 )
                 it["cb_summary"] = cb_ctx
-                if cb_ctx.get("short_tag"):
+                if cb_ctx.get("short_tag") and cb_ctx["short_tag"] not in tags:
                     tags.append(cb_ctx["short_tag"])
                 if cb_ctx.get("detail_compact"):
                     details.append(cb_ctx["detail_compact"])

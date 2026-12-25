@@ -20,6 +20,7 @@ from src.screener import (
     fetch_batch_monthly_revenue,
     screen_potential_stocks,
     screen_floor_rebound_alerts,
+    screen_overheated_pullback_watch,
     enrich_top_candidates_with_brokers,
     summarize_hot_industries,
     update_and_check_screener_history,
@@ -120,13 +121,18 @@ def _render_candidate_rows(items: List[Dict[str, Any]]) -> str:
                 for t in it["stage2_tags"]
             )
             s2_str = f'<div style="margin-top:3px;">{s2_pills}</div>'
+        m_sig = it.get("margin_summary") or {}
+        m_str = ""
+        if m_sig.get("available"):
+            m_col = "#dc2626" if m_sig.get("tone") == "bull" else ("#c2410c" if m_sig.get("tone") == "warn" else "#64748b")
+            m_str = f'<div style="font-size:0.72rem;color:{m_col};margin-top:2px;">{m_sig.get("compact_text", "")}</div>'
         stage_cls = "badge-up" if it["stage_code"] == "early_up" else ("badge-base" if it["stage_code"] == "low_base" else "badge-cons")
         cap_val = float(it.get("cap_yi") or 0.0)
         tdcc_tone = str(it.get("tdcc_tone") or "unknown")
         rows_html += f"""
         <tr class="sc-filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">
             <td><strong>#{i}</strong></td>
-            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}</td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str} {consensus_str}<br><div style="margin-top:4px;">{etf_html}</div>{rev_str}{s2_str}{m_str}</td>
             {_sc_cap_cell(cap_val)}
             <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA乖離 {it['bias60']:+.1f}%</small></td>
             <td><span class="badge {stage_cls}">{it['stage_label']}</span></td>
@@ -204,6 +210,52 @@ def _render_top_charts(top_items: List[Dict[str, Any]]) -> str:
     return f'<div class="charts-grid">{cards}</div><script>{scripts}</script>'
 
 
+def _render_overheated_pullback_rows(items: List[Dict[str, Any]]) -> str:
+    if not items:
+        return '<tr><td colspan="10" style="text-align:center;color:#64748b;padding:20px;">本週無符合 B1 強籌碼但短線乖離過熱之等拉回標的</td></tr>'
+    rows = ""
+    for i, it in enumerate(items, 1):
+        etf_html = _build_etf_pills(it["etfs"])
+        ind_str = f'<span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">{it["industry"]}</span>' if it.get("industry") else ""
+        tags_html = ""
+        if it.get("stage2_tags"):
+            pills = " ".join(
+                f'<span class="etf-pill" style="{_stage2_pill_style(t)}">{t}</span>'
+                for t in it["stage2_tags"]
+            )
+            tags_html = f'<div style="margin-top:3px;">{pills}</div>'
+        cap_val = float(it.get("cap_yi") or 0.0)
+        m_sig = it.get("margin_summary") or {}
+        if m_sig.get("available"):
+            m5 = int(m_sig.get("margin_diff_5d") or 0)
+            m1 = int(m_sig.get("margin_diff") or 0)
+            sm = float(m_sig.get("short_margin_ratio") or 0.0)
+            m_cls = "val-red" if m5 < 0 else ("val-warn" if m_sig.get("tone") == "warn" else "")
+            sm_cls = "val-red" if sm >= 15.0 else ""
+            margin_cell = (
+                f'<td style="text-align:right;white-space:nowrap;">'
+                f'<span class="{m_cls}"><strong>5D {m5:+,}張</strong></span><br>'
+                f'<small style="color:#64748b;">當日 {m1:+,} ｜ <span class="{sm_cls}">券資比 {sm:.1f}%</span></small></td>'
+            )
+        else:
+            margin_cell = '<td style="text-align:right;color:#94a3b8;">—</td>'
+        rows += f"""
+        <tr>
+            <td><strong>#{i}</strong></td>
+            <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {ind_str}<br><div style="margin-top:4px;">{etf_html}</div>{tags_html}</td>
+            {_sc_cap_cell(cap_val)}
+            <td style="text-align:right;white-space:nowrap;"><strong>{it['price']}</strong><br><small style="color:#be123c;font-weight:700;">20MA {it['bias20']:+.1f}% ｜ 60MA {it['bias60']:+.1f}%</small></td>
+            <td style="text-align:right;white-space:nowrap;"><strong style="color:#1d4ed8;">{it['pullback_low']} ～ {it['pullback_high']}</strong><br><small style="color:#64748b;">月線 {it['ma20']} ～ +8%/10MA</small></td>
+            <td style="text-align:right;" class="val-red"><strong>{it['o200_now']:.1f}%</strong><br><small style="color:#64748b;">&gt;{it.get('major_threshold', 200)}張｜4W {it['o200_4w']:+.2f}% (連{it['rise_streak']}週)</small></td>
+            <td style="text-align:right;" class="val-green"><strong>{it['u10_now']:.1f}%</strong><br><small style="color:#64748b;">&lt;{it.get('retail_threshold', 200)}張｜4W {it['u10_4w']:+.2f}% (連{it['fall_streak']}週)</small></td>
+            {_sc_tdcc_cell(it)}
+            {margin_cell}
+            <td style="text-align:center;"><span class="score-pill" style="background:#be123c;">{it['score']:.0f}</span></td>
+        </tr>
+        """
+    return rows
+
+
 def _render_floor_alert_rows(items: List[Dict[str, Any]]) -> str:
     if not items:
         return '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">本週無符合極端超跌且大戶低檔承接之地板股</td></tr>'
@@ -259,6 +311,7 @@ def generate_screener_html(
     floor_alerts: List[Dict[str, Any]] = None,
     history_health: List[Dict[str, Any]] = None,
     hot_industries: List[Any] = None,
+    overheated_list: List[Dict[str, Any]] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr.get("available") is False:
@@ -465,6 +518,26 @@ def generate_screener_html(
         {top_charts_html}
     </div>
 
+    <div class="card" style="border-color:#fda4af;">
+        <div class="card-title" style="color:#be123c;">🔥 籌碼極強但已過熱（等拉回清單 — 籌碼全過關，僅因短線急拉乖離過大排除）</div>
+        <div style="font-size:0.82rem;color:#64748b;margin:-6px 0 12px 0;">
+            符合 B1 雙軌籌碼與 26W 保護條件，但因 <strong>20MA 乖離 &gt; +12%（或 60MA 乖離 &gt; +15%）</strong> 遭防追高安全閥剔除；不混入上方嚴選與歷史回測，建議等拉回至目標區間且量縮再評估。
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 所屬 ETF / 資券標籤</th><th style="text-align:right;">股本</th><th style="text-align:right;">現價 / 過熱乖離</th>
+                        <th style="text-align:right;">建議等拉回區間</th><th style="text-align:right;">主力大戶<br><small>(等市值動態)</small></th>
+                        <th style="text-align:right;">散戶浮額<br><small>(等市值動態)</small></th><th>26W 籌碼保護</th>
+                        <th style="text-align:right;">5D 融資增減 / 券資比</th><th style="text-align:center;">強勢評分</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_overheated_pullback_rows(overheated_list or [])}</tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-title">🔄 前期推薦股籌碼健檢（過去 4 週嚴選追蹤與退場紀律）</div>
         <div class="table-wrap">
@@ -593,6 +666,9 @@ def main():
     )
     enrich_top_candidates_with_brokers(db, strict_list, top_n=10)
     enrich_top_candidates_with_brokers(db, watch_list, top_n=10)
+    overheated_list = screen_overheated_pullback_watch(
+        db, universe_info["stocks"], ohlcv_map, cap_map=cap_map, rev_map=rev_map, top_n=10
+    )
     floor_alerts = screen_floor_rebound_alerts(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
     )
@@ -605,9 +681,9 @@ def main():
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
     out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
 
-    # 為所有入圍、觀察、地板反彈警示、歷史健檢與近期回測樣本產出富邦 App 同款大戶籌碼互動詳情頁 (消除 404)
+    # 為所有入圍、觀察、過熱等拉回、地板反彈警示、歷史健檢與近期回測樣本產出富邦 App 同款大戶籌碼互動詳情頁 (消除 404)
     detail_stocks = {}
-    for it in (strict_list + watch_list[:15] + floor_alerts[:10]):
+    for it in (strict_list + watch_list[:15] + overheated_list[:10] + floor_alerts[:10]):
         detail_stocks[it["stock_id"]] = {"name": it["stock_name"], "etfs": it.get("etfs", [])}
     for h in (history_health or []):
         hs = str(h.get("stock_id") or "").strip()
@@ -644,10 +720,15 @@ def main():
         floor_alerts=floor_alerts,
         history_health=history_health,
         hot_industries=hot_industries,
+        overheated_list=overheated_list,
     )
     daily_picks_input = strict_list if market_regime["is_bull"] else []
     picks_json = save_latest_screener_picks(tdcc_week or "最新", daily_picks_input)
-    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🚨 地板抄底警報: {len(floor_alerts)} 檔")
+    logger.info(f"📝 已更新潛力股推薦清單 -> {picks_json} ({len(daily_picks_input)} 檔) | 🔥 過熱等拉回: {len(overheated_list)} 檔 | 🚨 地板抄底警報: {len(floor_alerts)} 檔")
+    for i, it in enumerate(overheated_list[:6], 1):
+        m_sig = it.get("margin_summary") or {}
+        m_txt = f" | {m_sig.get('compact_text', '')}" if m_sig.get("available") else ""
+        logger.info(f"  [過熱等拉回 #{i}] {it['stock_id']} {it['stock_name']} ({it['price']}元 | 20MA {it['bias20']:+.1f}% | 拉回 {it['pullback_low']}~{it['pullback_high']}){m_txt}")
 
     logger.info(f"🎉 潛力股掃描週報產出完成 -> {out_path}")
     logger.info(f"📊 嚴選入圍: {len(strict_list)} 檔 | 觀察名單: {len(watch_list)} 檔 | 回測樣本: {backtest['total_signals']} 次 (3W勝率 {backtest.get('win_rate_3w', 0.0)}%, 均報酬 {backtest.get('avg_ret_3w', 0.0):+.2f}%, PF {backtest.get('pf_3w', 0.0):.2f} | 4W勝率 {backtest['win_rate_4w']}%, 均報酬 {backtest['avg_ret_4w']:+.2f}%)")

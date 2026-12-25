@@ -1764,6 +1764,89 @@ class TestEliteCalibration(unittest.TestCase):
         for key in ("win_rate_3w", "avg_ret_3w", "n_3w", "pf_3w", "avg_mdd_3w", "worst_mdd_3w"):
             self.assertIn(key, bt_empty)
 
+    def test_margin_5d_signal_overheated_pullback_and_strategy3_badge(self) -> None:
+        from run_elite_broker_radar import _render_tdcc_cell
+        from src.collector import classify_margin_5d_signal
+        from src.screener import enrich_top_candidates_with_brokers, screen_overheated_pullback_watch
+
+        # 1) Shared 5D margin classifier
+        sig_bull = classify_margin_5d_signal({"margin_diff": -210, "margin_diff_5d": -420, "margin_balance": 2304, "short_diff_5d": 12, "short_margin_ratio": 1.87})
+        self.assertTrue(sig_bull["available"])
+        self.assertEqual(sig_bull["tone"], "bull")
+        self.assertIn("✨5D資減", sig_bull["tags"])
+        self.assertEqual(sig_bull["score_delta"], 4.0)
+
+        sig_sq = classify_margin_5d_signal({"margin_diff": -696, "margin_diff_5d": -800, "margin_balance": 16724, "short_diff_5d": 2416, "short_margin_ratio": 27.83})
+        self.assertIn("✨5D資減", sig_sq["tags"])
+        self.assertIn("🔥高券資比(27.8%)", sig_sq["tags"])
+
+        sig_warn = classify_margin_5d_signal({"margin_diff": 200, "margin_diff_5d": 650, "margin_balance": 3000, "short_diff_5d": 0, "short_margin_ratio": 2.0})
+        self.assertEqual(sig_warn["tone"], "warn")
+        self.assertIn("⚠️5D資增過熱", sig_warn["tags"])
+        self.assertEqual(sig_warn["score_delta"], -5.0)
+
+        # 2) Overheated pullback watch: captures overheated strong-chip stock, skips normal bias20 stock & retail high-div-only stock
+        dates = pd.bdate_range("2026-07-01", periods=100)
+        closes_hot = [100.0] * 90 + [102.0, 104.0, 106.0, 109.0, 112.0, 115.0, 118.0, 120.0, 122.0, 125.0]
+        vols_hot = [500_000.0] * 95 + [1_200_000.0] * 5
+        df_hot = pd.DataFrame({"Open": closes_hot, "Close": closes_hot, "Volume": vols_hot}, index=dates)
+
+        closes_norm = [100.0] * 95 + [101.0, 101.5, 102.0, 102.5, 103.0]
+        df_norm = pd.DataFrame({"Open": closes_norm, "Close": closes_norm, "Volume": vols_hot}, index=dates)
+
+        hist_solid = [
+            {"week_date": dates[40 + i * 5].strftime("%Y-%m-%d"), "over_200_ratio": 70.0 + i * 0.4, "under_10_ratio": 25.0 - i * 0.4, "over_200_count": 200 + i, "under_10_count": 10000 - i * 100}
+            for i in range(12)
+        ]
+        hist_retail = [
+            {"week_date": dates[40 + i * 5].strftime("%Y-%m-%d"), "over_200_ratio": 60.0 + (0.0 if i < 7 else (i - 7) * 0.4), "under_10_ratio": 35.0 - (0.0 if i < 7 else (i - 7) * 0.4), "over_200_count": 200, "under_10_count": 9000 + i * 200}
+            for i in range(12)
+        ]
+
+        class _MockOHDB:
+            def get_tdcc_weekly_history(self, sid, limit=30):
+                return hist_retail if sid == "3211" else hist_solid
+
+        uni = {
+            "3005": {"stock_name": "神基", "etfs": [{"code": "00713", "weight": 1.0}]},
+            "9939": {"stock_name": "宏全", "etfs": [{"code": "00400A", "weight": 1.0}]},
+            "3211": {"stock_name": "順達", "etfs": [{"code": "00929", "weight": 1.0}]},
+        }
+        ohlcv = {"3005": df_hot, "9939": df_norm, "3211": df_hot}
+        fake_margin = {"iso_date": "2026-12-24", "margin_diff": -210, "margin_diff_5d": -420, "margin_balance": 2304, "short_diff_5d": 12, "short_margin_ratio": 27.83}
+        with patch("src.screener.fetch_margin_trading", return_value=fake_margin), \
+             patch("src.screener.fetch_active_cb_map", return_value={}):
+            oh = screen_overheated_pullback_watch(_MockOHDB(), uni, ohlcv)
+        oh_ids = [x["stock_id"] for x in oh]
+        self.assertEqual(oh_ids, ["3005"])
+        self.assertLessEqual(oh[0]["pullback_low"], oh[0]["pullback_high"])
+        self.assertIn("✨5D資減", oh[0]["stage2_tags"])
+        self.assertIn("🔥高券資比(27.8%)", oh[0]["stage2_tags"])
+
+        # 3) Stage 2 enriches non-CB candidates with margin_summary
+        cands = [{"stock_id": "1232", "stock_name": "大統益", "price": 174.0, "score": 80.0, "stage2_tags": []}]
+
+        class _MockStage2DB:
+            def get_smart_broker_backtest(self, sid):
+                return []
+
+        with patch("src.screener.fetch_historical_range_brokers", return_value={"top_buyers": []}), \
+             patch("src.screener.fetch_margin_trading", return_value=fake_margin), \
+             patch("src.screener.fetch_active_cb_map", return_value={}):
+            enrich_top_candidates_with_brokers(_MockStage2DB(), cands, top_n=1)
+        self.assertTrue(cands[0]["margin_summary"]["available"])
+        self.assertIn("✨5D資減", cands[0]["stage2_tags"])
+        self.assertEqual(cands[0]["score"], 84.0)
+
+        # 4) Strategy 3 TDCC cell renders 5D margin badge
+        cell_html = _render_tdcc_cell({
+            "sid": "3293", "tdcc_tone": "solid", "tdcc_label": "🏆 鐵板保護",
+            "o200_ratio": 67.4, "o200_pos": 100.0, "u10_cnt_pos": 0.0, "u10_cnt_4w_pct": -2.7,
+            "margin_tags": ["✨5D資減"], "margin_tone": "bull", "margin_compact": "資5D -120張(當日-30)｜券資比1.2%",
+        }, has_chart=True)
+        self.assertIn("✨5D資減", cell_html)
+        self.assertIn("資5D -120張", cell_html)
+
 
 if __name__ == "__main__":
     unittest.main()

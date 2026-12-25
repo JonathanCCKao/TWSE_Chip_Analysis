@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.collector import fetch_latest_trade_date
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from src.collector import classify_margin_5d_signal, fetch_latest_trade_date, fetch_margin_trading
 from src.tdcc_protection import build_15tier_weekly_row, evaluate_tdcc_protection
 
 REGISTRY_PATH = ROOT / "data" / "elite_brokers_registry.json"
@@ -1098,12 +1099,20 @@ def _render_tdcc_cell(x: Dict[str, Any], has_chart: bool) -> str:
     else:
         detail = '<div class="subnum">資料補齊中</div>'
     sid_esc = html.escape(str(x["sid"]))
+    margin_html = ""
+    m_compact = str(x.get("margin_compact") or "").strip()
+    if m_compact:
+        m_tone = str(x.get("margin_tone") or "neutral")
+        m_col = "#b91c1c" if m_tone == "bull" else ("#c2410c" if m_tone == "warn" else "#475569")
+        m_tags = " ".join(html.escape(str(t)) for t in (x.get("margin_tags") or []))
+        m_prefix = f"<strong>{m_tags}</strong> " if m_tags else ""
+        margin_html = f'<div class="subnum" style="color:{m_col};margin-top:2px;">{m_prefix}{html.escape(m_compact)}</div>'
     btn = (
         f'<button type="button" class="chart-btn" onclick="openTdccModal(\'{sid_esc}\')">📊 看趨勢圖</button>'
         if has_chart
         else ""
     )
-    return f'<td class="tdcccol">{badge}{detail}{btn}</td>'
+    return f'<td class="tdcccol">{badge}{detail}{margin_html}{btn}</td>'
 
 
 def _histock_link(sid: str, name: str, show_arrow: bool = False) -> str:
@@ -1171,6 +1180,53 @@ def _render_table_rows(
             f"</tr>"
         )
     return "".join(trs)
+
+
+def enrich_champion_margin_signals(
+    champion_3c: List[Dict[str, Any]],
+    source_lists: List[List[Dict[str, Any]]],
+    max_stocks: int = 15,
+) -> None:
+    """Enrich Strategy 3 3C Golden Picks (and matching source rows) with 5D margin/short-ratio signals."""
+    sids: List[str] = []
+    seen = set()
+    for it in (champion_3c or [])[:max_stocks]:
+        sid = str(it.get("sid") or "").strip()
+        if sid and sid not in seen:
+            seen.add(sid)
+            sids.append(sid)
+    if not sids:
+        return
+
+    margin_map: Dict[str, Dict[str, Any]] = {}
+
+    def _fetch_one(sid: str) -> Tuple[str, Dict[str, Any]]:
+        try:
+            m_raw = fetch_margin_trading(sid)
+            return sid, classify_margin_5d_signal(m_raw)
+        except Exception:
+            return sid, classify_margin_5d_signal(None)
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(_fetch_one, sid) for sid in sids]
+        for fut in as_completed(futs):
+            sid, sig = fut.result()
+            if sig.get("available"):
+                margin_map[sid] = sig
+
+    if not margin_map:
+        return
+
+    for lst in [champion_3c] + list(source_lists or []):
+        for it in lst or []:
+            sid = str(it.get("sid") or "").strip()
+            sig = margin_map.get(sid)
+            if sig:
+                it["margin_diff_5d"] = sig["margin_diff_5d"]
+                it["short_margin_ratio"] = sig["short_margin_ratio"]
+                it["margin_tags"] = sig["tags"]
+                it["margin_tone"] = sig["tone"]
+                it["margin_compact"] = sig["compact_text"]
 
 
 def build_champion_3c(
@@ -1316,6 +1372,7 @@ def build_html_report(
     chart_json_safe = json.dumps(chart_map, ensure_ascii=False).replace("</", "<\\/")
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
+    enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
     mr = market_regime or {}
     if mr.get("available"):
         mr_close = float(mr["close"])
@@ -2066,6 +2123,7 @@ def main():
         print(f"[INFO] 0050 大盤濾網：收盤 {market_regime_public['close']} vs 20MA {market_regime_public['ma20']}（{market_regime_public['bias20']:+.2f}%）→ {status_txt}")
 
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
+    enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=15)
 
     expected_tdcc_week = ""
     try:

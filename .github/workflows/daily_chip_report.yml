@@ -87,6 +87,7 @@ jobs:
           GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           RUN_MODE="${{ steps.mode_step.outputs.mode }}"
           STOCK_ARG="${{ steps.mode_step.outputs.stock_arg }}"
@@ -222,6 +223,7 @@ jobs:
           GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
           if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
@@ -312,6 +314,7 @@ jobs:
           GDRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_KEY }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python run_postmarket_radar.py
 

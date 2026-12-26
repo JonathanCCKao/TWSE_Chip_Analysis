@@ -475,6 +475,124 @@ def check_portal_and_configs(root: Path = ROOT) -> Dict[str, Any]:
     }
 
 
+GITHUB_WATCHED_REPOS = [
+    ("FinMind/FinMind", "台股季財報／集保／借券數據源"),
+    ("microsoft/markitdown", "法說會簡報 PDF 轉 Markdown"),
+    ("docling-project/docling", "複雜財報表格與 XBRL 解析"),
+    ("ranaroussi/quantstats", "策略 Sharpe／最大回撤體檢"),
+    ("TauricResearch/TradingAgents", "多空辯論 Multi-Agent 架構"),
+    ("Sinotrade/Shioaji", "永豐金台股即時行情 API"),
+    ("finlab-python/finlab-notebooks", "台股 CB／量化回測範例"),
+]
+
+_SPAM_REPO_KEYWORDS = ("crypto", "binance", "solana", "memecoin", "airdrop", "ethereum", "web3", "nft", "polymarket")
+
+
+def _resolve_github_token() -> str:
+    import os
+
+    tok = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if tok:
+        return tok
+    try:
+        from src.picks_io import resolve_key_dir
+
+        tf = resolve_key_dir() / "git_token.txt"
+        if tf.exists():
+            return tf.read_text(encoding="utf-8").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def check_github_ecosystem_radar(root: Path, skip_live: bool = False) -> Dict[str, Any]:
+    """Pillar 5 (Mode B): Track reputable watched repos & discover high-star recent quant/TWSE tools."""
+    import urllib.parse
+    import urllib.request
+
+    if skip_live:
+        return {
+            "name": "GitHub 開源工具生態巡檢",
+            "status": "PASS",
+            "summary": f"略過線上 GitHub 巡檢 (--skip-live-audit)｜追蹤名單 {len(GITHUB_WATCHED_REPOS)} 個專案",
+            "details": [f"追蹤：{name}（{desc}）" for name, desc in GITHUB_WATCHED_REPOS],
+        }
+
+    tok = _resolve_github_token()
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "twse-chip-health-radar"}
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+
+    def _gh_get(url: str) -> Any:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    now_dt = datetime.datetime.now(TW_TZ).date()
+    recent_cutoff = (now_dt - datetime.timedelta(days=45)).isoformat()
+    pushed_cutoff = (now_dt - datetime.timedelta(days=60)).isoformat()
+    watched_set = {name.lower() for name, _ in GITHUB_WATCHED_REPOS}
+
+    details: List[str] = []
+    recent_releases = 0
+    watched_ok = 0
+    for full_name, desc in GITHUB_WATCHED_REPOS:
+        try:
+            info = _gh_get(f"https://api.github.com/repos/{full_name}")
+            stars = int(info.get("stargazers_count") or 0)
+            pushed = str(info.get("pushed_at") or "")[:10]
+            rel_txt = ""
+            try:
+                rel = _gh_get(f"https://api.github.com/repos/{full_name}/releases/latest")
+                tag = str(rel.get("tag_name") or "").strip()
+                pub = str(rel.get("published_at") or "")[:10]
+                if tag and pub >= recent_cutoff:
+                    rel_txt = f"｜🆕 近期新版 {tag} ({pub})"
+                    recent_releases += 1
+            except Exception:
+                pass
+            details.append(f"追蹤：{full_name} (★{stars:,}｜更新 {pushed}) — {desc}{rel_txt}")
+            watched_ok += 1
+        except Exception as exc:
+            details.append(f"追蹤略過：{full_name}（{type(exc).__name__}）")
+
+    discoveries: List[str] = []
+    try:
+        q = f"(taiwan stock OR quantitative finance OR financial statements OR earnings call) stars:>=300 pushed:>={pushed_cutoff}"
+        s_url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
+            {"q": q, "sort": "stars", "order": "desc", "per_page": 15}
+        )
+        s_res = _gh_get(s_url)
+        for item in (s_res.get("items") or []):
+            fn = str(item.get("full_name") or "")
+            r_desc = str(item.get("description") or "").strip()
+            blob = f"{fn} {r_desc}".lower()
+            if not fn or fn.lower() in watched_set or any(sp in blob for sp in _SPAM_REPO_KEYWORDS):
+                continue
+            stars = int(item.get("stargazers_count") or 0)
+            html_url = str(item.get("html_url") or "")
+            discoveries.append(f"新發現：{fn} (★{stars:,}) — {r_desc[:70]}｜{html_url}")
+            if len(discoveries) >= 4:
+                break
+        details.extend(discoveries)
+    except Exception as exc:
+        details.append(f"新專案探索略過：{type(exc).__name__}（不影響系統健康判定）")
+
+    if watched_ok == 0 and not discoveries:
+        return {
+            "name": "GitHub 開源工具生態巡檢",
+            "status": "WARN",
+            "summary": "無法連線 GitHub API（可能遇速率限制），不影響系統正常運作",
+            "details": details,
+        }
+    return {
+        "name": "GitHub 開源工具生態巡檢",
+        "status": "PASS",
+        "summary": f"已巡檢 {watched_ok}/{len(GITHUB_WATCHED_REPOS)} 個口碑專案（近期新版 {recent_releases} 個）・推薦新發現 {len(discoveries)} 個",
+        "details": details,
+    }
+
+
 def compute_overall_verdict(pillars: List[Dict[str, Any]]) -> str:
     statuses = {p.get("status") for p in pillars}
     if "FAIL" in statuses:
@@ -538,7 +656,7 @@ def build_health_html_report(report: Dict[str, Any]) -> str:
         <h1>🩺 台股籌碼分析 — 月度全專案健檢 ({html.escape(month_fmt)})</h1>
         <a class="back" href="../../index.html">← 回戰報總覽</a>
       </div>
-      <div class="sub">健檢執行時間：{html.escape(report["generated_at"])} (UTC+8)｜自動化項目：全量單元測試／快取與新鮮度／策略三 50% 抽檢／Portal 與 JSON</div>
+      <div class="sub">健檢執行時間：{html.escape(report["generated_at"])} (UTC+8)｜自動化項目：全量單元測試／快取與新鮮度／策略三 50% 抽檢／Portal 與 JSON／GitHub 開源工具巡檢</div>
     </div>
   </header>
   <main class="wrap">
@@ -666,6 +784,7 @@ def main() -> int:
         check_data_freshness_and_caches(ROOT),
         audit_latest_elite_report_50pct(ROOT, skip_live=args.skip_live_audit),
         check_portal_and_configs(ROOT),
+        check_github_ecosystem_radar(ROOT, skip_live=args.skip_live_audit),
     ]
     verdict = compute_overall_verdict(pillars)
     report = {

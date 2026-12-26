@@ -1850,7 +1850,8 @@ class TestEliteCalibration(unittest.TestCase):
 
         with patch("src.screener.fetch_historical_range_brokers", return_value={"top_buyers": []}), \
              patch("src.screener.fetch_margin_trading", return_value=fake_margin), \
-             patch("src.screener.fetch_active_cb_map", return_value={}):
+             patch("src.screener.fetch_active_cb_map", return_value={}), \
+             patch("src.screener.fetch_quarterly_financials", return_value={"available": False}):
             enrich_top_candidates_with_brokers(_MockStage2DB(), cands, top_n=1)
         self.assertTrue(cands[0]["margin_summary"]["available"])
         self.assertIn("✨5D資減", cands[0]["stage2_tags"])
@@ -2534,6 +2535,126 @@ class TestEliteCalibration(unittest.TestCase):
                 0,
                 msg=f"CLI failed: {' '.join(cmd)}\nstdout={proc.stdout}\nstderr={proc.stderr}",
             )
+
+    def test_finmind_quarterly_margin_guard_and_cache(self) -> None:
+        from src.collector import evaluate_quarterly_margin_trend
+        from src.db import ChipDatabase
+        from src.reporter import ChipReporter
+
+        # 1) Revenue YoY +22% vs GM -2.2pp MUST trigger danger profit divergence
+        qs_div = [
+            {"date": "2026-03-31", "quarter": "2026Q1", "gross_margin_pct": 25.0, "operating_margin_pct": 12.0, "eps": 2.1},
+            {"date": "2026-06-30", "quarter": "2026Q2", "gross_margin_pct": 26.0, "operating_margin_pct": 13.0, "eps": 2.4},
+            {"date": "2026-09-30", "quarter": "2026Q3", "gross_margin_pct": 23.8, "operating_margin_pct": 10.5, "eps": 1.9},
+        ]
+        ev_div = evaluate_quarterly_margin_trend(qs_div, rev_yoy=22.0)
+        self.assertTrue(ev_div["profit_divergence_warn"])
+        self.assertEqual(ev_div["tone"], "danger")
+        self.assertEqual(ev_div["tag"], "🚨營收獲利背離")
+
+        # 2) Consecutive 2-quarter GM decline MUST trigger warn even without rev_yoy
+        qs_drop2 = [
+            {"date": "2026-03-31", "quarter": "2026Q1", "gross_margin_pct": 28.0, "operating_margin_pct": 15.0, "eps": 2.5},
+            {"date": "2026-06-30", "quarter": "2026Q2", "gross_margin_pct": 26.5, "operating_margin_pct": 13.5, "eps": 2.2},
+            {"date": "2026-09-30", "quarter": "2026Q3", "gross_margin_pct": 25.5, "operating_margin_pct": 12.0, "eps": 2.0},
+        ]
+        ev_drop2 = evaluate_quarterly_margin_trend(qs_drop2)
+        self.assertTrue(ev_drop2["profit_divergence_warn"])
+        self.assertEqual(ev_drop2["gm_streak_down"], 2)
+        self.assertEqual(ev_drop2["tone"], "warn")
+
+        # 3) Improving gross + operating margin with positive EPS -> bull
+        qs_bull = [
+            {"date": "2026-06-30", "quarter": "2026Q2", "gross_margin_pct": 24.0, "operating_margin_pct": 12.0, "eps": 2.1},
+            {"date": "2026-09-30", "quarter": "2026Q3", "gross_margin_pct": 25.9, "operating_margin_pct": 15.1, "eps": 3.27},
+        ]
+        ev_bull = evaluate_quarterly_margin_trend(qs_bull)
+        self.assertTrue(ev_bull["three_rates_improving"])
+        self.assertEqual(ev_bull["tone"], "bull")
+        self.assertEqual(ev_bull["tag"], "💎三率改善")
+
+        # 4) Empty input stays unavailable (never fakes 0%)
+        self.assertFalse(evaluate_quarterly_margin_trend([])["available"])
+
+        # 5) 30-day SQLite cache round-trip
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            db = ChipDatabase(db_path=str(Path(tmp) / "qf.db"))
+            db.save_quarterly_financials_cache("2301", {"quarters": qs_bull, "source": "finmind"})
+            cached = db.get_quarterly_financials_cache("2301", ttl_days=30)
+            self.assertIsNotNone(cached)
+            self.assertEqual(cached["quarters"][-1]["quarter"], "2026Q3")
+
+        # 6) Reporter prompt & 0-token fallback include Fact-vs-Inference + Bull-vs-Bear debate
+        rep = ChipReporter(key_path="", ai_policy="local")
+        sample_metrics = {
+            "stock_id": "2301",
+            "stock_name": "光寶科",
+            "trade_date": "2026-12-24",
+            "reference_price": 215.0,
+            "institutional_summary": {"foreign_buy_net": 1000, "investment_trust_net": 200, "dealer_net": 0, "institutional_total_net": 1200},
+            "margin_summary": {"margin_diff": -300, "margin_balance": 10000, "short_margin_ratio": 5.0},
+            "quarterly_financials": ev_div,
+            "windows_metrics": {1: {"vwap_buy_cost": 214.0, "bias_pct": 0.4, "top_buyers": [], "top_sellers": []}, 5: {"vwap_buy_cost": 210.0, "bias_pct": 2.3, "top_buyers": [], "top_sellers": []}},
+        }
+        prompt_daily = rep.build_prompt(sample_metrics, mode="daily")
+        prompt_weekly = rep.build_prompt(sample_metrics, mode="weekly")
+        fb_daily = rep._generate_fallback_markdown(sample_metrics, mode="daily")
+        self.assertIn("多空強制辯論", prompt_daily)
+        self.assertIn("嚴格區分【客觀事實", prompt_daily)
+        self.assertIn("多空強制辯論", prompt_weekly)
+        self.assertIn("季報毛利/營益/EPS=", prompt_daily)
+        self.assertIn("多空強制辯論", fb_daily)
+        self.assertIn("營收獲利背離", fb_daily)
+
+    def test_earnings_call_diff_cli_and_monthly_github_radar(self) -> None:
+        import io
+        from scripts.earnings_call_diff import main as ec_main
+        import run_monthly_health_check as mhc
+
+        # 1) On-demand earnings call diff CLI (offline --no-ai mode)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            tp = Path(tmp)
+            q2 = tp / "q2.md"
+            q3 = tp / "q3.md"
+            out_dir = tp / "out"
+            q2.write_text("毛利率目標維持 26%~27%\n展望下半年 AI 伺服器拉貨強勁\n資本支出預計 50 億元\n", encoding="utf-8")
+            q3.write_text("毛利率受匯率壓力影響降至 24.5%\n存貨調整已近尾聲\n", encoding="utf-8")
+            rc = ec_main(["--stock", "2301", "--prev", str(q2), "--curr", str(q3), "--prev-label", "2026Q2", "--curr-label", "2026Q3", "--out-dir", str(out_dir), "--no-ai"])
+            self.assertEqual(rc, 0)
+            mds = list(out_dir.glob("diff_2301_*.md"))
+            htmls = list(out_dir.glob("diff_2301_*.html"))
+            self.assertEqual(len(mds), 1)
+            self.assertEqual(len(htmls), 1)
+            md_txt = mds[0].read_text(encoding="utf-8")
+            self.assertIn("2026Q2", md_txt)
+            self.assertIn("本季未再提", md_txt)
+            self.assertIn("籌碼與季報交叉背景", md_txt)
+
+        # 2) Monthly GitHub ecosystem radar (mocked OK + spam filter + outage returns WARN, never FAIL)
+        class _FakeResp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def _fake_urlopen(req, timeout=12):
+            u = req.full_url if hasattr(req, "full_url") else str(req)
+            if "/releases/latest" in u:
+                return _FakeResp(json.dumps({"tag_name": "v2.0.0", "published_at": "2026-12-20T00:00:00Z"}).encode("utf-8"))
+            if "/search/repositories" in u:
+                return _FakeResp(json.dumps({"items": [
+                    {"full_name": "spam/crypto-bot", "stargazers_count": 9999, "description": "binance trading bot", "html_url": "https://github.com/spam/crypto-bot"},
+                    {"full_name": "reputable/tw-fin", "stargazers_count": 1200, "description": "Taiwan stock earnings research", "html_url": "https://github.com/reputable/tw-fin"},
+                ]}).encode("utf-8"))
+            return _FakeResp(json.dumps({"stargazers_count": 3000, "pushed_at": "2026-12-25T00:00:00Z"}).encode("utf-8"))
+
+        with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            res_ok = mhc.check_github_ecosystem_radar(Path("."), skip_live=False)
+        self.assertEqual(res_ok["status"], "PASS")
+        self.assertTrue(any("reputable/tw-fin" in d for d in res_ok["details"]))
+        self.assertFalse(any("crypto-bot" in d for d in res_ok["details"]))
+
+        with patch("urllib.request.urlopen", side_effect=OSError("rate limited")):
+            res_down = mhc.check_github_ecosystem_radar(Path("."), skip_live=False)
+        self.assertEqual(res_down["status"], "WARN")
 
 
 if __name__ == "__main__":

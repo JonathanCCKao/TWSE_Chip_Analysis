@@ -2152,6 +2152,42 @@ class ChipReporter:
                 )
                 if cw_alerts else ""
             )
+            qf_fb = metrics.get("quarterly_financials", {}) or {}
+            qf_fb_line = (
+                f"\n* **📊 季報毛利／營益／EPS（事實）**：{qf_fb.get('compact_text', '')}"
+                + (f" — **{qf_fb.get('tag', '')}** {qf_fb.get('alert_text', '')}" if qf_fb.get("tag") else "")
+                if qf_fb.get("available") else ""
+            )
+            bull_facts: List[str] = []
+            bear_facts: List[str] = []
+            if total_net > 0:
+                bull_facts.append(f"三大法人合計買超 {total_net:+,} 張")
+            elif total_net < 0:
+                bear_facts.append(f"三大法人合計賣超 {total_net:+,} 張")
+            if m_diff < 0:
+                bull_facts.append(f"融資減 {m_diff:,} 張（籌碼趨穩）")
+            elif m_diff > 0:
+                bear_facts.append(f"融資增 {m_diff:+,} 張（留意浮額）")
+            if qf_fb.get("available"):
+                if qf_fb.get("profit_divergence_warn"):
+                    bear_facts.append(f"季報防雷：{qf_fb.get('alert_text', qf_fb.get('compact_text', ''))}")
+                elif qf_fb.get("three_rates_improving"):
+                    bull_facts.append(f"季報三率改善（{qf_fb.get('compact_text', '')}）")
+            if cb_sum.get("has_active_cb") and cb_sum.get("status_code") in ("arbitrage_pressure", "new_cb_underwater"):
+                bear_facts.append(f"CB 壓盤風險：{cb_sum.get('tag', '')}")
+            if etf_reb.get("is_in_rebalance_window"):
+                bear_facts.append("正值 ETF 換股過渡窗，留意機械式波動")
+            if spo_fb.get("is_sell_pressure_guard"):
+                bear_facts.append("現增股折價上市賣壓警戒")
+            if dt_names:
+                bear_facts.append(f"隔日沖／短線量化席位介入（{'、'.join(dt_names[:2])}）")
+            bull_debate_txt = "；".join(bull_facts) if bull_facts else "短線缺乏顯著多方量化共鳴"
+            bear_debate_txt = "；".join(bear_facts) if bear_facts else "目前未觸發 CB／現增／毛利背離等重大反證"
+            debate_verdict = (
+                "空方反證具實體殺傷力，嚴守防守價勿追高"
+                if len(bear_facts) > len(bull_facts)
+                else ("多方證據略占優，但仍須尊重反證嚴設停損" if bull_facts else "多空證據均衡，維持區間觀察")
+            )
 
             return f"""# 【{stock_label}】籌碼主力當日戰術快報
 
@@ -2164,7 +2200,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{cw_fb_line}
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{qf_fb_line}{cw_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2182,6 +2218,13 @@ class ChipReporter:
   * **5 日主力成本 (VWAP)**：{fmt_price(vwap_5)} 元 (現價乖離 {bias_5:+.2f}%)
 * **當日權威財經焦點 (MoneyDJ ✕ 鉅亨網 Top 5)**：
 {news_md_lines}
+
+---
+
+### 🥊 多空強制辯論（客觀事實 vs 致命反證）
+* **🔴 多方最強論點（客觀事實）**：{bull_debate_txt}
+* **🟢 空方最致命反證（客觀事實）**：{bear_debate_txt}
+* **⚖️ 勝出結論（AI／量化推論）**：{debate_verdict}
 
 ---
 
@@ -2949,6 +2992,11 @@ class ChipReporter:
         dt_str = f"{dt_ratio:.1f}% ({dt_info.get('day_trade_lots', 0):,}張)" if dt_ratio is not None else "—"
         rev_info = metrics.get("revenue_summary", {}) or {}
         rev_str = f"{rev_info.get('rev_month', '')} YoY {rev_info.get('rev_yoy', 0):+.1f}% / MoM {rev_info.get('rev_mom', 0):+.1f}%" if rev_info.get("rev_month") else "—"
+        qf_info = metrics.get("quarterly_financials", {}) or {}
+        qf_str = qf_info.get("compact_text") or "—"
+        if qf_info.get("tag"):
+            qf_str = f"{qf_str} · {qf_info['tag']}"
+        qf_cls = "val-green" if qf_info.get("tone") in ("danger", "warn") else ("val-red" if qf_info.get("tone") == "bull" else "")
 
         card_tech = f"""
             <div class="radar-card">
@@ -2969,6 +3017,10 @@ class ChipReporter:
                     <div class="radar-item">
                         <div class="radar-label">最新月營收動能</div>
                         <div class="radar-val" style="font-size:0.83rem;">{rev_str}</div>
+                    </div>
+                    <div class="radar-item">
+                        <div class="radar-label">最新季毛利／營益／EPS</div>
+                        <div class="radar-val {qf_cls}" style="font-size:0.8rem;">{qf_str}</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">60MA (季線生命線)</div>
@@ -3441,6 +3493,11 @@ class ChipReporter:
         dt_prompt = f"{dt_info.get('day_trade_ratio'):.1f}%({dt_info.get('day_trade_lots', 0):,}張)" if dt_info.get("day_trade_ratio") is not None else "N/A"
         rev_info = metrics.get("revenue_summary", {}) or {}
         rev_prompt = f"{rev_info.get('rev_month','')} YoY {rev_info.get('rev_yoy',0):+.1f}%/MoM {rev_info.get('rev_mom',0):+.1f}%" if rev_info.get("rev_month") else "N/A"
+        qf_info = metrics.get("quarterly_financials", {}) or {}
+        if qf_info.get("available"):
+            qf_prompt = qf_info.get("compact_text", "") + (f" ({qf_info.get('tag')}: {qf_info.get('alert_text')})" if qf_info.get("tag") else "")
+        else:
+            qf_prompt = "暫無季報資料"
         inst_trend_prompt = f"外資連{inst.get('foreign_streak', 0):+d}日(5D:{inst.get('foreign_5d', 0):+,}/20D:{inst.get('foreign_20d', 0):+,}) | 投信連{inst.get('trust_streak', 0):+d}日(5D:{inst.get('trust_5d', 0):+,}/20D:{inst.get('trust_20d', 0):+,})"
 
         gov_disc = metrics.get("gov_discretionary_summary", {}) or {}
@@ -3495,7 +3552,7 @@ class ChipReporter:
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
-- 技術與基本面: {tech_desc} | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 60D籌碼密集峰(POC)={prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元(佔比{prof.get('poc_volume_ratio', 0)}%)
+- 技術與基本面: {tech_desc} | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 季報毛利/營益/EPS={qf_prompt} | 60D籌碼密集峰(POC)={prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元(佔比{prof.get('poc_volume_ratio', 0)}%)
 - 🔥量比價先行偵測: {ign_prompt}
 - ⚠️系統宏觀與大戶校正警示: {'; '.join(macro_signals[:6]) if macro_signals else '中性'}
 - ⏳資料新鮮度提醒: {warnings_line}
@@ -3506,10 +3563,14 @@ class ChipReporter:
 - 📰當日Top5權威財經新聞: {news_summary}
 - 💡消息✕籌碼共振檢驗: {res_summary}
 
-請以台股實戰操盤手視角輸出精煉 Markdown (320~450字):
+請以台股實戰操盤手視角輸出精煉 Markdown (380~520字)，並嚴格區分【客觀事實（官方財報／營收／分點與資券數據）】與【AI 推論】，不得將推測寫成已知事實:
 1. **當日多空動態與技術/籌碼共振**(須與上方系統判定一致；若正值 ETF 換股／權重調整窗口，須明確區分投信買賣超是『規則性調權重』還是『基本面看多／看空』，並給出調整期前後的操作因應)
 2. **關鍵分點、1年認證波段高手、官股代操與新聞催化劑交叉驗證**(點名1年回測高手歷史勝率與近5日動作，剖析八大官股逆勢/調節態度與委外代操席位囤貨或結算動向，並檢驗當日Top5新聞屬利多真吸籌、利多出盡逢高調節或利空測試洗盤)
-3. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議)
+3. **🥊 多空強制辯論（Bull vs Bear）**：
+   - `🔴 多方最強論點`（僅限引用實際集保／分點／均線／毛利率事實）
+   - `🟢 空方最致命反證`（強制逐一檢視 CB 券償、賣頂高手出貨、季毛利率連降或背離、ETF 換股失真、現增折價賣壓、隔日沖）
+   - `⚖️ 勝出結論`（明示此為 AI 推論）
+4. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議)
 """
 
         else:  # weekly (矩陣式壓縮 Prompt，省下 50% Input Token)
@@ -3533,7 +3594,7 @@ class ChipReporter:
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
-- 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
+- 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 季報毛利/營益/EPS={qf_prompt} | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
 - 🔥量比價先行偵測: {ign_prompt}
 - ⏳資料新鮮度提醒: {warnings_line}
 - 🔒長線囤貨大戶(120~240D): {hoarders_summary}
@@ -3545,11 +3606,12 @@ class ChipReporter:
 [全週期主力成本與集中度矩陣]
 {matrix_md}
 
-請以機構籌碼分析師視角輸出結構化 Markdown 週報 (650~850字):
+請以機構籌碼分析師視角輸出結構化 Markdown 週報 (700~920字)，並嚴格區分【客觀事實（官方財報／數據）】與【AI 推論】:
 1. **集保大戶週趨勢與融資對沖結構驗證**
 2. **多週期主力成本階梯(20/60/120/240D VWAP) ✕ 60日籌碼峰(POC)支撐壓力位階**
 3. **關鍵分點深度解析 ✕ 官股代操動態 ✕ 本週Top5權威財經新聞交叉驗證(長線囤貨大戶鎖碼底氣、八大官股護盤/提款訊號、委外代操長線鎖碼、1年歷史認證波段高手最新動向與消息面共振/背離檢驗)**
-4. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名並推演後續走勢與進出場建議；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
+4. **🥊 多空強制辯論（Bull vs Bear）**：列出 `🔴 多方最強論點`、`🟢 空方最致命反證`（CB 券償、季毛利率背離／連降、賣頂高手、ETF 換股、現增折價）與 `⚖️ 勝出結論`
+5. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名並推演後續走勢與進出場建議；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
 """
 
     def generate_report(

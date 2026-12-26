@@ -19,6 +19,7 @@ from src.collector import (
     fetch_sbl_trading,
     fetch_day_trading_ratio,
     fetch_monthly_revenue,
+    fetch_quarterly_financials,
     fetch_shareholding_dispersion,
     fetch_volume_profile_and_fundamentals,
     fetch_authoritative_financial_news,
@@ -199,6 +200,12 @@ def run(
             sbl_data = fetch_sbl_trading(stock_id, trade_date=anchor_date)
             day_trade_data = fetch_day_trading_ratio(stock_id, trade_date=anchor_date)
             revenue_data = fetch_monthly_revenue(stock_id)
+            quarterly_fin = fetch_quarterly_financials(
+                stock_id,
+                db=db,
+                force_refresh=force_refresh,
+                rev_yoy=(revenue_data or {}).get("rev_yoy"),
+            )
             disp_data = fetch_shareholding_dispersion(stock_id, db=db, force_refresh=force_refresh)
             profile_data = fetch_volume_profile_and_fundamentals(stock_id, anchor_date=anchor_date)
 
@@ -237,6 +244,7 @@ def run(
                 revenue_data=revenue_data,
                 dispersion_data=disp_data,
                 profile_data=profile_data,
+                quarterly_financials=quarterly_fin,
                 force_rebuild_backtest=(force_refresh or mode == "weekly"),
             )
             metrics["stock_name"] = stock_name

@@ -1462,6 +1462,7 @@ class QuantEngine:
         revenue_data: Optional[Dict[str, Any]] = None,
         dispersion_data: Optional[Dict[str, Any]] = None,
         profile_data: Optional[Dict[str, Any]] = None,
+        quarterly_financials: Optional[Dict[str, Any]] = None,
         force_rebuild_backtest: bool = False,
     ) -> Dict[str, Any]:
         """
@@ -1478,6 +1479,7 @@ class QuantEngine:
             "sbl_summary": sbl_data or {},
             "day_trade_summary": day_trade_data or {},
             "revenue_summary": revenue_data or {},
+            "quarterly_financials": quarterly_financials or {},
             "dispersion_summary": dispersion_data or {},
             "profile_summary": profile_data or {},
             "etf_rebalance_summary": {},
@@ -1488,6 +1490,17 @@ class QuantEngine:
         }
 
         # 1. 以 1 日分點資料日期作為基準日 (Anchor Date)，驗證跨來源資料新鮮度
+        qf_info = quarterly_financials or {}
+        if qf_info.get("available"):
+            if qf_info.get("profit_divergence_warn"):
+                analysis_result["macro_signals"].append(
+                    f"🚨 【季報獲利／毛利防雷】{qf_info.get('alert_text', '')}（{qf_info.get('compact_text', '')}）"
+                )
+            elif qf_info.get("three_rates_improving"):
+                analysis_result["macro_signals"].append(
+                    f"💎 【季報三率改善】{qf_info.get('compact_text', '')}"
+                )
+
         day1_summary = self.db.get_period_summary(stock_id, 1, trade_date)
         anchor_date = trade_date
         if day1_summary:

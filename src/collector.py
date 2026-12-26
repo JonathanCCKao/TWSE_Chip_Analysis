@@ -1869,3 +1869,229 @@ def fetch_authoritative_financial_news(
 
     return final_list
 
+
+def _date_to_quarter_label(iso_date: str) -> str:
+    """Convert quarter-end date `YYYY-MM-DD` to `YYYYQ#` label."""
+    s = str(iso_date or "").strip()
+    if len(s) >= 7 and s[4] == "-":
+        yr = s[:4]
+        try:
+            mo = int(s[5:7])
+            q = (mo - 1) // 3 + 1
+            return f"{yr}Q{q}"
+        except ValueError:
+            pass
+    return s
+
+
+def evaluate_quarterly_margin_trend(
+    quarters: List[Dict[str, Any]],
+    rev_yoy: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Pure evaluator for quarterly gross/operating margin trend & revenue-vs-profit divergence."""
+    valid = [q for q in (quarters or []) if isinstance(q, dict) and q.get("date")]
+    valid.sort(key=lambda x: str(x["date"]))
+    if not valid:
+        return {
+            "available": False,
+            "quarters": [],
+            "latest_quarter": "",
+            "gross_margin_pct": None,
+            "operating_margin_pct": None,
+            "eps": None,
+            "gm_qoq_pp": None,
+            "om_qoq_pp": None,
+            "gm_streak_down": 0,
+            "profit_divergence_warn": False,
+            "three_rates_improving": False,
+            "tag": "",
+            "tone": "neutral",
+            "compact_text": "",
+            "alert_text": "",
+        }
+
+    latest = valid[-1]
+    prev = valid[-2] if len(valid) >= 2 else None
+    gm_now = latest.get("gross_margin_pct")
+    om_now = latest.get("operating_margin_pct")
+    eps_now = latest.get("eps")
+    gm_qoq = (
+        round(float(gm_now) - float(prev["gross_margin_pct"]), 2)
+        if (prev is not None and gm_now is not None and prev.get("gross_margin_pct") is not None)
+        else None
+    )
+    om_qoq = (
+        round(float(om_now) - float(prev["operating_margin_pct"]), 2)
+        if (prev is not None and om_now is not None and prev.get("operating_margin_pct") is not None)
+        else None
+    )
+
+    gm_streak_down = 0
+    for i in range(len(valid) - 1, 0, -1):
+        cur_gm = valid[i].get("gross_margin_pct")
+        prv_gm = valid[i - 1].get("gross_margin_pct")
+        if cur_gm is not None and prv_gm is not None and float(cur_gm) < float(prv_gm) - 0.05:
+            gm_streak_down += 1
+        else:
+            break
+
+    rev_div = bool(
+        rev_yoy is not None
+        and float(rev_yoy) >= 10.0
+        and gm_qoq is not None
+        and gm_qoq <= -1.5
+    )
+    profit_div_warn = bool(gm_streak_down >= 2 or rev_div)
+    three_rates_improving = bool(
+        gm_qoq is not None
+        and om_qoq is not None
+        and gm_qoq > 0
+        and om_qoq > 0
+        and (eps_now is None or float(eps_now) > 0)
+    )
+
+    parts = [str(latest.get("quarter") or _date_to_quarter_label(str(latest["date"])))]
+    if gm_now is not None:
+        qoq_txt = f"({gm_qoq:+.1f}pp)" if gm_qoq is not None else ""
+        parts.append(f"毛利{float(gm_now):.1f}%{qoq_txt}")
+    if om_now is not None:
+        parts.append(f"營益{float(om_now):.1f}%")
+    if eps_now is not None:
+        parts.append(f"EPS {float(eps_now):.2f}")
+    compact_text = " ".join(parts)
+
+    tag = ""
+    tone = "neutral"
+    alert_text = ""
+    if rev_div:
+        tag = "🚨營收獲利背離"
+        tone = "danger"
+        alert_text = f"月營收高成長(YoY {float(rev_yoy):+.1f}%)但季毛利率下滑 {gm_qoq:+.1f}pp，提防增收不增利"
+    elif gm_streak_down >= 2:
+        tag = f"⚠️毛利連{gm_streak_down}季下滑"
+        tone = "warn"
+        alert_text = f"季毛利率連 {gm_streak_down} 季走滑（最新季變動 {gm_qoq:+.1f}pp），留意獲利壓縮風險"
+    elif three_rates_improving:
+        tag = "💎三率改善"
+        tone = "bull"
+        alert_text = f"季毛利率({gm_qoq:+.1f}pp)與營益率({om_qoq:+.1f}pp)同步回升"
+
+    return {
+        "available": True,
+        "quarters": valid[-6:],
+        "latest_quarter": str(latest.get("quarter") or _date_to_quarter_label(str(latest["date"]))),
+        "latest_date": str(latest["date"]),
+        "gross_margin_pct": round(float(gm_now), 2) if gm_now is not None else None,
+        "operating_margin_pct": round(float(om_now), 2) if om_now is not None else None,
+        "eps": round(float(eps_now), 2) if eps_now is not None else None,
+        "gm_qoq_pp": gm_qoq,
+        "om_qoq_pp": om_qoq,
+        "gm_streak_down": gm_streak_down,
+        "profit_divergence_warn": profit_div_warn,
+        "three_rates_improving": three_rates_improving,
+        "tag": tag,
+        "tone": tone,
+        "compact_text": compact_text,
+        "alert_text": alert_text,
+    }
+
+
+def fetch_quarterly_financials(
+    stock_id: str,
+    db: Any = None,
+    ttl_days: int = 30,
+    force_refresh: bool = False,
+    rev_yoy: Optional[float] = None,
+    timeout: int = 12,
+) -> Dict[str, Any]:
+    """Fetch quarterly gross margin / operating margin / EPS from FinMind free REST API with 30-day SQLite cache."""
+    import os
+
+    sid = str(stock_id or "").strip()
+    if not sid:
+        return {"available": False, "reason": "empty_stock_id"}
+
+    if db is not None and not force_refresh and hasattr(db, "get_quarterly_financials_cache"):
+        try:
+            cached = db.get_quarterly_financials_cache(sid, ttl_days=ttl_days)
+            if cached and isinstance(cached.get("quarters"), list) and cached["quarters"]:
+                ev = evaluate_quarterly_margin_trend(cached["quarters"], rev_yoy=rev_yoy)
+                ev["source"] = "cache"
+                return ev
+        except Exception as exc:
+            logger.debug(f"讀取季財報快取失敗 ({sid}): {exc}")
+
+    start_date = (datetime.now(_TW_TZ).date() - timedelta(days=730)).strftime("%Y-%m-%d")
+    url = (
+        "https://api.finmindtrade.com/api/v4/data"
+        f"?dataset=TaiwanStockFinancialStatements&data_id={sid}&start_date={start_date}"
+    )
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    fm_tok = (os.environ.get("FINMIND_TOKEN") or "").strip()
+    if fm_tok:
+        headers["Authorization"] = f"Bearer {fm_tok}"
+
+    try:
+        resp = _safe_get(url, headers=headers, timeout=timeout, retries=1)
+        if not resp or resp.status_code != 200:
+            code_txt = f"HTTP {resp.status_code}" if resp is not None else "no_response"
+            return {"available": False, "reason": code_txt}
+        payload = resp.json()
+        if payload.get("status") != 200 or not isinstance(payload.get("data"), list):
+            return {"available": False, "reason": str(payload.get("msg") or "invalid_payload")}
+        rows = payload["data"]
+        if not rows:
+            return {"available": False, "reason": "empty_data"}
+
+        by_date: Dict[str, Dict[str, float]] = {}
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            d_str = str(r.get("date") or "").strip()[:10]
+            t_str = str(r.get("type") or "").strip()
+            if not d_str or t_str not in ("Revenue", "GrossProfit", "OperatingIncome", "IncomeAfterTaxes", "EPS"):
+                continue
+            try:
+                val = float(r.get("value"))
+            except (TypeError, ValueError):
+                continue
+            by_date.setdefault(d_str, {})[t_str] = val
+
+        quarters: List[Dict[str, Any]] = []
+        for d_str in sorted(by_date.keys())[-6:]:
+            bucket = by_date[d_str]
+            rev = bucket.get("Revenue")
+            gp = bucket.get("GrossProfit")
+            op = bucket.get("OperatingIncome")
+            ni = bucket.get("IncomeAfterTaxes")
+            eps = bucket.get("EPS")
+            gm_pct = round(gp / rev * 100.0, 2) if (rev and rev > 0 and gp is not None) else None
+            om_pct = round(op / rev * 100.0, 2) if (rev and rev > 0 and op is not None) else None
+            quarters.append({
+                "date": d_str,
+                "quarter": _date_to_quarter_label(d_str),
+                "revenue": rev,
+                "gross_profit": gp,
+                "operating_income": op,
+                "net_income": ni,
+                "gross_margin_pct": gm_pct,
+                "operating_margin_pct": om_pct,
+                "eps": round(eps, 2) if eps is not None else None,
+            })
+
+        if not quarters:
+            return {"available": False, "reason": "no_parsed_quarters"}
+
+        ev = evaluate_quarterly_margin_trend(quarters, rev_yoy=rev_yoy)
+        ev["source"] = "finmind"
+        if db is not None and hasattr(db, "save_quarterly_financials_cache"):
+            try:
+                db.save_quarterly_financials_cache(sid, {"quarters": quarters, "source": "finmind"})
+            except Exception as exc:
+                logger.debug(f"寫入季財報快取失敗 ({sid}): {exc}")
+        return ev
+    except Exception as exc:
+        logger.debug(f"FinMind 季財報抓取失敗 ({sid}): {exc}")
+        return {"available": False, "reason": str(exc)}
+
+

@@ -83,7 +83,8 @@
 │   ├── custom_key_brokers.json      # 各股關鍵大戶與買賣警示規則
 │   └── broker_tags.json / tw_stock_map.json / company_geo_map.json
 ├── scripts/
-│   └── sanity_gate.py               # 4 道真實世界驗收關卡（交接檔/分布/文件SSOT/隱私掃描）
+│   ├── sanity_gate.py               # 4 道真實世界驗收關卡（交接檔/分布/文件SSOT/隱私掃描）
+│   └── earnings_call_diff.py        # 按需法說會兩季對照工具（markitdown + 籌碼交叉驗證）
 ├── tests/
 │   ├── test_elite_calibration.py    # 策略三、盤中報價、CB/TWSE/TDCC/DATA_GATE 測試
 │   └── test_mailer_e2e.py           # Email 專信、篩選、去重與 E2E 測試
@@ -98,7 +99,7 @@
 ## 本地執行與驗證
 
 ```powershell
-# 執行全部單元測試與 4 道真實世界驗收關卡
+# 執行全部單元測試與 4 道真實世界驗收關卡（內含 FinMind 季毛利率防雷、多空強制辯論、法說對照與月度 GitHub 巡檢）
 python -m unittest discover -s tests -v
 python scripts/sanity_gate.py
 

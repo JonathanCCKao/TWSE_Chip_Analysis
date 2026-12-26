@@ -246,6 +246,15 @@ class ChipDatabase:
                 cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN tiers_json TEXT DEFAULT '';")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tdcc_hist_stock_date ON tdcc_weekly_history (stock_id, week_date DESC);")
 
+            # 13. 季財報毛利率／營益率／EPS 快取表 (FinMind 免費 API，30 天快取)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quarterly_financials_cache (
+                stock_id          TEXT PRIMARY KEY,
+                financials_json   TEXT NOT NULL,
+                updated_at        TEXT NOT NULL
+            );
+            """)
+
             conn.commit()
 
     def save_period_data(self, period_data: Dict[str, Any]):
@@ -1181,6 +1190,40 @@ class ChipDatabase:
                 (limit,),
             ).fetchall()
         return [str(r["week_date"]) for r in reversed(rows) if r["week_date"]]
+
+    def save_quarterly_financials_cache(self, stock_id: str, payload: Dict[str, Any]) -> None:
+        """儲存個股季財報快取（一律採 UTC+8 時間戳記）"""
+        now_str = datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        with self.get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO quarterly_financials_cache (stock_id, financials_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(stock_id) DO UPDATE SET
+                    financials_json = excluded.financials_json,
+                    updated_at = excluded.updated_at
+                """,
+                (str(stock_id), json.dumps(payload, ensure_ascii=False), now_str),
+            )
+            conn.commit()
+
+    def get_quarterly_financials_cache(self, stock_id: str, ttl_days: int = 30) -> Optional[Dict[str, Any]]:
+        """讀取未過期的季財報快取；若過期或不存在則回傳 None"""
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT financials_json, updated_at FROM quarterly_financials_cache WHERE stock_id = ?",
+                (str(stock_id),),
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            updated_dt = datetime.strptime(str(row["updated_at"])[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=TW_TZ)
+            if (datetime.now(TW_TZ) - updated_dt).days > int(ttl_days):
+                return None
+            data = json.loads(row["financials_json"])
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
 
 
 

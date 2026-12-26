@@ -28,6 +28,7 @@ from src.collector import (
     fetch_historical_range_brokers,
     fetch_institutional_investors,
     fetch_margin_trading,
+    fetch_quarterly_financials,
     _fetch_dispersion_norway,
 )
 from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
@@ -1142,6 +1143,23 @@ def enrich_top_candidates_with_brokers(
             delta_score += float(ce["spo"]["score_penalty"])
         except Exception as exc:
             logger.warning(f"Stage2 統一籌碼事件檢核失敗 ({sid}): {exc}")
+
+        try:
+            qf = fetch_quarterly_financials(sid, db=db, rev_yoy=it.get("rev_yoy"))
+            it["quarterly_financials"] = qf
+            if qf.get("available"):
+                if qf.get("profit_divergence_warn"):
+                    if qf.get("tag") and qf["tag"] not in tags:
+                        tags.append(qf["tag"])
+                    details.append(qf["compact_text"])
+                    delta_score -= 4.0
+                elif qf.get("three_rates_improving"):
+                    if qf.get("tag") and qf["tag"] not in tags:
+                        tags.append(qf["tag"])
+                    details.append(qf["compact_text"])
+                    delta_score += 3.0
+        except Exception as exc:
+            logger.debug(f"Stage2 季財報毛利防雷略過 ({sid}): {exc}")
 
         it["stage2_tags"] = tags
         it["stage2_detail"] = " ｜ ".join(details)

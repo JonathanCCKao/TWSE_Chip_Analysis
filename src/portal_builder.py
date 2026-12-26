@@ -734,6 +734,7 @@ def build_portal_html(root: Path) -> str:
         <h1>📊 台股籌碼戰報總覽</h1>
         <div class="header-actions">
           <a class="arch-link" href="docs/architecture.html">🗺️ 系統運作架構圖</a>
+          <span class="status-pill">🕒 最後更新：{html.escape(built_at)} (UTC+8)</span>
           <span class="status-pill">最新報表：{html.escape(latest_overall)}</span>
         </div>
       </div>
@@ -758,7 +759,7 @@ def build_portal_html(root: Path) -> str:
   </main>
 
   <footer class="wrap">
-    更新時間：{html.escape(built_at)} (TW) ｜ TWSE Chip Strategy Agent
+    最後更新：{html.escape(built_at)} (UTC+8) ｜ TWSE Chip Strategy Agent
   </footer>
 
   <script>

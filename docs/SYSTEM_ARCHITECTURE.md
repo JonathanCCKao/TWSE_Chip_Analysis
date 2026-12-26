@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-25**（對應主線 `b68e30e`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-26 16:35 (UTC+8)**（對應主線 `34438bb`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -17,6 +17,7 @@ flowchart TD
         S4["證交所 publicForm API (上市櫃現增 SPO)"]
         S5["etfinfo.tw 成分股快照 (21檔 ETF 雙軌比對)"]
         S6["Gmail 富邦成交信 (trade_mail_sync -> 私密 Drive)"]
+        S7["FinMind 免費 API (季毛利/營益/EPS 30天快取)"]
     end
 
     subgraph L2["第二層：上游全市場選股引擎"]
@@ -29,6 +30,7 @@ flowchart TD
         G2["統一籌碼事件雷達 (src/chip_events.py: SPO x ETF雙軌 x CB)"]
         G3["CB 可轉債主檔與快取 (src/cb_tracker.py)"]
         G4["出貨前品質閘門 (DATA_GATE: 價/CB/TDCC/0050新鮮度)"]
+        G5["CI 品質閘門 (ci_gate.yml + sanity_gate.py)"]
     end
 
     subgraph L4["第四層：統一 4 區段單一事實來源樞紐"]
@@ -45,10 +47,13 @@ flowchart TD
         OUT3["盤中 LINE 雙卡 Carousel (run_intraday_line.py)"]
         OUT4["4 區段盤後雷達 (run_postmarket_radar.py)"]
         OUT5["GitHub Pages 總覽入口 (index.html + portal_builder.py)"]
+        OUT6["按需法說兩季對照 (scripts/earnings_call_diff.py)"]
     end
 
     S1 --> STR2
     S1 --> STR3
+    S7 --> STR2
+    S7 --> OUT1
     S2 --> STR2
     S2 --> STR3
     S3 --> STR2
@@ -110,7 +115,7 @@ flowchart LR
     M2 --> M3["平日 13:32 (收盤 postclose)"]
     M3 --> M4["平日 21:45 (盤後主流程 daily)"]
     M4 --> M5["每週六 10:00 (潛力股週報 weekly)"]
-    M5 --> M6["每月 1-7 日 (神算校準 + 全專案健檢)"]
+    M5 --> M6["每月 1-7 日 (神算校準 + 全專案健檢 + GitHub 工具巡檢)"]
 
     classDef lineNode fill:#dcfce7,stroke:#16a34a,stroke-width:2px;
     classDef dailyNode fill:#dbeafe,stroke:#2563eb,stroke-width:2px;

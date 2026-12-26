@@ -147,6 +147,25 @@ def _gate3_doc_and_config_ssot() -> List[str]:
             if needle not in r_txt:
                 errs.append(f"[Gate 3] README.md 漏列 {needle}")
 
+    arch_html = ROOT / "docs/architecture.html"
+    if arch_html.exists():
+        a_txt = arch_html.read_text(encoding="utf-8")
+        if not re.search(r"最後更新：\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", a_txt):
+            errs.append("[Gate 3] docs/architecture.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
+        for needle in ("ci_gate.yml", "sanity_gate.py", "TaiwanStockFinancialStatements", "earnings_call_diff.py", "多空強制辯論"):
+            if needle not in a_txt:
+                errs.append(f"[Gate 3] docs/architecture.html 尚未同步最新模組：{needle}")
+    else:
+        errs.append("[Gate 3] 找不到 docs/architecture.html")
+
+    index_html = ROOT / "index.html"
+    if index_html.exists():
+        idx_txt = index_html.read_text(encoding="utf-8")
+        if not re.search(r"最後更新：\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", idx_txt):
+            errs.append("[Gate 3] index.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
+    else:
+        errs.append("[Gate 3] 找不到 index.html")
+
     return errs
 
 

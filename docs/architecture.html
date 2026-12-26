@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">最後更新：2026-12-25 ｜ 隨程式碼自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-26 16:35 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -466,6 +466,10 @@
                 <div class="node-title">Gmail 富邦成交信 <span class="node-tag">私密</span></div>
                 <div class="node-desc">唯讀解析成交回報，同步至私密 Google Drive</div>
               </button>
+              <button type="button" class="node-card src" data-id="finmind">
+                <div class="node-title">FinMind 免費 API <span class="node-tag">季財報</span></div>
+                <div class="node-desc">近 4 季毛利率／營益率／EPS（30天快取）＋借券備援</div>
+              </button>
             </div>
           </div>
 
@@ -498,7 +502,7 @@
               </button>
               <button type="button" class="node-card guard" data-id="chip_events">
                 <div class="node-title">統一籌碼事件雷達 <span class="node-tag">SPO×ETF×CB</span></div>
-                <div class="node-desc">現增上市折價賣壓保護（-8 分）、21 檔 ETF 新納入／剔除雙軌合併</div>
+                <div class="node-desc">現增折價賣壓（-8 分）、ETF 換股前基準比對＋exiting 過渡出清偵測</div>
               </button>
               <button type="button" class="node-card guard" data-id="cb_tracker">
                 <div class="node-title">CB 可轉債主檔防線 <span class="node-tag">TPEx</span></div>
@@ -507,6 +511,10 @@
               <button type="button" class="node-card guard" data-id="data_gate">
                 <div class="node-title">出貨前品質閘門 <span class="node-tag">DATA_GATE</span></div>
                 <div class="node-desc">產報前強制檢查價/CB/TDCC/0050 新鮮度，絕不靜默偽裝</div>
+              </button>
+              <button type="button" class="node-card guard" data-id="ci_gate">
+                <div class="node-title">CI 品質閘門 &amp; 4 道關卡 <span class="node-tag">ci_gate</span></div>
+                <div class="node-desc">每次 push 自動跑 ruff 致命掃描、70 項測試、輕量環境隔離與 sanity_gate.py</div>
               </button>
             </div>
           </div>
@@ -532,7 +540,7 @@
             <div class="nodes-grid">
               <button type="button" class="node-card out" data-id="strategy1">
                 <div class="node-title">策略一：個股戰術日報 <span class="node-tag">平日 21:45</span></div>
-                <div class="node-desc">多週期分點＋三合一事件看板卡＋Gemini AI 深度診斷</div>
+                <div class="node-desc">多週期分點＋季毛利防雷＋🥊多空強制辯論（事實 vs 推論）</div>
               </button>
               <button type="button" class="node-card out" data-id="mailer">
                 <div class="node-title">獨立專信寄送 <span class="node-tag">Gmail</span></div>
@@ -545,6 +553,10 @@
               <button type="button" class="node-card out" data-id="ctci">
                 <div class="node-title">4 區段盤後雷達 <span class="node-tag">平日 21:45</span></div>
                 <div class="node-desc">夜間深色 LINE 雙卡，複用日報結果並內含 9933 等專屬大戶／CB 警示</div>
+              </button>
+              <button type="button" class="node-card out" data-id="earnings_diff">
+                <div class="node-title">按需法說兩季對照 <span class="node-tag">markitdown</span></div>
+                <div class="node-desc">手動 CLI 比對兩季法說 PDF/MD 口徑變化＋籌碼交叉驗證</div>
               </button>
               <button type="button" class="node-card out" data-id="portal">
                 <div class="node-title">GitHub Pages 入口 <span class="node-tag">Web</span></div>
@@ -603,7 +615,7 @@
         <div class="t-card t-purple">
           <span class="t-time">每月 1~7 日</span>
           <h3>自動校準與健檢</h3>
-          <p>神算名單月度校準＋全專案健檢（測試、資料新鮮度、50% 抽檢）並寄信。</p>
+          <p>神算名單月度校準＋全專案健檢（測試、資料新鮮度、50% 抽檢、GitHub 開源工具生態巡檢）並寄信。</p>
         </div>
       </div>
     </section>
@@ -640,11 +652,11 @@
           </ul>
         </div>
         <div class="g-card dark">
-          <h3>🎫 CB 防線與 DATA_GATE</h3>
+          <h3>🎫 CB／季毛利防雷 &amp; CI 品質閘門</h3>
           <ul>
-            <li>TPEx CB 主檔 3 次重試＋本地快取備援，失敗必顯 <code>⚠️CB資料暫缺</code>（絕不假裝無 CB）。</li>
-            <li>策略三出貨前強制檢核收盤基準日、CB、0050 與集保週期。</li>
-            <li>盤中即時報價失敗時明確顯示 <code>⚠️ 部分報價延遲</code>。</li>
+            <li>TPEx CB 主檔 3 次重試＋快取，失敗必顯 <code>⚠️CB資料暫缺</code>（絕不假裝無 CB）。</li>
+            <li>FinMind 季報防雷：<code>🚨營收獲利背離</code> / <code>⚠️毛利連降</code>（策略二 -4 分、策略一辯論反證）。</li>
+            <li><code>ci_gate.yml</code> + <code>sanity_gate.py</code> 每次 push 自動阻斷致命錯誤與隱私外洩。</li>
           </ul>
         </div>
       </div>
@@ -729,6 +741,20 @@
               <td>同一套 4 區段清單</td>
               <td><strong>高警戒窗才亮 1 行紅字</strong>（平常零噪音）</td>
             </tr>
+            <tr>
+              <td><strong>4 區段盤後雷達</strong><br><span class="insp-code">run_postmarket_radar.py</span></td>
+              <td>晚間 30 秒紅綠燈總控台</td>
+              <td>平日 21:45</td>
+              <td>複用 <code>latest_daily_radar.json</code></td>
+              <td>🔴警戒（ETF剔除／CB券償／現增／隔日沖）🟢轉強 🟡觀察</td>
+            </tr>
+            <tr>
+              <td><strong>按需法說兩季對照</strong><br><span class="insp-code">scripts/earnings_call_diff.py</span></td>
+              <td>拆穿法說會口徑偷轉保守</td>
+              <td>手動／按需執行</td>
+              <td>核心持股法說 PDF/PPTX/MD</td>
+              <td><code>markitdown</code> 轉文字，官方原話 Fact 對照＋籌碼交叉驗證</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -736,7 +762,7 @@
   </main>
 
   <footer>
-    持續維護說明：本頁已綁定專案規範與 <code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-26 16:35 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -789,8 +815,18 @@
           code: "src/trade_mail_sync.py",
           when: "平日 08:30 盤前備援 & 平日 21:45 盤後主流程",
           in: "Gmail IMAP / API（僅讀取富邦成交信件）",
-          rule: "真實張數與成本只寫入私密 Google Drive _private_portfolio/，絕不進 Git。",
+          rule: "真實張數與成本只寫入私密 Google Drive _private_portfolio/，絕不進 Git；缺 state 檔自動防重算。",
           out: "Tier 1 庫存股清單（供 LINE 損益與 4 區段排序）。"
+        },
+        finmind: {
+          kicker: "LAYER 1 ・ 季財報與備援",
+          title: "FinMind 免費 REST API",
+          summary: "補足月營收盲區，取得近 4～6 季毛利率、營益率與 EPS，偵測「增收不增利」地雷。",
+          code: "src/collector.py (fetch_quarterly_financials)",
+          when: "每檔季報 30 天 SQLite 快取（免裝新套件）",
+          in: "TaiwanStockFinancialStatements / TaiwanDailyShortSaleBalances",
+          rule: "月營收 YoY ≥ +10% 但毛利率下滑 ≤ -1.5pp 標記 🚨營收獲利背離；連 2 季下滑標記 ⚠️毛利連降。",
+          out: "chips.db quarterly_financials_cache、策略一卡片／辯論與策略二評分調整。"
         },
         screener: {
           kicker: "LAYER 2 ・ 由股找股",
@@ -825,11 +861,11 @@
         chip_events: {
           kicker: "LAYER 3 ・ 統一事件引擎",
           title: "三合一籌碼干擾事件雷達",
-          summary: "把「ETF 換股、現金增資上市、可轉債 CB」整合成單一資料契約供全站共用。",
-          code: "src/chip_events.py",
+          summary: "把「ETF 換股雙軌（含過渡出清 exiting）、現金增資上市、可轉債 CB」整合成單一契約。",
+          code: "src/chip_events.py / data/etf_rebalance_events.json",
           when: "策略一/二/三產報與 LINE 推播前統一評估",
-          in: "SPO API 快取、Track A 日快照 Diff、Track B 公告預告、CB 狀態",
-          rule: "現增折價 ≥15% 且 -3 ≤ 交易日 ≤ 10 → 扣 -8 分並暫停自動推薦；LINE 僅高警戒窗亮燈。",
+          in: "SPO API 快取、Track A 換股前基準快照 Diff、Track B 公告庫、CB 狀態",
+          rule: "現增折價 ≥15% 扣 -8 分；ETF 剔除／過渡出清中（如 00919 剔除 2618）於盤後雷達亮 🔴警戒。",
           out: "compact_badges、line_alert_text、skip_auto_pick 與 AI 摘要。"
         },
         cb_tracker: {
@@ -852,6 +888,16 @@
           rule: "異常必寫入 Log 並在 HTML 頂部掛出紅／黃警示橫幅。",
           out: "data_quality 狀態 JSON 與報告頂部橫幅。"
         },
+        ci_gate: {
+          kicker: "LAYER 3 ・ 永久防線",
+          title: "CI 品質閘門 & 4 道真實世界關卡",
+          summary: "把純文字規範升級為每次 push 自動阻斷的程式防線，防止低級錯誤再溜上線。",
+          code: ".github/workflows/ci_gate.yml / scripts/sanity_gate.py",
+          when: "每次 git push / PR 自動執行兩條獨立雲端 Job",
+          in: "全專案 Python 原始碼、交接 JSON、文件 SSOT、輕量環境套件清單",
+          rule: "ruff 致命掃描 (F821/F811/E9) + 70 項單元／契約測試 + 隱私掃描 + intraday 隔離環境冒煙。",
+          out: "通過綠燈才放行；daily_chip_report.yml 失敗自動發 LINE 異常告警。"
+        },
         hub: {
           kicker: "LAYER 4 ・ 核心樞紐",
           title: "統一 4 區段自動化清單",
@@ -865,12 +911,22 @@
         strategy1: {
           kicker: "LAYER 5 ・ 個股深度報告",
           title: "策略一：個股籌碼戰術日報",
-          summary: "針對 4 區段清單產出多週期主力成本、關鍵分點、官股代操、K 線與三合一事件看板卡。",
+          summary: "針對 4 區段清單產出多週期主力成本、關鍵分點、季毛利趨勢與 🥊 多空強制辯論。",
           code: "run_agent.py / src/quant.py / src/reporter.py",
           when: "平日 21:45（週五日報已內含當週最新 TDCC）",
-          in: "4 區段清單、分點 DB、籌碼事件雷達、新聞 RSS",
-          rule: "將 SPO 上市日與 ETF 新納入/剔除同步餵給 Gemini AI 總評，防止誤判。",
+          in: "4 區段清單、分點 DB、FinMind 季報、籌碼事件雷達、新聞 RSS",
+          rule: "強制區分「客觀事實」與「AI 推論」，結論前必列多方最強證據 vs 空方最致命反證。",
           out: "reports/<代號>/YYYY-MM/daily_report_*.html。"
+        },
+        earnings_diff: {
+          kicker: "LAYER 5 ・ 按需深度工具",
+          title: "法說會兩季口徑對照工具",
+          summary: "獨立按需 CLI（不進每日排程），比對兩季法說會簡報原話變化並交叉驗證籌碼。",
+          code: "scripts/earnings_call_diff.py",
+          when: "核心持股法說會後手動／對話觸發",
+          in: "兩季 PDF/PPTX/MD 簡報 + latest_daily_radar.json + chips.db",
+          rule: "優先使用 markitdown 轉 Markdown，嚴格分離官方原話 (Fact) 與籌碼解讀 (Inference)。",
+          out: "reports/earnings_call/diff_<代號>_<日期>.html 與 .md。"
         },
         mailer: {
           kicker: "LAYER 5 ・ Email 專信",

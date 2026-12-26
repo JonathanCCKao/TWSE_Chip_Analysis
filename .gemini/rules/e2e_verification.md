@@ -18,7 +18,7 @@
 - **新增／調整標的預設放入 `[全部]` 區塊**：平日 `21:45` 會自動執行 `[全部]` + `[日報]`（週五日報已內含最新集保趨勢）；週六 `10:00` 固定只跑 `run_screener.py` 潛力股掃描週報，不再重複寄送自選股週報。若僅需每日短線戰報（如 `6670 復盛應用`）則置於 `[日報]` 區塊；單股週報僅在手動 `--mode weekly --stock <代碼>` 時產出。
 
 ## 4. 定期文件與設定同步紀律（免提醒自動執行）
-- **單一事實來源同步**：凡新增／移除自選股、變更雲端排程、增減策略／核心模組、調整篩選門檻或新增資料品質防線，**必須在同一次任務主動同步更新** `README.md`、`config.json`、`docs/CLOUD_AUTOMATION_SUMMARY.md`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/architecture.html`、`src/portal_builder.py` 與 `twse-chip-forensics/references/playbook_and_apis.md`，不得等到使用者提醒。
+- **單一事實來源同步**：凡新增／移除自選股、變更雲端排程、增減策略／核心模組、調整篩選門檻或新增資料品質防線，**必須在同一次任務主動同步更新** `README.md`、`config.json`、`docs/CLOUD_AUTOMATION_SUMMARY.md`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/architecture.html`（**並將 `最後更新：YYYY-MM-DD HH:MM (UTC+8)` 同步推進至精確年月日時分**）、`src/portal_builder.py` 與 `twse-chip-forensics/references/playbook_and_apis.md`，不得等到使用者提醒。
 - **自動化守門驗證**：每次異動後必跑 `python -m unittest discover -s tests -v`，其中的 `test_project_docs_and_configs_stay_consistent` 會自動偵測 `watchlist.txt`、`config.json`、workflow 模型名、Portal 預設名稱、架構圖連結、關鍵 JSON 與文件是否產生矛盾。
 
 ## 5. 真實世界驗收 4 道強制關卡（Real-World Sanity Gate）

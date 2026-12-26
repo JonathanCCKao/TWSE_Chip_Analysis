@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: 📥 Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 🐍 Set up Python 3.10
         uses: actions/setup-python@v5
@@ -32,15 +34,21 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
 
-      - name: 🛡️ 4-Gate Real-World Sanity Check
+      - name: 🛡️ 5-Gate Real-World & Architecture Sync Sanity Check
         run: |
-          python scripts/sanity_gate.py
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python scripts/sanity_gate.py --check-arch-diff --base-ref "origin/${{ github.base_ref }}"
+          else
+            python scripts/sanity_gate.py --check-arch-diff --base-ref HEAD~1
+          fi
 
   intraday-lightweight-env:
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 🐍 Set up Python 3.10
         uses: actions/setup-python@v5

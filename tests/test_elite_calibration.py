@@ -1430,6 +1430,9 @@ class TestEliteCalibration(unittest.TestCase):
             "run_screener",
             "run_elite_broker_radar",
             "run_intraday_line",
+            "intraday_line_alert.yml",
+            "run_monthly_health_check.py",
+            "ci_gate.yml",
             "週六",
         )
         for doc_rel in ("docs/SYSTEM_ARCHITECTURE.md", "docs/architecture.html"):
@@ -1438,6 +1441,43 @@ class TestEliteCalibration(unittest.TestCase):
                 self.assertIn(tok, txt, f"Missing '{tok}' in {doc_rel}")
         portal_html = build_portal_html(PROJECT_ROOT)
         self.assertIn('href="docs/architecture.html"', portal_html)
+
+    def test_sanity_gate_architecture_sync_and_diff_guard(self) -> None:
+        from scripts import sanity_gate
+
+        # 1. Workflow edit without architecture docs -> FAIL
+        errs = sanity_gate.check_arch_diff_entries([("M", ".github/workflows/ci_gate.yml")])
+        self.assertTrue(errs)
+        self.assertIn("docs/architecture.html", errs[0])
+        self.assertIn("docs/SYSTEM_ARCHITECTURE.md", errs[0])
+
+        # 2. Only one architecture doc updated -> FAIL
+        errs_half = sanity_gate.check_arch_diff_entries(
+            [("M", ".github/workflows/ci_gate.yml"), ("M", "docs/architecture.html")]
+        )
+        self.assertTrue(errs_half)
+        self.assertIn("docs/SYSTEM_ARCHITECTURE.md", errs_half[0])
+
+        # 3. Both architecture docs updated -> PASS
+        self.assertEqual(
+            sanity_gate.check_arch_diff_entries(
+                [
+                    ("M", ".github/workflows/ci_gate.yml"),
+                    ("M", "docs/architecture.html"),
+                    ("M", "docs/SYSTEM_ARCHITECTURE.md"),
+                ]
+            ),
+            [],
+        )
+
+        # 4. New module added without architecture docs -> FAIL
+        self.assertTrue(sanity_gate.check_arch_diff_entries([("A", "src/new_engine.py")]))
+
+        # 5. Ordinary bugfix in existing module -> PASS (no false positive)
+        self.assertEqual(sanity_gate.check_arch_diff_entries([("M", "src/collector.py")]), [])
+
+        # 6. Real repository passes Gate 5 (coverage + timestamp parity)
+        self.assertEqual(sanity_gate._gate5_architecture_sync(check_arch_diff=False), [])
 
     def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
         from run_monthly_health_check import (

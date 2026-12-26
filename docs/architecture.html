@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-26 16:35 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-26 16:45 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -615,7 +615,7 @@
         <div class="t-card t-purple">
           <span class="t-time">每月 1~7 日</span>
           <h3>自動校準與健檢</h3>
-          <p>神算名單月度校準＋全專案健檢（測試、資料新鮮度、50% 抽檢、GitHub 開源工具生態巡檢）並寄信。</p>
+          <p>神算名單月度校準（<code>run_elite_broker_calibration.py</code>）＋全專案健檢（<code>run_monthly_health_check.py</code>：測試、資料新鮮度、50% 抽檢、GitHub 開源工具生態巡檢）並寄信。</p>
         </div>
       </div>
     </section>
@@ -656,7 +656,7 @@
           <ul>
             <li>TPEx CB 主檔 3 次重試＋快取，失敗必顯 <code>⚠️CB資料暫缺</code>（絕不假裝無 CB）。</li>
             <li>FinMind 季報防雷：<code>🚨營收獲利背離</code> / <code>⚠️毛利連降</code>（策略二 -4 分、策略一辯論反證）。</li>
-            <li><code>ci_gate.yml</code> + <code>sanity_gate.py</code> 每次 push 自動阻斷致命錯誤與隱私外洩。</li>
+            <li><code>ci_gate.yml</code> + <code>sanity_gate.py</code> 5 道真實世界關卡（含 Gate 5 架構圖自動同步守門）每次 push 自動阻斷致命錯誤、隱私外洩與未同步架構圖。</li>
           </ul>
         </div>
       </div>
@@ -735,7 +735,7 @@
               <td>頂部獨立 <strong>三合一事件雷達看板卡</strong>＋Gemini AI 總評</td>
             </tr>
             <tr>
-              <td><strong>LINE 盤中雙卡推播</strong><br><span class="insp-code">run_intraday_line.py</span></td>
+              <td><strong>LINE 盤中雙卡推播</strong><br><span class="insp-code">run_intraday_line.py · intraday_line_alert.yml</span></td>
               <td>手機 3 秒掃描報價與操作指令</td>
               <td>平日 08:30 / 整點 / 13:32</td>
               <td>同一套 4 區段清單</td>
@@ -762,7 +762,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-26 16:35 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-26 16:45 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -890,12 +890,12 @@
         },
         ci_gate: {
           kicker: "LAYER 3 ・ 永久防線",
-          title: "CI 品質閘門 & 4 道真實世界關卡",
-          summary: "把純文字規範升級為每次 push 自動阻斷的程式防線，防止低級錯誤再溜上線。",
+          title: "CI 品質閘門 & 5 道真實世界關卡",
+          summary: "把純文字規範升級為每次 push 自動阻斷的程式防線，防止低級錯誤與未同步架構圖再溜上線。",
           code: ".github/workflows/ci_gate.yml / scripts/sanity_gate.py",
           when: "每次 git push / PR 自動執行兩條獨立雲端 Job",
-          in: "全專案 Python 原始碼、交接 JSON、文件 SSOT、輕量環境套件清單",
-          rule: "ruff 致命掃描 (F821/F811/E9) + 70 項單元／契約測試 + 隱私掃描 + intraday 隔離環境冒煙。",
+          in: "全專案 Python 原始碼、交接 JSON、文件 SSOT、架構圖 diff 與輕量環境套件清單",
+          rule: "ruff 致命掃描 (F821/F811/E9) + 單元／契約測試 + Gate 1~5（含架構圖同步與時間戳一致性）+ intraday 隔離環境冒煙。",
           out: "通過綠燈才放行；daily_chip_report.yml 失敗自動發 LINE 異常告警。"
         },
         hub: {
@@ -942,7 +942,7 @@
           kicker: "LAYER 5 ・ 手機即時通報",
           title: "盤中 LINE Flex 雙卡推播",
           summary: "搭配專屬 JK 金牛頭像，將 4 區段清單濃縮為手機一屏秒懂的雙卡 Carousel。",
-          code: "run_intraday_line.py / src/line_notifier.py",
+          code: "run_intraday_line.py / src/line_notifier.py / intraday_line_alert.yml",
           when: "平日 08:30 / 09:30~12:30 / 13:32（休市與颱風自動略過）",
           in: "3 層即時報價、4 區段清單、live SPO/ETF 警戒",
           rule: "高警戒窗才顯示 1 行紅字 ⚡ 事件警示；平常無事件零噪音。兩卡統一 size=mega。",

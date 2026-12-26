@@ -1,5 +1,5 @@
 """
-Executable 4-Gate Real-World Sanity Checker
+Executable 5-Gate Real-World Sanity Checker
 ============================================
 Turns `.gemini/rules/e2e_verification.md` Section 5 into an automated, non-zero
 exit gate run by CI (`ci_gate.yml`) and before proposing pushes:
@@ -8,15 +8,18 @@ exit gate run by CI (`ci_gate.yml`) and before proposing pushes:
   Gate 2: Magnitude & distribution sanity (CB issuer floor, ETF diff explosion guard)
   Gate 3: Doc-vs-Code SSOT parity (ETF count, postmarket radar script, watchlist)
   Gate 4: Public repo PII & private portfolio leakage scan
+  Gate 5: Architecture diagram sync & exact timestamp parity (+ optional Git diff guard)
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -28,6 +31,9 @@ FORBIDDEN_PII_PATTERNS = [
 ]
 FORBIDDEN_REPORT_KEYS = frozenset({"lots", "unrealized_pnl", "avg_cost_private"})
 MAX_ETF_SINGLE_ACTION_SPIKE = 15
+DEPRECATED_RUNNERS = frozenset({"run_ctci_postmarket_radar.py"})
+ARCH_DOCS = ("docs/architecture.html", "docs/SYSTEM_ARCHITECTURE.md")
+ARCH_TS_RE = re.compile(r"最後更新：(?:\*\*)?(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})")
 
 
 def _gate1_handoffs_and_workflow() -> List[str]:
@@ -147,24 +153,184 @@ def _gate3_doc_and_config_ssot() -> List[str]:
             if needle not in r_txt:
                 errs.append(f"[Gate 3] README.md 漏列 {needle}")
 
-    arch_html = ROOT / "docs/architecture.html"
-    if arch_html.exists():
-        a_txt = arch_html.read_text(encoding="utf-8")
-        if not re.search(r"最後更新：\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", a_txt):
-            errs.append("[Gate 3] docs/architecture.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
-        for needle in ("ci_gate.yml", "sanity_gate.py", "TaiwanStockFinancialStatements", "earnings_call_diff.py", "多空強制辯論"):
-            if needle not in a_txt:
-                errs.append(f"[Gate 3] docs/architecture.html 尚未同步最新模組：{needle}")
-    else:
-        errs.append("[Gate 3] 找不到 docs/architecture.html")
+    return errs
 
+
+def _normalize_rel_path(path: str) -> str:
+    return path.strip().strip('"').replace("\\", "/")
+
+
+def _is_arch_trigger_file(status: str, rel_path: str) -> bool:
+    st = status.strip()
+    norm = _normalize_rel_path(rel_path)
+    if norm.startswith(".github/workflows/") and norm.endswith(".yml"):
+        return st == "??" or any(ch in st for ch in ("A", "M", "D", "R"))
+    is_root_runner = "/" not in norm and norm.startswith("run_") and norm.endswith(".py")
+    is_module_py = (
+        (norm.startswith("src/") or norm.startswith("scripts/"))
+        and norm.endswith(".py")
+    )
+    if is_root_runner or is_module_py:
+        return st == "??" or any(ch in st for ch in ("A", "D", "R"))
+    return False
+
+
+def check_arch_diff_entries(changed: List[Tuple[str, str]]) -> List[str]:
+    """Validate that architectural diffs synchronously update both architecture docs."""
+    triggers = [
+        f"{st} {_normalize_rel_path(p)}"
+        for st, p in changed
+        if _is_arch_trigger_file(st, p)
+    ]
+    if not triggers:
+        return []
+    changed_paths = {_normalize_rel_path(p) for _, p in changed}
+    missing = [doc for doc in ARCH_DOCS if doc not in changed_paths]
+    if not missing:
+        return []
+    return [
+        f"[Gate 5] 偵測到架構異動 ({', '.join(triggers[:6])}{'...' if len(triggers) > 6 else ''})，"
+        f"但未同步更新：{', '.join(missing)}"
+    ]
+
+
+def _parse_git_name_status(raw: str) -> List[Tuple[str, str]]:
+    entries: List[Tuple[str, str]] = []
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        st = parts[0].strip()
+        if st.startswith("R") and len(parts) >= 3:
+            entries.append((st, parts[1]))
+            entries.append((st, parts[2]))
+        else:
+            entries.append((st, parts[1]))
+    return entries
+
+
+def _parse_git_porcelain(raw: str) -> List[Tuple[str, str]]:
+    entries: List[Tuple[str, str]] = []
+    for line in raw.splitlines():
+        if len(line) < 4:
+            continue
+        st = line[:2].strip() or "M"
+        body = line[3:].strip()
+        if " -> " in body:
+            old_p, new_p = body.split(" -> ", 1)
+            entries.append((st, old_p))
+            entries.append((st, new_p))
+        else:
+            entries.append((st, body))
+    return entries
+
+
+def _collect_git_diff_entries(base_ref: Optional[str]) -> Optional[List[Tuple[str, str]]]:
+    try:
+        if base_ref:
+            proc = subprocess.run(
+                ["git", "diff", "--name-status", base_ref, "HEAD"],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            if proc.returncode != 0:
+                print(f"[Gate 5] ⚠️ 略過 Git diff 檢查：git diff {base_ref} HEAD 失敗 ({proc.stderr.strip()})")
+                return None
+            return _parse_git_name_status(proc.stdout)
+
+        st_proc = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if st_proc.returncode == 0 and st_proc.stdout.strip():
+            return _parse_git_porcelain(st_proc.stdout)
+
+        diff_proc = subprocess.run(
+            ["git", "diff", "--name-status", "HEAD~1", "HEAD"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if diff_proc.returncode != 0:
+            print(f"[Gate 5] ⚠️ 略過 Git diff 檢查：無法比較 HEAD~1..HEAD ({diff_proc.stderr.strip()})")
+            return None
+        return _parse_git_name_status(diff_proc.stdout)
+    except Exception as exc:
+        print(f"[Gate 5] ⚠️ 略過 Git diff 檢查：{exc}")
+        return None
+
+
+def _gate5_architecture_sync(check_arch_diff: bool = False, base_ref: Optional[str] = None) -> List[str]:
+    errs: List[str] = []
+    arch_html = ROOT / "docs/architecture.html"
+    arch_md = ROOT / "docs/SYSTEM_ARCHITECTURE.md"
+
+    html_txt = arch_html.read_text(encoding="utf-8") if arch_html.exists() else None
+    md_txt = arch_md.read_text(encoding="utf-8") if arch_md.exists() else None
+    if html_txt is None:
+        errs.append("[Gate 5] 找不到 docs/architecture.html")
+    if md_txt is None:
+        errs.append("[Gate 5] 找不到 docs/SYSTEM_ARCHITECTURE.md")
+
+    if html_txt is not None and md_txt is not None:
+        # 1. Dynamic workflow coverage
+        for wf in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            if wf.name not in html_txt:
+                errs.append(f"[Gate 5] docs/architecture.html 缺少 workflow：{wf.name}")
+            if wf.name not in md_txt:
+                errs.append(f"[Gate 5] docs/SYSTEM_ARCHITECTURE.md 缺少 workflow：{wf.name}")
+
+        # 2. Dynamic runner coverage (excluding deprecated)
+        for runner in sorted(ROOT.glob("run_*.py")):
+            if runner.name in DEPRECATED_RUNNERS:
+                continue
+            if runner.name not in html_txt:
+                errs.append(f"[Gate 5] docs/architecture.html 缺少 runner：{runner.name}")
+            if runner.name not in md_txt:
+                errs.append(f"[Gate 5] docs/SYSTEM_ARCHITECTURE.md 缺少 runner：{runner.name}")
+
+        # 3. Core module coverage
+        for needle in ("ci_gate.yml", "sanity_gate.py", "TaiwanStockFinancialStatements", "earnings_call_diff.py", "多空強制辯論"):
+            if needle not in html_txt:
+                errs.append(f"[Gate 5] docs/architecture.html 尚未同步最新模組：{needle}")
+
+        # 4. Exact timestamp & cross-doc parity
+        html_m = ARCH_TS_RE.search(html_txt)
+        md_m = ARCH_TS_RE.search(md_txt)
+        if not html_m:
+            errs.append("[Gate 5] docs/architecture.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
+        if not md_m:
+            errs.append("[Gate 5] docs/SYSTEM_ARCHITECTURE.md 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
+        if html_m and md_m and html_m.group(1) != md_m.group(1):
+            errs.append(
+                f"[Gate 5] 架構文件時間戳記不一致：architecture.html={html_m.group(1)} vs SYSTEM_ARCHITECTURE.md={md_m.group(1)}"
+            )
+
+    # 5. Portal timestamp check
     index_html = ROOT / "index.html"
     if index_html.exists():
         idx_txt = index_html.read_text(encoding="utf-8")
         if not re.search(r"最後更新：\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", idx_txt):
-            errs.append("[Gate 3] index.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
+            errs.append("[Gate 5] index.html 缺少精確年月日時分「最後更新：YYYY-MM-DD HH:MM」標記")
     else:
-        errs.append("[Gate 3] 找不到 index.html")
+        errs.append("[Gate 5] 找不到 index.html")
+
+    # 6. Optional Git diff architecture-change guard
+    if check_arch_diff:
+        entries = _collect_git_diff_entries(base_ref)
+        if entries is not None:
+            errs.extend(check_arch_diff_entries(entries))
 
     return errs
 
@@ -206,12 +372,29 @@ def _gate4_privacy_and_pii_scan() -> List[str]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="5-Gate Real-World & Architecture Sync Sanity Checker")
+    parser.add_argument(
+        "--check-arch-diff",
+        action="store_true",
+        help="檢查 Git diff：凡異動 workflow 或新增/刪除/更名模組，強制須同步更新 architecture.html 與 SYSTEM_ARCHITECTURE.md",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Git diff 比較基準 ref（如 HEAD~1 或 origin/main）；未指定時優先檢查 working tree",
+    )
+    args = parser.parse_args()
+
     all_errs: List[str] = []
     for name, fn in (
         ("Gate 1: 交接檔與 Workflow 同步", _gate1_handoffs_and_workflow),
         ("Gate 2: 數量級與分布合理性", _gate2_magnitude_and_distribution),
         ("Gate 3: 文件／設定／程式碼 SSOT", _gate3_doc_and_config_ssot),
         ("Gate 4: 公開 Repo PII 與隱私掃描", _gate4_privacy_and_pii_scan),
+        (
+            "Gate 5: 架構圖同步與精確時間戳記",
+            lambda: _gate5_architecture_sync(check_arch_diff=args.check_arch_diff, base_ref=args.base_ref),
+        ),
     ):
         errs = fn()
         if errs:
@@ -225,7 +408,7 @@ def main() -> int:
     if all_errs:
         print(f"\n[SANITY_GATE] FAIL — 共 {len(all_errs)} 項未通過。")
         return 1
-    print("\n[SANITY_GATE] PASS — 4 道真實世界驗收關卡全數通過！")
+    print("\n[SANITY_GATE] PASS — 5 道真實世界驗收關卡全數通過！")
     return 0
 
 

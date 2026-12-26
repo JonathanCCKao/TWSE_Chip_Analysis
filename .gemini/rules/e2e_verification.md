@@ -7,6 +7,7 @@
 - [ ] **資料來源與 `[DATA_GATE]`**：確認 DB／爬蟲／官方 `MI_INDEX`／`STOCK_DAY` 產出的資料日期與目標報表日期一致；策略三須檢查 `[DATA_GATE] PASS`（若降級或暫缺須明確揭露，禁止靜默偽裝成 `無CB` 或舊價）。
 - [ ] **報表產出**：確認檔案路徑、檔名格式（`daily_report_*`、`reports/screener/weekly_screener_*.html`、`reports/elite_radar/elite_broker_daily_*.html`）與下游掃描邏輯相符。
 - [ ] **GitHub Actions**：確認 `.github/workflows/daily_chip_report.yml` 的執行順序、`git add` 範圍（含 `data/cb_active_cache.json`、`index.html`）與環境變數無遺漏；並測試腳本直接執行（如 `python src/mailer.py` 不依賴 `PYTHONPATH`）。
+- [ ] **架構圖同步（必要檢查）**：凡新增／移除／調整 `.github/workflows/*.yml`、策略引擎、外部資料源、核心模組（`run_*.py` / `src/*.py` / `scripts/*.py`）、交接檔或品質防線，必須於同一次任務同步更新 `docs/architecture.html` 與 `docs/SYSTEM_ARCHITECTURE.md`，並將兩者之 `最後更新：YYYY-MM-DD HH:MM (UTC+8)` 推進為一致的精確年月日時分；未同步禁止宣告完成或推送。
 - [ ] **真實狀態 Dry-Run 與自動化測試**：執行 `python -m unittest discover -s tests -v`（涵蓋 `test_mailer_e2e.py` 與 `test_elite_calibration.py`）以及 `python src/mailer.py --date <YYYYMMDD> --mode <elite|daily|screener> --dry-run`，核對主旨、Part 1 / Part 2 個股數量與附件清單完全符合預期。
 - [ ] **GitHub Pages 線上驗證**：確認線上頁面 URL 回傳 HTTP 200（非 404）。
 
@@ -21,19 +22,20 @@
 - **單一事實來源同步**：凡新增／移除自選股、變更雲端排程、增減策略／核心模組、調整篩選門檻或新增資料品質防線，**必須在同一次任務主動同步更新** `README.md`、`config.json`、`docs/CLOUD_AUTOMATION_SUMMARY.md`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/architecture.html`（**並將 `最後更新：YYYY-MM-DD HH:MM (UTC+8)` 同步推進至精確年月日時分**）、`src/portal_builder.py` 與 `twse-chip-forensics/references/playbook_and_apis.md`，不得等到使用者提醒。
 - **自動化守門驗證**：每次異動後必跑 `python -m unittest discover -s tests -v`，其中的 `test_project_docs_and_configs_stay_consistent` 會自動偵測 `watchlist.txt`、`config.json`、workflow 模型名、Portal 預設名稱、架構圖連結、關鍵 JSON 與文件是否產生矛盾。
 
-## 5. 真實世界驗收 4 道強制關卡（Real-World Sanity Gate）
-凡涉及**資料擷取、事件偵測、快取比對、選股護欄或雲端同步**，僅靠 Mock 單元測試全綠**不得宣告完成或提議推送**；必須實際通過並如實回報以下 4 道關卡：
+## 5. 真實世界驗收 5 道強制關卡（Real-World Sanity Gate）
+凡涉及**資料擷取、事件偵測、快取比對、選股護欄、雲端同步或架構異動**，僅靠 Mock 單元測試全綠**不得宣告完成或提議推送**；必須實際通過並如實回報以下 5 道關卡：
 
 - [ ] **關卡 1｜數量級與分布合理性檢查（反確認偏誤）**：不得只看單一目標案例是否亮燈；必須印出全體命中總數、各類別分布（如各 ETF `added / removed / exiting` 筆數）與抽樣清單。凡出現違反市場常識之異常數量（如 5 進 5 出卻跑出十幾筆新增、刪除筆數為 0、或應抓公告卻回傳 0 筆），必須立即停機追根因，嚴禁帶過。
 - [ ] **關卡 2｜核心 6 檔「雙向外部事實對帳」（反假陽性＋反漏抓）**：針對 **Tier 1 庫存股 ＋ Tier 2 重點關注股（目前 6 檔）** 全數印出真實輸出，逐檔與外部公開事實核對 **「該亮的有沒有亮（Recall）」＋「不該亮的有沒有誤報（Precision）」**。
 - [ ] **關卡 3｜本機 vs 雲端環境契約對照（反雙資料夾分裂）**：凡涉及環境變數、Google Drive 路徑、交接 JSON 或排程，必須實查「本機預設環境」與「GitHub Actions Secrets 環境」讀寫的**實際路徑／資料夾 ID 與 `git add` 範圍**是否 100% 一致。
 - [ ] **關卡 4｜舊快取／歷史髒資料體檢（反歷史污染）**：凡在新功能中讀取既有 `data/chips.db` 或快取 JSON，必須先檢查舊資料筆數、欄位完整性與解析器版本（如檔數合理性、不含自身代碼），設好防呆門檻並先清理髒資料，才允許執行比對或上線。
+- [ ] **關卡 5｜架構圖同步與精確時間戳記守門（強制必要檢查）**：動態盤點所有 `.github/workflows/*.yml` 與啟用中之 `run_*.py` 必須同時涵蓋於 `docs/architecture.html` 與 `docs/SYSTEM_ARCHITECTURE.md`，兩者之 `最後更新：YYYY-MM-DD HH:MM` 必須完全一致；並透過 `--check-arch-diff` 強制阻斷「架構／流程異動卻未同步更新兩份架構文件」。
 
 ### 自動化程式阻斷指令（推送前必跑）
 ```powershell
 ruff check --select F821,F811,F822,F823,E9 .
 python -m unittest discover -s tests -v
-python scripts/sanity_gate.py
+python scripts/sanity_gate.py --check-arch-diff
 ```
 並由 `.github/workflows/ci_gate.yml` 於每次 `push` / `PR` 自動執行全量測試與 `intraday_line_alert.yml` 輕量環境隔離冒煙測試。
 
@@ -43,6 +45,6 @@ python scripts/sanity_gate.py
   2. 資料完整性、快取衛生、UTC+8 時區與 API 脆性
   3. 策略一／二／三／盤後雷達護欄一致性
   4. 交接 JSON 契約、公開 Repo 隱私防線與 LINE / Email UX
-  5. GitHub Actions 併發鎖、失敗隔離與文件／設定單一事實同步
+  5. GitHub Actions 併發鎖、失敗隔離與文件／設定單一事實同步（含 `docs/architecture.html` 與 `docs/SYSTEM_ARCHITECTURE.md` 同步與精確時間戳一致檢查）
   6. 單元測試是否出現假綠 Mock，以及靜態掃描／`sanity_gate.py` 是否全數過關
 - 所有發現須附精確 `檔案:行號` 與實證，分級為 `P0 / P1 / P2` 回報，嚴禁只憑印象背書。

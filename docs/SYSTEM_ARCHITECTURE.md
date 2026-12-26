@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-26 16:35 (UTC+8)**（對應主線 `34438bb`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-26 16:45 (UTC+8)**（對應主線 `ef1d8aa` + Gate 5 架構圖自動同步守門）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -177,7 +177,8 @@ sequenceDiagram
 
 ---
 
-## 5. 持續維護規則
+## 5. 持續維護規則（強制 5-Gate 守門）
 
-1. 凡新增／調整排程、策略、交接檔或籌碼防護規則，須於同一次任務同步更新本檔與 [docs/architecture.html](architecture.html)。
-2. 執行 `python -m unittest discover -s tests -v` 時，`test_project_docs_and_configs_stay_consistent` 會自動驗證文件存在、無過期規格矛盾，且 `index.html` 正確連結架構圖。
+1. 凡新增／移除／調整 `.github/workflows/*.yml`、策略引擎、核心模組（`run_*.py` / `src/*.py` / `scripts/*.py`）、交接檔或籌碼防護規則，**必須於同一次任務同步更新本檔與 [docs/architecture.html](architecture.html)**，並將兩者之 `最後更新：YYYY-MM-DD HH:MM (UTC+8)` 推進為完全一致的精確時間。
+2. 執行 `python scripts/sanity_gate.py --check-arch-diff`（亦已接入 `.github/workflows/ci_gate.yml` 每次 `push` / `PR` 自動執行）會動態比對所有 workflow 與啟用中 runner 的涵蓋率、雙文件時間戳一致性，並在 Git diff 出現架構異動卻未同步兩份文件時直接阻斷失敗。
+3. 執行 `python -m unittest discover -s tests -v` 時，`test_project_docs_and_configs_stay_consistent` 與 `test_sanity_gate_architecture_sync_and_diff_guard` 會驗證文件無過期規格矛盾、涵蓋率完整，且 `index.html` 正確連結架構圖。

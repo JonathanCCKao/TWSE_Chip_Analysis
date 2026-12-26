@@ -2513,6 +2513,28 @@ class TestEliteCalibration(unittest.TestCase):
             self.assertEqual(d1["測試-分點"], 120)
             self.assertEqual(d5["測試-分點"], 120)  # stale 2026-11-01 (53d old) MUST be excluded
 
+    def test_direct_src_cli_entrypoints_without_pythonpath(self) -> None:
+        import os
+        import subprocess
+
+        clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        cli_checks = [
+            [sys.executable, "src/gdrive_sync.py", "--help"],
+            [sys.executable, "src/gdrive_sync.py", "--dry-run", "--backup-db"],
+            [sys.executable, "src/line_notifier.py", "--help"],
+            [sys.executable, "src/dynamic_watchlist.py"],
+            [sys.executable, "src/mailer.py", "--help"],
+            [sys.executable, "src/portal_builder.py", "--help"],
+            [sys.executable, "src/trade_mail_sync.py", "--help"],
+        ]
+        for cmd in cli_checks:
+            proc = subprocess.run(cmd, env=clean_env, capture_output=True, text=True, check=False)
+            self.assertEqual(
+                proc.returncode,
+                0,
+                msg=f"CLI failed: {' '.join(cmd)}\nstdout={proc.stdout}\nstderr={proc.stderr}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

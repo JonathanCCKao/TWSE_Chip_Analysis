@@ -171,7 +171,7 @@ jobs:
           TARGET_DATE=$(python -c "from src.collector import fetch_latest_trade_date; d=fetch_latest_trade_date(); print(d.replace('-', '') if d else '')" || true)
           if [ -z "$TARGET_DATE" ]; then TARGET_DATE=$(TZ=Asia/Taipei date +'%Y%m%d'); fi
           echo "Syncing reports for trade date: $TARGET_DATE to Google Drive..."
-          python src/gdrive_sync.py --date "$TARGET_DATE" --backup-db
+          python -m src.gdrive_sync --date "$TARGET_DATE" --backup-db
 
       - name: 💾 Commit & Push Updated Database & Reports
         id: git_push_step

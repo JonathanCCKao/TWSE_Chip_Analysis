@@ -2007,6 +2007,68 @@ class QuantEngine:
                 f"👁️ 【專屬關鍵分點提醒】{a['broker_name']}({a['role']}) 1D {a['net_1d']:+,} / 5D {a['net_5d']:+,}張 ➔ {a['action']}"
             )
 
+        # 7.75 大戶意圖與搭便車偵測（主力借資鎖倉 / 趁賣壓吃貨 / 高純度鎖碼）
+        try:
+            from src.tdcc_protection import evaluate_tdcc_protection
+            from src.whale_intent import detect_whale_intent
+
+            wm = analysis_result.get("windows_metrics", {}) or {}
+            m5 = wm.get(5, {}) or {}
+            m1 = wm.get(1, {}) or {}
+            tech_s = analysis_result.get("technical_summary", {}) or {}
+            top_b5 = m5.get("top_buyers") or []
+            top_s5 = m5.get("top_sellers") or []
+            top_s1 = m1.get("top_sellers") or []
+
+            # Lightweight SQLite lookup for latest-day dump veto (top 4 5D buyers)
+            daily_ledger_5d: Dict[str, List[Dict[str, Any]]] = {}
+            top_b_names = [str(b.get("broker_name") or "").strip() for b in top_b5[:4] if b.get("broker_name")]
+            if top_b_names and hasattr(self.db, "get_connection"):
+                try:
+                    with self.db.get_connection() as conn:
+                        cur = conn.cursor()
+                        ph = ",".join("?" for _ in top_b_names)
+                        cur.execute(
+                            f"SELECT broker_name, trade_date, net_shares FROM broker_daily_ledger "
+                            f"WHERE stock_id=? AND broker_name IN ({ph}) ORDER BY trade_date DESC LIMIT 40",
+                            (stock_id, *top_b_names),
+                        )
+                        for bname, tdt, net_s in cur.fetchall():
+                            daily_ledger_5d.setdefault(str(bname), []).append(
+                                {"trade_date": str(tdt), "net_shares": net_s}
+                            )
+                except Exception:
+                    daily_ledger_5d = {}
+
+            tdcc_26w = self.db.get_tdcc_weekly_history(stock_id, limit=28) if hasattr(self.db, "get_tdcc_weekly_history") else []
+            tdcc_diag = evaluate_tdcc_protection(tdcc_26w, ref_price=ref_price) if tdcc_26w else {}
+            dt_tags = list((self.tags or {}).get("day_traders") or [])
+            wi_res = detect_whale_intent(
+                stock_id=stock_id,
+                close=float(ref_price or 0.0),
+                vwap_5d=float(m5.get("vwap_buy_cost") or 0.0),
+                ma20=float(tech_s.get("ma20") or 0.0),
+                top_buyers_5d=top_b5,
+                top_sellers_5d=top_s5,
+                top_sellers_1d=top_s1,
+                margin_data=margin_data,
+                inst_data=institutional_data,
+                tdcc_diag=tdcc_diag,
+                etf_distortion=etf_dist,
+                chip_events=analysis_result.get("chip_events") or {},
+                cb_summary=cb_ctx,
+                daily_ledger_5d=daily_ledger_5d,
+                day_traders=dt_tags,
+            )
+            analysis_result["whale_intent"] = wi_res
+            if wi_res.get("detected"):
+                analysis_result["macro_signals"].append(
+                    f"🚗 【大戶意圖偵測】{wi_res['badge']} — {wi_res['prompt_summary']}"
+                )
+        except Exception as e:
+            logger.debug(f"取得 {stock_id} 大戶意圖偵測異常: {e}")
+            analysis_result["whale_intent"] = {}
+
         derived_signals = derive_signals(analysis_result, self.thresholds)
         analysis_result["derived_signals"] = derived_signals
         ign = derived_signals.get("ignition") or {}

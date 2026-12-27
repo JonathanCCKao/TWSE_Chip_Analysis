@@ -1479,6 +1479,165 @@ class TestEliteCalibration(unittest.TestCase):
         # 6. Real repository passes Gate 5 (coverage + timestamp parity)
         self.assertEqual(sanity_gate._gate5_architecture_sync(check_arch_diff=False), [])
 
+    def test_whale_intent_three_archetypes_and_guards(self) -> None:
+        from src.reporter import ChipReporter
+        from src.whale_intent import detect_whale_intent
+        import run_postmarket_radar as pmr
+
+        # 1. Archetype A: 9933-like margin syndicate lockup
+        wi_a = detect_whale_intent(
+            stock_id="9933",
+            close=58.4,
+            vwap_5d=57.87,
+            ma20=57.97,
+            top_buyers_5d=[
+                {"broker_name": "永豐金證券", "buy_shares": 2365, "sell_shares": 211, "net_shares": 2154},
+                {"broker_name": "元大-內湖", "buy_shares": 2121, "sell_shares": 29, "net_shares": 2092},
+                {"broker_name": "凱基-台北", "buy_shares": 3879, "sell_shares": 1815, "net_shares": 2064},
+            ],
+            top_sellers_5d=[
+                {"broker_name": "台灣摩根士丹利", "buy_shares": 790, "sell_shares": 3897, "net_shares": 3107},
+            ],
+            margin_data={"margin_diff_5d": 6457, "short_repay_5d": 1482},
+            inst_data={"foreign_net": 137, "trust_net": 0},
+            tdcc_diag={"tdcc_tone": "solid", "u200_cnt_4w_pct": -3.3},
+            cb_summary={"status_code": "arbitrage_pressure", "short_repay_5d": 1482},
+            daily_ledger_5d={
+                "永豐金證券": [{"trade_date": "2026-12-23", "net_shares": 259}, {"trade_date": "2026-12-24", "net_shares": -2}],
+                "元大-內湖": [{"trade_date": "2026-12-23", "net_shares": 303}, {"trade_date": "2026-12-24", "net_shares": -6}],
+            },
+        )
+        self.assertTrue(wi_a["detected"])
+        self.assertEqual(wi_a["archetype"], "margin_syndicate_lockup")
+        self.assertEqual(wi_a["badge"], "🚗主力借資鎖倉")
+        self.assertIn("永豐金證券", wi_a["exit_watch_brokers"])
+        self.assertIn("元大-內湖", wi_a["exit_watch_brokers"])
+        self.assertTrue(any("CB" in cp for cp in wi_a["counter_parties"]))
+        self.assertTrue(any("摩根士丹利" in cp for cp in wi_a["counter_parties"]))
+
+        # 2. Archetype A vetoed when core brokers dump heavily on latest day
+        wi_a_dump = detect_whale_intent(
+            stock_id="9933",
+            close=58.4,
+            vwap_5d=57.87,
+            top_buyers_5d=[
+                {"broker_name": "永豐金證券", "buy_shares": 2365, "sell_shares": 211, "net_shares": 2154},
+                {"broker_name": "元大-內湖", "buy_shares": 2121, "sell_shares": 29, "net_shares": 2092},
+            ],
+            margin_data={"margin_diff_5d": 6457},
+            tdcc_diag={"tdcc_tone": "solid", "u200_cnt_4w_pct": -3.3},
+            daily_ledger_5d={
+                "永豐金證券": [{"trade_date": "2026-12-24", "net_shares": -500}],
+                "元大-內湖": [{"trade_date": "2026-12-24", "net_shares": -450}],
+            },
+        )
+        self.assertFalse(wi_a_dump["detected"])
+
+        # 3. Archetype B: 2618-like passive dump absorption
+        wi_b = detect_whale_intent(
+            stock_id="2618",
+            close=45.6,
+            vwap_5d=46.32,
+            ma20=45.48,
+            top_buyers_5d=[
+                {"broker_name": "台灣摩根士丹利", "buy_shares": 51952, "sell_shares": 7085, "net_shares": 44867},
+                {"broker_name": "美商高盛", "buy_shares": 33872, "sell_shares": 10071, "net_shares": 23801},
+                {"broker_name": "摩根大通", "buy_shares": 22873, "sell_shares": 5237, "net_shares": 17636},
+            ],
+            inst_data={"foreign_net": 20475, "trust_net": -28716, "foreign_streak": 5},
+            tdcc_diag={"tdcc_tone": "solid", "u200_cnt_4w_pct": -1.2},
+            chip_events={"etf_removed_or_exiting": True},
+        )
+        self.assertTrue(wi_b["detected"])
+        self.assertEqual(wi_b["archetype"], "passive_dump_absorption")
+        self.assertEqual(wi_b["badge"], "🚗趁賣壓吃貨")
+
+        # 4. Archetype C: 6472-like silent high-purity lockup
+        wi_c = detect_whale_intent(
+            stock_id="6472",
+            close=380.5,
+            vwap_5d=370.19,
+            top_buyers_5d=[
+                {"broker_name": "新加坡商瑞銀", "buy_shares": 933, "sell_shares": 112, "net_shares": 821},
+                {"broker_name": "永豐金-匯立", "buy_shares": 622, "sell_shares": 0, "net_shares": 622},
+                {"broker_name": "港商麥格理", "buy_shares": 176, "sell_shares": 0, "net_shares": 176},
+            ],
+            inst_data={"foreign_net": 215, "trust_net": 175},
+            tdcc_diag={"tdcc_tone": "turning", "u200_cnt_4w_pct": -1.0},
+        )
+        self.assertTrue(wi_c["detected"])
+        self.assertEqual(wi_c["archetype"], "silent_high_purity_lockup")
+        self.assertEqual(wi_c["badge"], "🚗高純度鎖碼")
+
+        # 5. Anti-trap exclusions
+        wi_etf_block = detect_whale_intent(
+            stock_id="3706",
+            close=75.1,
+            vwap_5d=70.32,
+            top_buyers_5d=[
+                {"broker_name": "元大證券", "buy_shares": 58000, "sell_shares": 4000, "net_shares": 54000},
+                {"broker_name": "永豐金證券", "buy_shares": 16000, "sell_shares": 600, "net_shares": 15400},
+            ],
+            etf_distortion={"is_distorted": True},
+        )
+        self.assertFalse(wi_etf_block["detected"])
+        self.assertIn("ETF", wi_etf_block["blocked_reason"])
+
+        wi_clash_block = detect_whale_intent(
+            stock_id="2301",
+            close=215.0,
+            vwap_5d=211.48,
+            top_buyers_5d=[
+                {"broker_name": "台新", "buy_shares": 14400, "sell_shares": 356, "net_shares": 14044},
+                {"broker_name": "統一", "buy_shares": 6400, "sell_shares": 198, "net_shares": 6202},
+            ],
+            inst_data={"foreign_net": -7702, "trust_net": 7358},
+            tdcc_diag={"tdcc_tone": "neutral"},
+        )
+        self.assertFalse(wi_clash_block["detected"])
+
+        wi_chase_block = detect_whale_intent(
+            stock_id="9933",
+            close=64.0,
+            vwap_5d=57.87,
+            top_buyers_5d=[
+                {"broker_name": "永豐金證券", "buy_shares": 2365, "sell_shares": 211, "net_shares": 2154},
+                {"broker_name": "元大-內湖", "buy_shares": 2121, "sell_shares": 29, "net_shares": 2092},
+            ],
+        )
+        self.assertFalse(wi_chase_block["detected"])
+        self.assertIn("追高", wi_chase_block["blocked_reason"])
+
+        # 6. Reporter HTML card + Post-market LINE block integration
+        reporter = ChipReporter(key_path="")
+        card_html = reporter._build_whale_intent_section({"whale_intent": wi_a})
+        self.assertIn("大戶意圖與搭便車偵測", card_html)
+        self.assertIn("主力借資鎖倉", card_html)
+        self.assertIn("精準跳車鬧鐘", card_html)
+        self.assertEqual(reporter._build_whale_intent_section({"whale_intent": wi_etf_block}), "")
+
+        snap_9933 = {
+            "stock_id": "9933",
+            "stock_name": "中鼎",
+            "close": 58.4,
+            "pct": -1.02,
+            "vwap_5d": 57.87,
+            "inst": {"foreign_net": 137, "trust_net": 0, "total_net": 162},
+            "margin": {"available": True, "margin_diff": 57, "margin_diff_5d": 6457, "short_repay_today": 398, "short_repay_5d": 1482},
+            "cb": {"has_active_cb": True, "status_code": "arbitrage_pressure"},
+            "brokers": {},
+            "chip_events": {},
+            "whale_intent": pmr._compact_whale_intent(wi_a),
+        }
+        entry_9933 = {"stock_id": "9933", "name": "中鼎", "resonance_badges": []}
+        sig_9933 = pmr.evaluate_postmarket_stock_signal(snap_9933)
+        block = pmr._build_stock_block(entry_9933, snap_9933, sig_9933)
+        texts = [c.get("text", "") for c in block["contents"] if c.get("type") == "text"]
+        self.assertTrue(any("🚗" in t and "主力借資鎖倉" in t for t in texts))
+        # Red CB warning badge must remain intact (never suppressed)
+        hdr_texts = json.dumps(block["contents"][0], ensure_ascii=False)
+        self.assertIn("🔴 警戒", hdr_texts)
+
     def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
         from run_monthly_health_check import (
             build_health_email_content,

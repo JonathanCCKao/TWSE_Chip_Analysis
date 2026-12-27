@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-26 16:45 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-28 00:07 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -513,8 +513,12 @@
                 <div class="node-desc">產報前強制檢查價/CB/TDCC/0050 新鮮度，絕不靜默偽裝</div>
               </button>
               <button type="button" class="node-card guard" data-id="ci_gate">
-                <div class="node-title">CI 品質閘門 &amp; 4 道關卡 <span class="node-tag">ci_gate</span></div>
-                <div class="node-desc">每次 push 自動跑 ruff 致命掃描、70 項測試、輕量環境隔離與 sanity_gate.py</div>
+                <div class="node-title">CI 品質閘門 &amp; 5 道關卡 <span class="node-tag">ci_gate</span></div>
+                <div class="node-desc">每次 push 自動跑 ruff 致命掃描、單元測試、輕量環境隔離與 sanity_gate.py（含 Gate 5 架構同步）</div>
+              </button>
+              <button type="button" class="node-card guard" data-id="whale_intent">
+                <div class="node-title">大戶意圖偵測引擎 <span class="node-tag">whale_intent</span></div>
+                <div class="node-desc">識別主力借資鎖倉／趁賣壓吃貨／高純度鎖碼三原型，附成本防守線與跳車鬧鐘</div>
               </button>
             </div>
           </div>
@@ -762,7 +766,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-26 16:45 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-28 00:07 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -897,6 +901,16 @@
           in: "全專案 Python 原始碼、交接 JSON、文件 SSOT、架構圖 diff 與輕量環境套件清單",
           rule: "ruff 致命掃描 (F821/F811/E9) + 單元／契約測試 + Gate 1~5（含架構圖同步與時間戳一致性）+ intraday 隔離環境冒煙。",
           out: "通過綠燈才放行；daily_chip_report.yml 失敗自動發 LINE 異常告警。"
+        },
+        whale_intent: {
+          kicker: "LAYER 3 ・ 搭便車偵測",
+          title: "大戶意圖與搭便車偵測引擎",
+          summary: "區分『散戶亂追融資』與『特定主力借資鎖倉／趁賣壓吃貨／高純度鎖碼』，給出可執行成本防守線與跳車鬧鐘。",
+          code: "src/whale_intent.py",
+          when: "策略一／二／三產報與盤後 LINE 雙卡雷達同步運算（純 stdlib 零重依賴）",
+          in: "5D 分點純度、逐日帳本防偷跑、融資/法人/集保、ETF失真與現增/CB事件",
+          rule: "先排除 ETF 換股失真、現增賣壓窗與偏離 5D 均價 >+5.5% 追高股；命中三原型即輸出四件套（主力/成本/對手盤/跳車分點）。",
+          out: "策略一 HTML 卡片、AI Prompt 強區分指令、盤後 LINE 單行綠松色標籤與策略二/三徽章。"
         },
         hub: {
           kicker: "LAYER 4 ・ 核心樞紐",

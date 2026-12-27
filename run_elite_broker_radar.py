@@ -1377,6 +1377,62 @@ def enrich_items_chip_events(
             it["spo_sell_pressure_guard"] = bool(ce["spo"]["is_sell_pressure_guard"])
             it["chip_event_badges"] = ce["compact_badges"]
             it["line_event_alert"] = ce["line_alert_text"]
+            if not it.get("etf_distorted") and not it.get("spo_sell_pressure_guard") and db_obj is not None and hasattr(db_obj, "get_connection"):
+                try:
+                    from src.whale_intent import detect_whale_intent
+
+                    with db_obj.get_connection() as conn:
+                        cur = conn.cursor()
+                        cur.execute(
+                            "SELECT MAX(trade_date) FROM period_broker_ranks WHERE stock_id=? AND window=5",
+                            (sid,),
+                        )
+                        dt5 = (cur.fetchone() or [None])[0]
+                        top_b5, top_s5 = [], []
+                        vwap5 = 0.0
+                        if dt5:
+                            cur.execute(
+                                "SELECT side, broker_name, buy_shares, sell_shares, net_shares "
+                                "FROM period_broker_ranks WHERE stock_id=? AND window=5 AND trade_date=? "
+                                "ORDER BY rank ASC LIMIT 12",
+                                (sid, dt5),
+                            )
+                            for side, bn, bs, ss, ns in cur.fetchall():
+                                row_d = {"broker_name": bn, "buy_shares": bs, "sell_shares": ss, "net_shares": ns}
+                                if side == "BUY":
+                                    top_b5.append(row_d)
+                                elif side == "SELL":
+                                    top_s5.append(row_d)
+                            cur.execute(
+                                "SELECT avg_buy_cost FROM stock_period_summary WHERE stock_id=? AND window=5 AND trade_date=?",
+                                (sid, dt5),
+                            )
+                            srow = cur.fetchone()
+                            vwap5 = float(srow[0] or 0.0) if srow else 0.0
+                    wi = detect_whale_intent(
+                        stock_id=sid,
+                        close=float(it.get("price") or 0.0),
+                        vwap_5d=vwap5,
+                        ma20=float(it.get("ma20") or 0.0),
+                        top_buyers_5d=top_b5,
+                        top_sellers_5d=top_s5,
+                        margin_data=it.get("margin_summary") or {},
+                        inst_data=it.get("inst_data") or {},
+                        tdcc_diag={
+                            "tdcc_tone": it.get("tdcc_tone"),
+                            "u200_cnt_4w_pct": it.get("u10_cnt_4w_pct"),
+                        },
+                        etf_distortion={"is_distorted": bool(it.get("etf_distorted"))},
+                        chip_events=ce,
+                        cb_summary=it.get("cb_summary") or {},
+                    )
+                    it["whale_intent"] = wi
+                    if wi.get("detected"):
+                        it["chip_event_badges"] = list(it.get("chip_event_badges") or []) + [
+                            {"text": wi["badge"], "tone": "info", "kind": "whale_intent", "source": "主力意圖"}
+                        ]
+                except Exception:
+                    pass
 
 
 def apply_chip_event_guardrails(

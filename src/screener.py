@@ -1019,8 +1019,10 @@ def enrich_top_candidates_with_brokers(
         delta_score = 0.0
         company_city = get_company_city(sid)
 
+        broker_res = None
         try:
             res = fetch_historical_range_brokers(sid, start_d, end_d)
+            broker_res = res
             buy_top = (res or {}).get("top_buyers", [])[:5]
             geo_names = []
             pure_names = []
@@ -1160,6 +1162,36 @@ def enrich_top_candidates_with_brokers(
                     delta_score += 3.0
         except Exception as exc:
             logger.debug(f"Stage2 季財報毛利防雷略過 ({sid}): {exc}")
+
+        try:
+            from src.whale_intent import detect_whale_intent
+
+            wi = detect_whale_intent(
+                stock_id=sid,
+                close=float(it.get("price") or 0.0),
+                vwap_5d=float((broker_res or {}).get("vwap_buy_cost") or 0.0),
+                ma20=float(it.get("ma20") or 0.0),
+                top_buyers_5d=(broker_res or {}).get("top_buyers") or [],
+                top_sellers_5d=(broker_res or {}).get("top_sellers") or [],
+                margin_data=m_data,
+                inst_data=inst_data,
+                tdcc_diag={
+                    "tdcc_tone": it.get("tdcc_tone"),
+                    "u200_cnt_4w_pct": it.get("u10_cnt_4w_pct"),
+                },
+                etf_distortion=etf_dist,
+                chip_events=it.get("chip_events") or {},
+                cb_summary=cb_ctx,
+                day_traders=day_traders,
+            )
+            it["whale_intent"] = wi
+            if wi.get("detected"):
+                if wi["badge"] not in tags:
+                    tags.append(wi["badge"])
+                details.append(wi["line_compact_text"])
+                delta_score += 4.0
+        except Exception as exc:
+            logger.debug(f"Stage2 大戶意圖偵測略過 ({sid}): {exc}")
 
         it["stage2_tags"] = tags
         it["stage2_detail"] = " ｜ ".join(details)

@@ -231,8 +231,24 @@ def build_daily_radar_entry(
                 if isinstance(b, dict) and str(b.get("text") or "").strip()
             ],
         },
+        "whale_intent": _compact_whale_intent(metrics.get("whale_intent")),
         "report_href": href,
         "data_fallback": False,
+    }
+
+
+def _compact_whale_intent(wi: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    w = wi or {}
+    return {
+        "detected": bool(w.get("detected")),
+        "archetype": str(w.get("archetype") or "none"),
+        "badge": str(w.get("badge") or ""),
+        "line_compact_text": str(w.get("line_compact_text") or ""),
+        "vwap_5d": round(float(w.get("vwap_5d") or 0.0), 2),
+        "defense_price": round(float(w.get("defense_price") or 0.0), 2),
+        "cost_gap_pct": round(float(w.get("cost_gap_pct") or 0.0), 2),
+        "exit_watch_brokers": [str(x) for x in (w.get("exit_watch_brokers") or [])[:2]],
+        "exit_threshold_lots": int(w.get("exit_threshold_lots") or 0),
     }
 
 
@@ -392,6 +408,7 @@ def _build_fallback_snapshot(
             "spo_guard": bool((ce.get("spo") or {}).get("is_sell_pressure_guard")),
             "compact_badges": [],
         },
+        "whale_intent": _compact_whale_intent(None),
         "report_href": rel_href,
         "data_fallback": True,
     }
@@ -630,6 +647,11 @@ def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[st
     ev_alert = str(ce.get("line_alert_text") or "").strip()
     if ev_alert:
         rows.append({"type": "text", "text": ev_alert, "size": "xxs", "weight": "bold", "color": "#B91C1C", "wrap": True})
+
+    wi = snap.get("whale_intent") or {}
+    wi_line = str(wi.get("line_compact_text") or "").strip()
+    if wi.get("detected") and wi_line:
+        rows.append({"type": "text", "text": wi_line, "size": "xxs", "weight": "bold", "color": "#0F766E", "wrap": True})
 
     rows.append({"type": "text", "text": f"▸ {sig['action_hint']} ↗", "size": "xs", "color": "#1E1B4B", "weight": "bold", "wrap": True})
 

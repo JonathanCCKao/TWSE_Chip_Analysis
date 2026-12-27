@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-26 16:45 (UTC+8)**（對應主線 `ef1d8aa` + Gate 5 架構圖自動同步守門）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-28 00:07 (UTC+8)**（對應主線 `4744266` + `src/whale_intent.py` 大戶意圖與搭便車偵測引擎）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -31,6 +31,7 @@ flowchart TD
         G3["CB 可轉債主檔與快取 (src/cb_tracker.py)"]
         G4["出貨前品質閘門 (DATA_GATE: 價/CB/TDCC/0050新鮮度)"]
         G5["CI 品質閘門 (ci_gate.yml + sanity_gate.py)"]
+        G6["大戶意圖偵測 (src/whale_intent.py: 借資鎖倉/吃貨/純吸)"]
     end
 
     subgraph L4["第四層：統一 4 區段單一事實來源樞紐"]
@@ -84,6 +85,9 @@ flowchart TD
     HUB --> OUT3
     G2 -.->|"高警戒窗才亮燈 (零噪音)"| OUT3
     G2 -.->|"三合一看板卡"| OUT1
+    G6 -.->|"搭便車四件套卡片/標籤"| OUT1
+    G6 -.->|"單行🚗標籤(不遮蔽警示)"| OUT4
+    G6 -.->|"選股徽章/+4分"| STR2
     OUT1 -->|"latest_daily_radar.json"| OUT4
     HUB --> OUT4
     OUT1 --> OUT5

@@ -1069,6 +1069,9 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         <!-- 0.5 籌碼干擾事件雷達 (ETF 換股 × 現增上市 × CB 三合一) -->
         {chip_events_card_html}
 
+        <!-- 0.6 大戶意圖與搭便車偵測卡 (命中才顯示) -->
+        {whale_intent_card_html}
+
         <!-- 1. 多週期量化指標矩陣看板 -->
         <div class="section-card">
             <div class="section-title">{matrix_section_title}</div>
@@ -2152,6 +2155,11 @@ class ChipReporter:
                 )
                 if cw_alerts else ""
             )
+            wi_fb = metrics.get("whale_intent", {}) or {}
+            wi_fb_line = (
+                f"\n* **🚗 大戶意圖偵測**：**{wi_fb.get('badge', '')}** — {wi_fb.get('prompt_summary', '')}"
+                if wi_fb.get("detected") else ""
+            )
             qf_fb = metrics.get("quarterly_financials", {}) or {}
             qf_fb_line = (
                 f"\n* **📊 季報毛利／營益／EPS（事實）**：{qf_fb.get('compact_text', '')}"
@@ -2200,7 +2208,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{qf_fb_line}{cw_fb_line}
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{qf_fb_line}{cw_fb_line}{wi_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2268,6 +2276,11 @@ class ChipReporter:
                 )
                 if cw_alerts else ""
             )
+            wi_fb = metrics.get("whale_intent", {}) or {}
+            wi_fb_line = (
+                f"\n* **🚗 大戶意圖偵測**：**{wi_fb.get('badge', '')}** — {wi_fb.get('prompt_summary', '')}"
+                if wi_fb.get("detected") else ""
+            )
 
             return f"""# 【{stock_label}】多維度籌碼主力意圖戰略週報
 
@@ -2281,7 +2294,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{cw_fb_line}
+* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{cw_fb_line}{wi_fb_line}
 
 ---
 
@@ -2581,6 +2594,61 @@ class ChipReporter:
                 <div class="{cb_cls}">
                     <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">🎫 可轉債（CB）狀態</div>
                     {cb_body}
+                </div>
+            </div>
+        </div>
+        """
+
+    def _build_whale_intent_section(self, metrics: Dict[str, Any]) -> str:
+        """Render the 4-piece '🚗 大戶意圖與搭便車偵測卡' only when an archetype triggers."""
+        wi = metrics.get("whale_intent") or {}
+        if not wi.get("detected"):
+            return ""
+        badge = html.escape(str(wi.get("badge") or "🚗大戶意圖"))
+        title = html.escape(str(wi.get("title") or ""))
+        core = wi.get("core_buyers") or []
+        core_pills = " ".join(
+            f'<span class="ce-pill ce-pill-info">{html.escape(str(b.get("broker_name") or ""))} '
+            f'+{int(b.get("net_shares") or 0):,}張 ({float(b.get("purity_pct") or 0):.0f}%)</span>'
+            for b in core[:3]
+        )
+        tot_lots = int(wi.get("total_core_lots") or 0)
+        est_yi = float(wi.get("est_value_yi") or 0.0)
+        v5 = float(wi.get("vwap_5d") or 0.0)
+        gap = float(wi.get("cost_gap_pct") or 0.0)
+        def_px = float(wi.get("defense_price") or 0.0)
+        gap_color = "#dc2626" if gap >= 0 else "#0f766e"
+        cp_list = wi.get("counter_parties") or []
+        cp_html = (
+            "<br>".join(f"• {html.escape(str(x))}" for x in cp_list)
+            if cp_list
+            else '<span style="color:#16a34a;font-weight:700;">✅ 暫無顯著對手盤</span>'
+        )
+        exit_rule = html.escape(str(wi.get("exit_rule_text") or ""))
+        return f"""
+        <div class="section-card" style="border-left:5px solid #0f766e;background:#f0fdfa;">
+            <div class="section-title" style="color:#0f766e;margin-bottom:8px;">
+                <span>🚗 大戶意圖與搭便車偵測（{badge}）</span>
+                <span style="font-size:0.78rem;font-weight:600;color:#115e59;">{title}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:0.84rem;color:#1e293b;">
+                <div style="background:#ffffff;border:1px solid #ccfbf1;border-radius:10px;padding:10px;">
+                    <div style="font-weight:800;color:#0f766e;margin-bottom:4px;">① 誰在車上 ＆ 投入規模</div>
+                    <div>{core_pills}</div>
+                    <div style="margin-top:4px;font-size:0.78rem;color:#475569;">合計淨買 <strong>{tot_lots:,} 張</strong>（約 <strong>{est_yi:.2f} 億元</strong>）</div>
+                </div>
+                <div style="background:#ffffff;border:1px solid #ccfbf1;border-radius:10px;padding:10px;">
+                    <div style="font-weight:800;color:#0f766e;margin-bottom:4px;">② 主力成本 ＆ 防守線</div>
+                    <div>5D 均價 <strong>{fmt_price(v5)} 元</strong>（現價乖離 <strong style="color:{gap_color};">{gap:+.1f}%</strong>）</div>
+                    <div style="margin-top:4px;">防守底線：<strong style="color:#b91c1c;">{fmt_price(def_px)} 元</strong></div>
+                </div>
+                <div style="background:#ffffff;border:1px solid #ccfbf1;border-radius:10px;padding:10px;">
+                    <div style="font-weight:800;color:#0f766e;margin-bottom:4px;">③ 同場對手盤（風險透明）</div>
+                    <div style="font-size:0.78rem;color:#334155;">{cp_html}</div>
+                </div>
+                <div style="background:#ffffff;border:1px solid #fecaca;border-radius:10px;padding:10px;">
+                    <div style="font-weight:800;color:#991b1b;margin-bottom:4px;">④ 精準跳車鬧鐘</div>
+                    <div style="font-size:0.78rem;color:#7f1d1d;">{exit_rule}</div>
                 </div>
             </div>
         </div>
@@ -3426,6 +3494,7 @@ class ChipReporter:
         resonance = (metrics.get("resonance_by_mode") or {}).get(mode, metrics.get("chip_news_resonance", {}))
         news_section_html = self._build_news_section(news_list, resonance, mode=mode)
         chip_events_card_html = self._build_chip_events_section(metrics)
+        whale_intent_card_html = self._build_whale_intent_section(metrics)
 
         return HTML_DASHBOARD_TEMPLATE.format(
             stock_id=stock_id,
@@ -3446,6 +3515,7 @@ class ChipReporter:
             generated_at_minute=generated_at_minute,
             macro_alert_html=macro_alert_html,
             chip_events_card_html=chip_events_card_html,
+            whale_intent_card_html=whale_intent_card_html,
             matrix_rows=matrix_rows,
             hero_decision_html=hero_decision_html,
             tabs_buttons=tab_buttons,
@@ -3526,6 +3596,12 @@ class ChipReporter:
         cb_prompt = f"{cb_sum.get('tag', '')} ({cb_sum.get('summary_text', '')})" if cb_sum.get("has_active_cb") else "無流通可轉債"
         cw_sum = metrics.get("custom_broker_watch", {}) or {}
         custom_watch_prompt = cw_sum.get("prompt_summary") or "無專屬關鍵分點追蹤清單"
+        wi_sum = metrics.get("whale_intent", {}) or {}
+        wi_prompt = (
+            wi_sum.get("prompt_summary")
+            if wi_sum.get("detected")
+            else (wi_sum.get("blocked_reason") or "無明顯主力鎖倉便車訊號")
+        )
         ign = derived.get("ignition") or {}
         ign_prompt = f"{ign['label']} — {ign['desc']}" if ign.get("code", "none") != "none" else "無異常放量起漲訊號"
 
@@ -3549,6 +3625,7 @@ class ChipReporter:
 - 📅ETF成分股與換股窗口: {etf_prompt}
 - 📌可轉債(CB)籌碼狀態: {cb_prompt}
 - 👁️專屬關鍵分點追蹤異動: {custom_watch_prompt}
+- 🚗大戶意圖／搭便車偵測: {wi_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
@@ -3570,7 +3647,7 @@ class ChipReporter:
    - `🔴 多方最強論點`（僅限引用實際集保／分點／均線／毛利率事實）
    - `🟢 空方最致命反證`（強制逐一檢視 CB 券償、賣頂高手出貨、季毛利率連降或背離、ETF 換股失真、現增折價賣壓、隔日沖）
    - `⚖️ 勝出結論`（明示此為 AI 推論）
-4. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議)
+4. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議；若 `🚗大戶意圖／搭便車偵測` 命中 `主力借資鎖倉`，須明確區分「特定大實戶借融資多日鎖倉（可評估搭便車＋嚴守主力成本與跳車分點）」與「散戶盲目融資追高」，嚴禁混為一談)
 """
 
         else:  # weekly (矩陣式壓縮 Prompt，省下 50% Input Token)
@@ -3591,6 +3668,7 @@ class ChipReporter:
 - 📅ETF成分股與換股窗口: {etf_prompt}
 - 📌可轉債(CB)籌碼狀態: {cb_prompt}
 - 👁️專屬關鍵分點追蹤異動: {custom_watch_prompt}
+- 🚗大戶意圖／搭便車偵測: {wi_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
 - 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})

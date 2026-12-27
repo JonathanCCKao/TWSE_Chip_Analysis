@@ -301,7 +301,7 @@ def _gate5_architecture_sync(check_arch_diff: bool = False, base_ref: Optional[s
                 errs.append(f"[Gate 5] docs/SYSTEM_ARCHITECTURE.md 缺少 runner：{runner.name}")
 
         # 3. Core module coverage
-        for needle in ("ci_gate.yml", "sanity_gate.py", "TaiwanStockFinancialStatements", "earnings_call_diff.py", "多空強制辯論", "whale_intent.py"):
+        for needle in ("ci_gate.yml", "sanity_gate.py", "TaiwanStockFinancialStatements", "earnings_call_diff.py", "多空強制辯論", "whale_intent.py", "wave_forensics.py"):
             if needle not in html_txt:
                 errs.append(f"[Gate 5] docs/architecture.html 尚未同步最新模組：{needle}")
 

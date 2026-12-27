@@ -1638,6 +1638,100 @@ class TestEliteCalibration(unittest.TestCase):
         hdr_texts = json.dumps(block["contents"][0], ensure_ascii=False)
         self.assertIn("🔴 警戒", hdr_texts)
 
+    def test_wave_forensics_selection_dissection_and_monthly_pillar(self) -> None:
+        from unittest.mock import patch
+        import pandas as pd
+        import run_screener
+        from src import wave_forensics as wf
+
+        dates = pd.date_range("2026-11-16", periods=30, freq="B")
+
+        def _mk_df(start: float, end: float, vol_lots: int = 1000) -> pd.DataFrame:
+            prices = [start + (end - start) * i / (len(dates) - 1) for i in range(len(dates))]
+            return pd.DataFrame(
+                {"Open": prices, "High": prices, "Low": prices, "Close": prices, "Volume": [vol_lots * 1000] * len(dates)},
+                index=dates,
+            )
+
+        universe = {
+            "1111": {"stock_name": "飆股甲"},
+            "2222": {"stock_name": "飆股乙"},
+            "3333": {"stock_name": "飆股丙"},
+            "4444": {"stock_name": "跌股甲"},
+            "5555": {"stock_name": "跌股乙"},
+            "6666": {"stock_name": "跌股丙"},
+            "7777": {"stock_name": "橫盤股"},
+            "8888": {"stock_name": "低量飆"},
+        }
+        ohlcv = {
+            "1111": _mk_df(100, 140, 1500),
+            "2222": _mk_df(100, 132, 1200),
+            "3333": _mk_df(100, 126, 1000),
+            "4444": _mk_df(100, 68, 1500),
+            "5555": _mk_df(100, 74, 1200),
+            "6666": _mk_df(100, 78, 1000),
+            "7777": _mk_df(100, 103, 1500),
+            "8888": _mk_df(100, 160, 50),
+        }
+        movers = wf.select_big_wave_movers(universe, ohlcv, top_k=3)
+        self.assertEqual([m["stock_id"] for m in movers["rallies"]], ["1111", "2222", "3333"])
+        self.assertEqual([m["stock_id"] for m in movers["selloffs"]], ["4444", "5555", "6666"])
+
+        def _fake_brokers(sid, s_d, e_d):
+            if sid in ("1111", "2222", "3333"):
+                return {
+                    "vwap_buy_cost": 118.0,
+                    "top_buyers": [
+                        {"broker_name": "神秘分點A", "buy_shares": 900, "sell_shares": 50, "net_shares": 850},
+                        {"broker_name": "神秘分點B", "buy_shares": 500, "sell_shares": 40, "net_shares": 460},
+                    ],
+                    "top_sellers": [{"broker_name": "外資賣方", "buy_shares": 100, "sell_shares": 500, "net_shares": 400}],
+                }
+            return {
+                "vwap_buy_cost": 80.0,
+                "top_buyers": [{"broker_name": "散戶低接", "buy_shares": 300, "sell_shares": 250, "net_shares": 50}],
+                "top_sellers": [
+                    {"broker_name": "逃命分點X", "buy_shares": 30, "sell_shares": 800, "net_shares": 770},
+                ],
+            }
+
+        with (
+            patch.object(wf, "fetch_historical_range_brokers", side_effect=_fake_brokers),
+            patch.object(wf, "fetch_margin_trading", return_value={"margin_diff_5d": 900}),
+            patch.object(wf, "fetch_institutional_investors", return_value={"foreign_net": -2500, "trust_net": 0}),
+            patch.object(wf, "evaluate_stock_chip_events", return_value={}),
+            patch.object(wf, "get_company_city", return_value=""),
+            patch.object(wf, "fetch_active_cb_map_with_status", return_value=({}, {})),
+        ):
+            rep = wf.analyze_wave_movers(None, movers, ref_date="2026-12-26")
+
+        self.assertEqual(len(rep["rallies"]), 3)
+        self.assertEqual(len(rep["selloffs"]), 3)
+        self.assertTrue(any(p["broker_name"] == "神秘分點A" and p["review_status"] == "pending_user_approval" for p in rep["broker_proposals"]))
+        self.assertTrue(any(b.get("is_pioneer") for b in rep["rallies"][0]["persistent_brokers"]))
+
+        # Screener HTML rendering check
+        html_sec = run_screener._render_wave_forensics_section(rep)
+        self.assertIn("本週大波段主力覆盤", html_sec)
+        self.assertIn("1111", html_sec)
+        self.assertIn("4444", html_sec)
+
+        # Save + Monthly Pillar 6 aggregation + already-registered filtering
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            wf.save_wave_forensics_report(rep, "20261226", out_dir=tmp_p / "reports" / "wave_forensics")
+            (tmp_p / "data").mkdir(parents=True, exist_ok=True)
+            (tmp_p / "data" / "custom_key_brokers.json").write_text(
+                json.dumps({"1111": {"brokers": [{"broker_name": "神秘分點A"}]}}),
+                encoding="utf-8",
+            )
+            pillar = wf.summarize_monthly_wave_learnings(root=tmp_p)
+            self.assertEqual(pillar["status"], "PASS")
+            self.assertIn("大波段主力覆盤", pillar["name"])
+            # (1111, 神秘分點A) is already registered so must be filtered out
+            self.assertFalse(any(p["stock_id"] == "1111" and p["broker_name"] == "神秘分點A" for p in pillar["candidate_proposals"]))
+            self.assertTrue(any(p["stock_id"] == "2222" and p["broker_name"] == "神秘分點A" for p in pillar["candidate_proposals"]))
+
     def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
         from run_monthly_health_check import (
             build_health_email_content,

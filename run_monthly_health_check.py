@@ -593,6 +593,13 @@ def check_github_ecosystem_radar(root: Path, skip_live: bool = False) -> Dict[st
     }
 
 
+def check_wave_forensics_learning_summary(root: Path = ROOT) -> Dict[str, Any]:
+    """Pillar 6: Aggregate weekly big-wave forensics & pending candidate broker proposals."""
+    from src.wave_forensics import summarize_monthly_wave_learnings
+
+    return summarize_monthly_wave_learnings(root=root)
+
+
 def compute_overall_verdict(pillars: List[Dict[str, Any]]) -> str:
     statuses = {p.get("status") for p in pillars}
     if "FAIL" in statuses:
@@ -785,6 +792,7 @@ def main() -> int:
         audit_latest_elite_report_50pct(ROOT, skip_live=args.skip_live_audit),
         check_portal_and_configs(ROOT),
         check_github_ecosystem_radar(ROOT, skip_live=args.skip_live_audit),
+        check_wave_forensics_learning_summary(ROOT),
     ]
     verdict = compute_overall_verdict(pillars)
     report = {

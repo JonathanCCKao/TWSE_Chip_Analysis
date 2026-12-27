@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-28 00:07 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-28 00:18 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -562,6 +562,10 @@
                 <div class="node-title">按需法說兩季對照 <span class="node-tag">markitdown</span></div>
                 <div class="node-desc">手動 CLI 比對兩季法說 PDF/MD 口徑變化＋籌碼交叉驗證</div>
               </button>
+              <button type="button" class="node-card out" data-id="wave_forensics">
+                <div class="node-title">大波段主力覆盤引擎 <span class="node-tag">週六＋月匯總</span></div>
+                <div class="node-desc">自動拆解週報大漲/大跌 Top 3 先知與持續主力，匯總新分點提案至月度健檢</div>
+              </button>
               <button type="button" class="node-card out" data-id="portal">
                 <div class="node-title">GitHub Pages 入口 <span class="node-tag">Web</span></div>
                 <div class="node-desc">手機／桌面自適應戰報總覽與互動圖表門戶</div>
@@ -613,13 +617,13 @@
         </div>
         <div class="t-card t-amber">
           <span class="t-time">每週六 10:00</span>
-          <h3>潛力股週報</h3>
-          <p>方案 A 整併：專注跑 run_screener.py，產出 latest_screener_picks.json 並寄專信。</p>
+          <h3>潛力股週報＆波段覆盤</h3>
+          <p>方案 A 整併：跑 <code>run_screener.py</code> 產出 <code>latest_screener_picks.json</code>＋大漲／大跌 Top 3 主力覆盤（<code>wave_forensics.py</code>）並寄專信。</p>
         </div>
         <div class="t-card t-purple">
           <span class="t-time">每月 1~7 日</span>
           <h3>自動校準與健檢</h3>
-          <p>神算名單月度校準（<code>run_elite_broker_calibration.py</code>）＋全專案健檢（<code>run_monthly_health_check.py</code>：測試、資料新鮮度、50% 抽檢、GitHub 開源工具生態巡檢）並寄信。</p>
+          <p>神算名單月度校準（<code>run_elite_broker_calibration.py</code>）＋全專案健檢（<code>run_monthly_health_check.py</code>：測試、資料新鮮度、50% 抽檢、GitHub 開源生態巡檢、大波段覆盤新分點提案匯總）並寄信。</p>
         </div>
       </div>
     </section>
@@ -766,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-28 00:07 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-28 00:18 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -941,6 +945,16 @@
           in: "兩季 PDF/PPTX/MD 簡報 + latest_daily_radar.json + chips.db",
           rule: "優先使用 markitdown 轉 Markdown，嚴格分離官方原話 (Fact) 與籌碼解讀 (Inference)。",
           out: "reports/earnings_call/diff_<代號>_<日期>.html 與 .md。"
+        },
+        wave_forensics: {
+          kicker: "LAYER 5 ・ 持續學習閉環",
+          title: "大波段主力覆盤引擎（方案 A）",
+          summary: "每週六自動拆解大漲／大跌 Top 3 標的的前中波段籌碼與驅動原因，累積學習大戶操作模式。",
+          code: "src/wave_forensics.py",
+          when: "每週六 10:00（run_screener.py）＋每月 1~7 日（run_monthly_health_check.py Pillar 6）",
+          in: "ETF 池 OHLCV、波段前後區間分點、資券/法人/CB/ETF失真/現增事件",
+          rule: "只產出 pending_user_approval 候選分點提案，絕不自動改寫 custom_key_brokers.json。",
+          out: "週報「📚 大波段主力覆盤」卡片、reports/wave_forensics/*.json 與月度健檢第 6 柱。"
         },
         mailer: {
           kicker: "LAYER 5 ・ Email 專信",

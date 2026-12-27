@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-28 00:07 (UTC+8)**（對應主線 `4744266` + `src/whale_intent.py` 大戶意圖與搭便車偵測引擎）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-28 00:18 (UTC+8)**（對應主線 `0e44213` + `src/wave_forensics.py` 大波段主力覆盤與月度學習閉環）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -49,6 +49,7 @@ flowchart TD
         OUT4["4 區段盤後雷達 (run_postmarket_radar.py)"]
         OUT5["GitHub Pages 總覽入口 (index.html + portal_builder.py)"]
         OUT6["按需法說兩季對照 (scripts/earnings_call_diff.py)"]
+        OUT7["大波段主力覆盤引擎 (src/wave_forensics.py -> 月健檢第6柱)"]
     end
 
     S1 --> STR2
@@ -92,6 +93,7 @@ flowchart TD
     HUB --> OUT4
     OUT1 --> OUT5
     STR2 --> OUT5
+    STR2 -->|"大漲/大跌 Top 3"| OUT7
     STR3 --> OUT5
 
     classDef src fill:#e0f2fe,stroke:#0369a1,stroke-width:2px;

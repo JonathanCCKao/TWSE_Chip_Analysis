@@ -115,7 +115,7 @@ def scan_reports(root: Path) -> Tuple[List[Dict[str, str]], Dict[str, Dict[str, 
             continue
 
         top = parts[0]
-        if top.lower() in ("elite_radar", "health"):
+        if top.lower() in ("elite_radar", "health", "wave_forensics", "earnings_call"):
             continue
         if top.lower() == "screener":
             if not path.name.lower().startswith("weekly_screener"):

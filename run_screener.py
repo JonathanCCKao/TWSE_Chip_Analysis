@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import argparse
+import html
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +32,11 @@ from src.screener import (
 from src.stock_detail_page import ensure_15tier_detail, generate_fubon_style_detail_page
 from src.collector import fetch_latest_trade_date
 from src.tdcc_protection import extract_tdcc_tier_metrics, extract_tdcc_under_200, fetch_paid_in_capital_map
+from src.wave_forensics import (
+    analyze_wave_movers,
+    save_wave_forensics_report,
+    select_big_wave_movers,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -331,6 +337,81 @@ def _render_history_health_rows(items: List[Dict[str, Any]]) -> str:
     return rows
 
 
+def _render_wave_forensics_section(wave_forensics: Dict[str, Any] = None) -> str:
+    """Render Saturday's '📚 本週大波段主力覆盤（大漲 Top 3 ✕ 大跌 Top 3）' card."""
+    wf = wave_forensics or {}
+    rallies = wf.get("rallies") or []
+    selloffs = wf.get("selloffs") or []
+    if not rallies and not selloffs:
+        return ""
+
+    def _fmt_brokers(items: List[Dict[str, Any]]) -> str:
+        if not items:
+            return '<span style="color:#94a3b8;">—</span>'
+        parts = []
+        for b in items[:3]:
+            bn = html.escape(str(b.get("broker_name") or ""))
+            net = int(b.get("net_shares") or 0)
+            pur = float(b.get("purity_pct") or 0.0)
+            badges = ""
+            if b.get("is_pioneer"):
+                badges += "⭐"
+            if b.get("is_geo"):
+                badges += "🏠"
+            parts.append(f"<strong>{bn}</strong>{badges}({net:,}張/{pur:.0f}%)")
+        return "<br>".join(parts)
+
+    def _render_rows(items: List[Dict[str, Any]], is_rally: bool) -> str:
+        if not items:
+            return '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:12px;">本週無符合門檻之標的</td></tr>'
+        ret_col = "#dc2626" if is_rally else "#16a34a"
+        rows = []
+        for it in items:
+            sid = html.escape(str(it.get("stock_id") or ""))
+            sname = html.escape(str(it.get("stock_name") or sid))
+            ret = float(it.get("wave_ret_pct") or 0.0)
+            w_days = int(it.get("window_days") or 20)
+            pat = html.escape(str(it.get("pattern_label") or "—"))
+            props = it.get("broker_proposals") or []
+            prop_txt = (
+                f'<span style="color:#0f766e;font-weight:700;">💡 建議追蹤 {len(props)} 家</span>'
+                if props else '<span style="color:#94a3b8;">—</span>'
+            )
+            rows.append(
+                f"<tr>"
+                f"<td>{_stock_link(sid, sname)}<div style='font-size:0.75rem;color:#64748b;'>{it.get('wave_start_date','')}~{it.get('wave_end_date','')}</div></td>"
+                f"<td style='text-align:right;font-weight:800;color:{ret_col};'>{ret:+.1f}%<div style='font-size:0.74rem;color:#64748b;'>{w_days}日波段</div></td>"
+                f"<td><div style='font-size:0.8rem;font-weight:700;color:#1e293b;'>{pat}</div><div style='font-size:0.74rem;margin-top:2px;'>{prop_txt}</div></td>"
+                f"<td style='font-size:0.78rem;'>{_fmt_brokers(it.get('pioneer_brokers') or [])}</td>"
+                f"<td style='font-size:0.78rem;'>{_fmt_brokers(it.get('persistent_brokers') or [])}</td>"
+                f"</tr>"
+            )
+        return "".join(rows)
+
+    return f"""
+    <div class="card" style="border-color:#c7d2fe;background:#f8faff;">
+        <div class="card-title" style="color:#312e81;">📚 本週大波段主力覆盤（大漲 Top 3 ✕ 大跌 Top 3｜學習大戶操作模式）</div>
+        <div style="font-size:0.82rem;color:#64748b;margin:-6px 0 12px 0;">
+            自動抓取本週 20D/10D/5D 持續大漲與大跌標的，回溯「發動前先知分點（⭐）✕ 波段中持續操盤主力（純度≥65%）」；提案將於每月全專案健檢匯總供審核（<strong>不會自動改寫追蹤清單</strong>）。
+        </div>
+        <div style="font-weight:800;color:#b91c1c;font-size:0.9rem;margin:8px 0 6px;">🔴 持續大漲 Top {len(rallies)}（拆解誰在拉抬）</div>
+        <div class="table-wrap" style="margin-bottom:14px;">
+            <table>
+                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段漲幅</th><th>驅動模式歸因</th><th>起漲前先知</th><th>波段持續主力</th></tr></thead>
+                <tbody>{_render_rows(rallies, True)}</tbody>
+            </table>
+        </div>
+        <div style="font-weight:800;color:#15803d;font-size:0.9rem;margin:8px 0 6px;">🟢 持續大跌 Top {len(selloffs)}（拆解誰在倒貨）</div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段跌幅</th><th>驅動模式歸因</th><th>起跌前先跑</th><th>波段持續賣方</th></tr></thead>
+                <tbody>{_render_rows(selloffs, False)}</tbody>
+            </table>
+        </div>
+    </div>
+    """
+
+
 def generate_screener_html(
     universe_info: Dict[str, Any],
     tdcc_week: str,
@@ -343,6 +424,7 @@ def generate_screener_html(
     history_health: List[Dict[str, Any]] = None,
     hot_industries: List[Any] = None,
     overheated_list: List[Dict[str, Any]] = None,
+    wave_forensics: Dict[str, Any] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr.get("available") is False:
@@ -603,6 +685,8 @@ def generate_screener_html(
         </div>
     </div>
 
+    {_render_wave_forensics_section(wave_forensics)}
+
     <div class="card">
         <div class="card-title">👀 觀察名單（符合雙向籌碼趨勢但增幅較緩、散戶浮額重或當沖偏高）</div>
         <div class="table-wrap">
@@ -723,6 +807,8 @@ def main():
     floor_alerts = screen_floor_rebound_alerts(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
     )
+    wave_movers = select_big_wave_movers(universe_info["stocks"], ohlcv_map, top_k=3)
+    wave_forensics = analyze_wave_movers(db, wave_movers, ref_date=tdcc_week or ref_trade_date or "")
     hot_industries = summarize_hot_industries(strict_list + watch_list[:20], top_k=4)
     history_health = update_and_check_screener_history(
         db, ohlcv_map, tdcc_week or "最新", clean_strict_picks if market_regime["is_bull"] else []
@@ -731,10 +817,23 @@ def main():
 
     date_tag = (tdcc_week or datetime.now().strftime("%Y-%m-%d")).replace("-", "")
     out_path = Path(f"reports/screener/weekly_screener_{date_tag}.html")
+    wf_json = save_wave_forensics_report(wave_forensics, date_tag)
+    logger.info(
+        f"📚 [Wave Forensics] 已產出大波段主力覆盤 -> {wf_json} "
+        f"(大漲 {len(wave_forensics['rallies'])} 檔, 大跌 {len(wave_forensics['selloffs'])} 檔, "
+        f"待審核分點提案 {len(wave_forensics['broker_proposals'])} 筆)"
+    )
 
     # 為所有入圍、觀察、過熱等拉回、地板反彈警示、歷史健檢與近期回測樣本產出富邦 App 同款大戶籌碼互動詳情頁 (消除 404)
     detail_stocks = {}
-    for it in (strict_list + watch_list[:15] + overheated_list[:10] + floor_alerts[:10]):
+    for it in (
+        strict_list
+        + watch_list[:15]
+        + overheated_list[:10]
+        + floor_alerts[:10]
+        + wave_forensics.get("rallies", [])
+        + wave_forensics.get("selloffs", [])
+    ):
         detail_stocks[it["stock_id"]] = {"name": it["stock_name"], "etfs": it.get("etfs", [])}
     for h in (history_health or []):
         hs = str(h.get("stock_id") or "").strip()
@@ -772,6 +871,7 @@ def main():
         history_health=history_health,
         hot_industries=hot_industries,
         overheated_list=overheated_list,
+        wave_forensics=wave_forensics,
     )
     picks_json = save_latest_screener_picks(
         tdcc_week or "最新",

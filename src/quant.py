@@ -6,9 +6,20 @@ from typing import Dict, Any, List, Optional
 import numpy as np
 import pandas as pd
 from src.db import ChipDatabase
-from src.collector import fetch_historical_range_brokers, fetch_broker_daily_ledger
+from src.collector import (
+    fetch_historical_range_brokers,
+    fetch_broker_daily_ledger,
+    fetch_sbl_deal_details,
+)
 from src.geo_broker import get_company_city, is_geo_broker
-from src.signals import merge_thresholds, price_zone, derive_signals, fmt_price, classify_sbl
+from src.signals import (
+    merge_thresholds,
+    price_zone,
+    derive_signals,
+    fmt_price,
+    classify_sbl,
+    analyze_sbl_deal_forensics,
+)
 from src.etf_pool import get_stock_etf_rebalance_context
 from src.cb_tracker import evaluate_cb_context
 from src.custom_broker_watch import evaluate_custom_broker_alerts
@@ -1629,13 +1640,40 @@ class QuantEngine:
             if trust_net >= self.thresholds["trust_buy_lots"]:
                 analysis_result["macro_signals"].append(f"🌟 【投信積極認養】投信單日加碼 {trust_net:+,} 張")
 
-        # 3.5 借券與借券賣出意象訊號 + 資料庫歷史累積趨勢 (5D/20D)
+        # 3.5 借券與借券賣出意象訊號 + t13sa710 大筆成交明細透視 + 資料庫歷史累積趨勢 (5D/20D)
         if sbl_data:
             self.db.save_sbl_daily(stock_id, sbl_data)
             sbl_trend = self.db.get_sbl_trend(stock_id, up_to_date=anchor_date)
             analysis_result["sbl_summary"].update(sbl_trend)
+
+            b_today = int(sbl_data.get("sbl_borrow_today") or 0)
+            b_diff = int(sbl_data.get("sbl_borrow_diff") or 0)
+            b_big_flag = abs(b_diff) >= max(self.thresholds["sbl_min_lots"], vol_lots * self.thresholds["sbl_vol_pct"] / 100.0)
+            is_large_borrow = (b_today >= 500) or (b_diff >= 500) or (b_big_flag and b_diff > 0)
+            if is_large_borrow:
+                sbl_date = sbl_data.get("iso_date") or anchor_date
+                prev_b_diff = self.db.get_prev_sbl_borrow_diff(stock_id, sbl_date)
+                deals_payload = fetch_sbl_deal_details(stock_id, target_date=sbl_date)
+                deal_forensics = analyze_sbl_deal_forensics(
+                    sbl_data,
+                    deals_payload,
+                    ref_price=ref_price,
+                    prev_borrow_diff=prev_b_diff,
+                )
+                analysis_result["sbl_summary"]["deal_forensics"] = deal_forensics
+                if not deal_forensics.get("available"):
+                    data_warnings.append(
+                        f"大筆借券({b_diff:+,}張)未能取得證交所 t13sa710 成交明細：{deal_forensics.get('reason', '未知')}"
+                    )
+
             inst_net_val = institutional_data.get("institutional_total_net", 0) if institutional_data else 0
-            sbl_sig = classify_sbl(sbl_data, inst_net_val, vol_lots, self.thresholds, has_inst=bool(institutional_data))
+            sbl_sig = classify_sbl(
+                analysis_result["sbl_summary"],
+                inst_net_val,
+                vol_lots,
+                self.thresholds,
+                has_inst=bool(institutional_data),
+            )
             if sbl_sig.get("code") not in ("na", "neutral"):
                 analysis_result["macro_signals"].append(f"{sbl_sig['label']}：{sbl_sig['desc']}")
             if sbl_trend.get("sbl_days_count", 0) >= 3 and sbl_trend.get("sbl_sell_5d_diff", 0) >= 100:

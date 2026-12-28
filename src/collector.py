@@ -4,7 +4,7 @@ import time
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
 _TW_TZ = timezone(timedelta(hours=8))
 import requests
@@ -761,6 +761,129 @@ def fetch_sbl_trading(stock_id: str, trade_date: Optional[str] = None) -> Option
         "sbl_sell_balance": best_s_info.get("sbl_sell_balance", 0),
         "sbl_sell_diff": best_s_info.get("sbl_sell_diff", 0),
     }
+
+
+_SBL_DEALS_CACHE: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+
+def _parse_roc_date_to_iso(roc_str: str) -> str:
+    """將民國日期字串（如 '115年12月28日'）轉為 ISO 格式 '2026-12-28'。"""
+    if not roc_str:
+        return ""
+    m = re.search(r"(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日", str(roc_str))
+    if not m:
+        return ""
+    try:
+        year = int(m.group(1)) + 1911
+        month = int(m.group(2))
+        day = int(m.group(3))
+        return f"{year:04d}-{month:02d}-{day:02d}"
+    except Exception:
+        return ""
+
+
+def fetch_sbl_deal_details(
+    stock_id: str,
+    target_date: Optional[str] = None,
+    lookback_days: int = 14,
+) -> Dict[str, Any]:
+    """抓取證交所 t13sa710 歷史借券成交明細（注意：row[3] 單位已為「張」，切勿再除以 1000）。"""
+    sid = str(stock_id).strip()
+    if target_date:
+        clean = str(target_date).replace("-", "").strip()
+        try:
+            end_dt = datetime.strptime(clean, "%Y%m%d")
+        except Exception:
+            end_dt = datetime.now(_TW_TZ).replace(tzinfo=None)
+    else:
+        end_dt = datetime.now(_TW_TZ).replace(tzinfo=None)
+
+    target_iso = end_dt.strftime("%Y-%m-%d")
+    cache_key = (sid, target_iso)
+    if cache_key in _SBL_DEALS_CACHE:
+        return _SBL_DEALS_CACHE[cache_key]
+
+    end_ymd = end_dt.strftime("%Y%m%d")
+    start_ymd = (end_dt - timedelta(days=max(1, int(lookback_days)))).strftime("%Y%m%d")
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    endpoints = [
+        f"https://www.twse.com.tw/SBL/t13sa710?response=json&startDate={start_ymd}&endDate={end_ymd}&stockNo={sid}",
+        f"https://www.twse.com.tw/rwd/zh/lending/t13sa710?response=json&startDate={start_ymd}&endDate={end_ymd}&stockNo={sid}",
+    ]
+
+    last_err = ""
+    raw_rows: Optional[List[Any]] = None
+    api_ok = False
+    for url in endpoints:
+        try:
+            resp = _safe_get(url, headers=headers, timeout=10, retries=1)
+            if resp and resp.status_code == 200:
+                payload = resp.json()
+                stat = str(payload.get("stat") or "")
+                if stat == "OK":
+                    raw_rows = payload.get("data") or []
+                    api_ok = True
+                    break
+                if "沒有符合條件" in stat or "查無" in stat:
+                    raw_rows = []
+                    api_ok = True
+                    break
+                last_err = f"TWSE stat={stat}"
+            else:
+                sc = resp.status_code if resp is not None else "no_response"
+                last_err = f"HTTP {sc}"
+        except Exception as e:
+            last_err = str(e)[:120]
+            logger.debug(f"t13sa710 ({sid}, {target_iso}) 端點失敗: {e}")
+
+    if not api_ok or raw_rows is None:
+        result = {
+            "available": False,
+            "api_ok": False,
+            "target_date": target_iso,
+            "deals_on_date": [],
+            "recent_deals": [],
+            "error": last_err or "t13sa710 連線或解析失敗",
+        }
+        _SBL_DEALS_CACHE[cache_key] = result
+        return result
+
+    deals_on_date: List[Dict[str, Any]] = []
+    recent_deals: List[Dict[str, Any]] = []
+    for row in raw_rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 8:
+            continue
+        t_iso = _parse_roc_date_to_iso(str(row[0]))
+        lots = int(round(_clean_number(str(row[3]))))
+        if lots <= 0 or not t_iso:
+            continue
+        rec = {
+            "trade_date": t_iso,
+            "deal_type": str(row[2]).strip(),
+            "lots": lots,  # 單位：張 (t13sa710 原始回傳即為交易單位)
+            "fee_rate_pct": float(_clean_number(str(row[4]))),
+            "close_price": float(_clean_number(str(row[5]))),
+            "due_date_roc": str(row[6]).strip(),
+            "term_days": int(round(_clean_number(str(row[7])))),
+        }
+        if t_iso == target_iso:
+            deals_on_date.append(rec)
+        else:
+            recent_deals.append(rec)
+
+    deals_on_date.sort(key=lambda d: d["lots"], reverse=True)
+    recent_deals.sort(key=lambda d: (d["trade_date"], d["lots"]), reverse=True)
+
+    result = {
+        "available": bool(deals_on_date),
+        "api_ok": True,
+        "target_date": target_iso,
+        "deals_on_date": deals_on_date,
+        "recent_deals": recent_deals,
+        "error": "" if deals_on_date else "當日無 t13sa710 成交明細（可能為上櫃股、券商雙向借券內轉或僅還券異動）",
+    }
+    _SBL_DEALS_CACHE[cache_key] = result
+    return result
 
 
 _DAY_TRADE_CACHE: Dict[str, Dict[str, Any]] = {}

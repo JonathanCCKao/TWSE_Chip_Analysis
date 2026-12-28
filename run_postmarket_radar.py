@@ -198,8 +198,13 @@ def build_daily_radar_entry(
             "is_spo_arb": bool(m_sig.get("is_spo_arb")),
         },
         "sbl": {
+            "sbl_borrow_diff": int(sbl.get("sbl_borrow_diff") or 0),
             "sbl_sell_diff": int(sbl.get("sbl_sell_diff") or 0),
             "sbl_sell_5d_diff": int(sbl.get("sbl_sell_5d_diff") or 0),
+            "forensics_code": str((sbl.get("deal_forensics") or {}).get("code") or "") if (sbl.get("deal_forensics") or {}).get("available") else "",
+            "forensics_label": str((sbl.get("deal_forensics") or {}).get("label") or "") if (sbl.get("deal_forensics") or {}).get("available") else "",
+            "forensics_tone": str((sbl.get("deal_forensics") or {}).get("tone") or "neutral") if (sbl.get("deal_forensics") or {}).get("available") else "neutral",
+            "forensics_line": str((sbl.get("deal_forensics") or {}).get("line_compact_text") or "") if (sbl.get("deal_forensics") or {}).get("available") else "",
         },
         "brokers": {
             "top_buyer_1d": top_buyer_1d,
@@ -386,7 +391,15 @@ def _build_fallback_snapshot(
             "short_repay_5d": int(margin.get("short_repay_5d") or 0),
             "is_spo_arb": bool(m_sig.get("is_spo_arb")),
         },
-        "sbl": {"sbl_sell_diff": 0, "sbl_sell_5d_diff": 0},
+        "sbl": {
+            "sbl_borrow_diff": 0,
+            "sbl_sell_diff": 0,
+            "sbl_sell_5d_diff": 0,
+            "forensics_code": "",
+            "forensics_label": "",
+            "forensics_tone": "neutral",
+            "forensics_line": "",
+        },
         "brokers": {
             "top_buyer_1d": top_b,
             "top_seller_1d": top_s,
@@ -441,8 +454,11 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
     )
     dt_alert = bool(brokers.get("day_trader_alert"))
     cw_tone = str(cw.get("overall_tone") or "neutral")
+    sbl_f_code = str((snap.get("sbl") or {}).get("forensics_code") or "")
 
     reasons: List[str] = []
+    if sbl_f_code == "active_short_raid":
+        reasons.append("高息借券實質空襲")
     if etf_removed:
         reasons.append("ETF剔除過渡賣壓")
     if etf_distorted:
@@ -463,7 +479,9 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
         label = "🔴 警戒"
         badge_bg = "#FEE2E2"
         badge_fg = "#991B1B"
-        if cb_arb:
+        if sbl_f_code == "active_short_raid":
+            hint = "高息搶券並實質借券賣出，勿急接刀"
+        elif cb_arb:
             hint = "CB券償壓盤強，勿急接，待單日<100張"
         elif etf_removed:
             hint = "ETF剔除過渡賣壓，出清完前勿急接"
@@ -473,6 +491,12 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
             hint = f"隔日沖介入，早盤開高勿追，守 {fmt_price(vwap_5d)} " if vwap_5d > 0 else "隔日沖介入，早盤開高勿追"
         else:
             hint = f"{reasons[0]}，控管風險勿追高"
+    elif sbl_f_code == "high_cost_prep":
+        level = "amber"
+        label = "🟡 觀察"
+        badge_bg = "#FEF3C7"
+        badge_fg = "#92400E"
+        hint = "高息借券備戰，勿追高並盯次日借券賣出"
     elif cw_tone == "warn":
         level = "amber"
         label = "🟡 觀察"
@@ -652,6 +676,13 @@ def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[st
     wi_line = str(wi.get("line_compact_text") or "").strip()
     if wi.get("detected") and wi_line:
         rows.append({"type": "text", "text": wi_line, "size": "xxs", "weight": "bold", "color": "#0F766E", "wrap": True})
+
+    sbl_info = snap.get("sbl") or {}
+    sbl_f_line = str(sbl_info.get("forensics_line") or "").strip()
+    if sbl_f_line:
+        sbl_f_tone = str(sbl_info.get("forensics_tone") or "neutral")
+        sbl_f_color = "#B91C1C" if sbl_f_tone == "bear" else ("#B45309" if sbl_f_tone == "warn" else "#1D4ED8")
+        rows.append({"type": "text", "text": sbl_f_line, "size": "xxs", "weight": "bold", "color": sbl_f_color, "wrap": True})
 
     rows.append({"type": "text", "text": f"▸ {sig['action_hint']} ↗", "size": "xs", "color": "#1E1B4B", "weight": "bold", "wrap": True})
 

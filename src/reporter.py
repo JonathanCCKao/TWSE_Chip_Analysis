@@ -1124,7 +1124,7 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             <div style="font-weight:700; color:#334155; font-size:0.88rem; margin-bottom:8px;">📚 資料來源與可靠度說明（Source Attribution）</div>
             <ul style="margin:0 0 10px 18px; padding:0; font-size:0.78rem; color:#475569; line-height:1.65;">
                 <li><b>官方量價與收盤報價</b>：<a href="https://www.twse.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">臺灣證券交易所 (TWSE)</a>、<a href="https://www.tpex.org.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心 (TPEx)</a>、Yahoo Finance（歷史 K 線與均線補充）</li>
-                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
+                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.twse.com.tw/zh/trading/lending/t13sa710.html" target="_blank" style="color:#2563eb;text-decoration:none;">t13sa710 借券成交明細</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
                 <li><b>券商分點、三大法人與融資融券</b>：<a href="https://fubon-ebrokerdj.fbs.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">富邦證券 e點通 / 嘉實資訊 (MoneyDJ)</a></li>
                 <li><b>集保戶股權分散表 (TDCC)</b>：<a href="https://norway.twsthr.info/" target="_blank" style="color:#2563eb;text-decoration:none;">神秘金字塔（台灣集保結算所公開資料）</a>、<a href="https://histock.tw/stock/large.aspx" target="_blank" style="color:#2563eb;text-decoration:none;">HiStock 嗨投資（備援）</a></li>
                 <li><b>即時財經新聞</b>：<a href="https://news.cnyes.com/" target="_blank" style="color:#2563eb;text-decoration:none;">鉅亨網 Anue</a>、<a href="https://news.google.com/" target="_blank" style="color:#2563eb;text-decoration:none;">Google News 財經 RSS</a></li>
@@ -1201,6 +1201,8 @@ class ChipReporter:
             "sbl_date": sbl.get("iso_date", ""),
             "sbl_borrow_diff": sbl.get("sbl_borrow_diff", 0),
             "sbl_sell_diff": sbl.get("sbl_sell_diff", 0),
+            "sbl_forensics_code": (sbl.get("deal_forensics") or {}).get("code", ""),
+            "sbl_forensics_rate": (sbl.get("deal_forensics") or {}).get("weighted_fee_pct", 0),
             "ma5": round(float(tech.get("ma5", 0.0) or 0.0), 2),
             "vol_r": round(float(tech.get("vol_ratio_5", 0.0) or 0.0), 2),
             "swing_masters": [
@@ -2160,6 +2162,11 @@ class ChipReporter:
                 f"\n* **🚗 大戶意圖偵測**：**{wi_fb.get('badge', '')}** — {wi_fb.get('prompt_summary', '')}"
                 if wi_fb.get("detected") else ""
             )
+            sbl_f_fb = sbl.get("deal_forensics") or {}
+            sbl_f_fb_line = (
+                f"\n* **🔎 大筆借券成交明細透視 (t13sa710)**：**{sbl_f_fb.get('label', '')}** — {sbl_f_fb.get('interpretation', '')}（建議：{sbl_f_fb.get('action_advice', '')}）"
+                if sbl_f_fb.get("available") else ""
+            )
             qf_fb = metrics.get("quarterly_financials", {}) or {}
             qf_fb_line = (
                 f"\n* **📊 季報毛利／營益／EPS（事實）**：{qf_fb.get('compact_text', '')}"
@@ -2208,7 +2215,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（今日 {gov_b.get('net_1d', 0):+,} 張、近5日累計 {gov_b.get('net_5d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（今日 {disc_b.get('net_1d', 0):+,} 張、近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{qf_fb_line}{cw_fb_line}{wi_fb_line}
+* **散戶資券消長**：融資單日增減 {m_diff:+,} 張（融資餘額 {m_bal:,} 張，券資比 {sm_ratio:.2f}%）。{sediment_desc}。{spo_fb_line}{cb_fb_line}{sbl_f_fb_line}{qf_fb_line}{cw_fb_line}{wi_fb_line}
 {tech_line}
 * **消息面 ✕ 籌碼面交叉印證**：**{res_line}**
 
@@ -2281,6 +2288,11 @@ class ChipReporter:
                 f"\n* **🚗 大戶意圖偵測**：**{wi_fb.get('badge', '')}** — {wi_fb.get('prompt_summary', '')}"
                 if wi_fb.get("detected") else ""
             )
+            sbl_f_fb = sbl.get("deal_forensics") or {}
+            sbl_f_fb_line = (
+                f"\n* **🔎 大筆借券成交明細透視 (t13sa710)**：**{sbl_f_fb.get('label', '')}** — {sbl_f_fb.get('interpretation', '')}（建議：{sbl_f_fb.get('action_advice', '')}）"
+                if sbl_f_fb.get("available") else ""
+            )
 
             return f"""# 【{stock_label}】多維度籌碼主力意圖戰略週報
 
@@ -2294,7 +2306,7 @@ class ChipReporter:
 * **🏛️ 八大官股與國家隊/代操波段動態**：
   * **八大官股態度**：{gov_b.get('action_label', '⚪ 官股中性')}（近5日累計 {gov_b.get('net_5d', 0):+,} 張、近20日累計 {gov_b.get('net_20d', 0):+,} 張）。{gov_b.get('action_desc', '')}
   * **委外代操席位**：{disc_b.get('action_label', '⚪ 代操中性')}（近5日累計 {disc_b.get('net_5d', 0):+,} 張、近20日累計 {disc_b.get('net_20d', 0):+,} 張）。{disc_b.get('action_desc', '')}
-* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{cw_fb_line}{wi_fb_line}
+* **融資對沖格局**：當前融資餘額為 {m_bal:,} 張（單日增減 {m_diff:+,} 張），{derived['sediment']['desc']}。{etf_fb_line}{cb_fb_line}{sbl_f_fb_line}{cw_fb_line}{wi_fb_line}
 
 ---
 
@@ -2959,6 +2971,49 @@ class ChipReporter:
         sbl_status_html = f"<span class='{'val-red' if sbl_tone == 'bull' else ('val-green' if sbl_tone == 'bear' else '')}'>{sbl_short_lbl}</span>"
         sbl_b_bal_str = f"{sbl_b_bal:,} 張" if (sbl_b_bal > 0 or sbl_s_bal == 0) else "— (僅有借券賣出)"
         sbl_b_diff_str = f"{sbl_b_diff:+,} 張" if (sbl_b_bal > 0 or sbl_s_bal == 0) else "—"
+        sbl_forensics = sbl.get("deal_forensics") or {}
+        sbl_forensics_html = ""
+        if sbl_forensics.get("available"):
+            import html as _html_sbl
+            sf_tone = str(sbl_forensics.get("tone") or "neutral")
+            if sf_tone == "bear":
+                sf_bg, sf_bd, sf_fg = "#fef2f2", "#fca5a5", "#991b1b"
+            elif sf_tone == "warn":
+                sf_bg, sf_bd, sf_fg = "#fff7ed", "#fdba74", "#9a3412"
+            else:
+                sf_bg, sf_bd, sf_fg = "#f0f9ff", "#bae6fd", "#075985"
+            sf_label = _html_sbl.escape(str(sbl_forensics.get("label") or ""))
+            sf_type = _html_sbl.escape(str(sbl_forensics.get("deal_type") or ""))
+            sf_lots = int(sbl_forensics.get("dominant_lots") or 0)
+            sf_yi = float(sbl_forensics.get("notional_yi") or 0.0)
+            sf_rate = float(sbl_forensics.get("weighted_fee_pct") or 0.0)
+            sf_daily = int(sbl_forensics.get("daily_fee_ntd") or 0)
+            sf_days = int(sbl_forensics.get("term_days") or 182)
+            sf_term_w = float(sbl_forensics.get("term_fee_wan") or 0.0)
+            sf_pair = (
+                f"｜前日剛還券 {abs(int(sbl_forensics.get('prev_borrow_diff') or 0)):,} 張"
+                if sbl_forensics.get("is_rollover_pair") else ""
+            )
+            sf_actor = _html_sbl.escape(str(sbl_forensics.get("actor") or ""))
+            sf_collat = _html_sbl.escape(str(sbl_forensics.get("collateral_note") or ""))
+            sf_advice = _html_sbl.escape(str(sbl_forensics.get("action_advice") or ""))
+            sbl_forensics_html = f"""
+                <div style="margin-top:8px; padding:8px 10px; background:{sf_bg}; border:1px solid {sf_bd}; border-radius:6px; font-size:0.78rem; line-height:1.5; color:#1f2937;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
+                        <span style="font-weight:700; color:{sf_fg};">🔎 大筆借券成交透視 (TWSE t13sa710)</span>
+                        <span style="font-weight:700; color:{sf_fg}; background:#fff; border:1px solid {sf_bd}; border-radius:4px; padding:1px 6px; font-size:0.72rem;">{sf_label}</span>
+                    </div>
+                    <div>{sf_type} <b>{sf_lots:,} 張</b>（市值約 <b>{sf_yi:.2f} 億</b>）｜年息 <b>{sf_rate:.2f}%</b>（日息約 <b>{sf_daily:,} 元</b>／{sf_days}天約 {sf_term_w:.2f} 萬）{sf_pair}</div>
+                    <div style="margin-top:2px; color:#374151;">🏛️ {sf_actor}｜{sf_collat}</div>
+                    <div style="margin-top:2px; font-weight:600; color:{sf_fg};">💡 {sf_advice}</div>
+                </div>
+            """
+        elif sbl_forensics.get("attempted"):
+            sbl_forensics_html = """
+                <div style="margin-top:8px; padding:6px 8px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:6px; font-size:0.74rem; color:#64748b;">
+                    ⚠️ 觸發大筆借券透視但未取得 t13sa710 明細，暫以借券餘額變動判讀
+                </div>
+            """
         card_sbl = f"""
             <div class="radar-card">
                 <div class="radar-card-title">🏦 借券與借券賣出 (大戶空方/避險)</div>
@@ -2988,6 +3043,7 @@ class ChipReporter:
                         <div class="radar-val" style="font-size:0.85rem;">{sbl_status_html}</div>
                     </div>
                 </div>
+                {sbl_forensics_html}
             </div>
         """
 
@@ -3619,6 +3675,12 @@ class ChipReporter:
             if wi_sum.get("detected")
             else (wi_sum.get("blocked_reason") or "無明顯主力鎖倉便車訊號")
         )
+        sbl_forensics_p = sbl.get("deal_forensics") or {}
+        sbl_forensics_suffix = (
+            f" | 🔎t13sa710明細透視:{sbl_forensics_p['prompt_summary']}"
+            if sbl_forensics_p.get("available") and sbl_forensics_p.get("prompt_summary")
+            else ""
+        )
         ign = derived.get("ignition") or {}
         ign_prompt = f"{ign['label']} — {ign['desc']}" if ign.get("code", "none") != "none" else "無異常放量起漲訊號"
 
@@ -3645,7 +3707,7 @@ class ChipReporter:
 - 🚗大戶意圖／搭便車偵測: {wi_prompt}
 - 🏛️八大官股與代操: 官股({gov_line_daily}) | 代操({disc_line_daily})
 - 資券與集保(TDCC): 融資{margin.get('margin_diff', 0):+,}張(餘{margin.get('margin_balance', 0):,}) | >200張主力={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%({disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%({disp.get('under_10_diff', 0):+.2f}%)
-- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 當日賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')}){sbl_forensics_suffix}
 - 技術與基本面: {tech_desc} | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 季報毛利/營益/EPS={qf_prompt} | 60D籌碼密集峰(POC)={prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元(佔比{prof.get('poc_volume_ratio', 0)}%)
 - 🔥量比價先行偵測: {ign_prompt}
 - ⚠️系統宏觀與大戶校正警示: {'; '.join(macro_signals[:6]) if macro_signals else '中性'}
@@ -3664,7 +3726,7 @@ class ChipReporter:
    - `🔴 多方最強論點`（僅限引用實際集保／分點／均線／毛利率事實）
    - `🟢 空方最致命反證`（強制逐一檢視 CB 券償、賣頂高手出貨、季毛利率連降或背離、ETF 換股失真、現增折價賣壓、隔日沖）
    - `⚖️ 勝出結論`（明示此為 AI 推論）
-4. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議；若 `🚗大戶意圖／搭便車偵測` 命中 `主力借資鎖倉`，須明確區分「特定大實戶借融資多日鎖倉（可評估搭便車＋嚴守主力成本與跳車分點）」與「散戶盲目融資追高」，嚴禁混為一談)
+4. **明日早盤實戰操盤劇本**(開高因應、平盤/回檔之5D VWAP即時防守價與停損點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名該分點並說明後續可能走勢與進出場建議；若 `🚗大戶意圖／搭便車偵測` 命中 `主力借資鎖倉`，須明確區分「特定大實戶借融資多日鎖倉（可評估搭便車＋嚴守主力成本與跳車分點）」與「散戶盲目融資追高」，嚴禁混為一談；若 t13sa710 借券透視判定為「外資低息調帳／展期（年息<=0.10%且借券賣出未動）」，須明確告知讀者此非搶券砸盤、改盯後續單日借券賣出；若為「高息搶券空襲／備戰」，則須明確提示風險與因應)
 """
 
         else:  # weekly (矩陣式壓縮 Prompt，省下 50% Input Token)
@@ -3688,7 +3750,7 @@ class ChipReporter:
 - 🚗大戶意圖／搭便車偵測: {wi_prompt}
 - 🏛️八大官股與代操波段結構: 官股={gov_line_weekly} | 代操={disc_line_weekly}
 - 資券與集保(TDCC): 融資餘{margin.get('margin_balance', 0):,}張({margin.get('margin_diff', 0):+,}) | >200張大戶={disp.get('over_200_ratio', disp.get('concentration_ratio', 0)):.1f}%(週{disp.get('over_200_diff', disp.get('concentration_diff', 0)):+.2f}%, {disp.get('over_200_count', 0)}人) | <10張散戶={disp.get('under_10_ratio', 0):.1f}%(週{disp.get('under_10_diff', 0):+.2f}%, {disp.get('under_10_count', 0)}人) | 千張大戶={disp.get('major_holder_ratio', 0)}%
-- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')})
+- 🏦借券與借券賣出: 借券餘{sbl.get('sbl_borrow_balance', 0):,}張({sbl.get('sbl_borrow_diff', 0):+,}) | 借券賣出餘{sbl.get('sbl_sell_balance', 0):,}張({sbl.get('sbl_sell_diff', 0):+,}, 5D累計:{sbl.get('sbl_sell_5d_diff', 0):+,}, 賣{sbl.get('sbl_sell_today', 0)}/還{sbl.get('sbl_sell_return', 0)}) -> 系統判讀:{derived.get('sbl', {}).get('label', '中性')}({derived.get('sbl', {}).get('desc', '')}){sbl_forensics_suffix}
 - 60D籌碼密集峰(POC): {prof.get('poc_low', 0)}~{prof.get('poc_high', 0)}元 (量佔比{prof.get('poc_volume_ratio', 0)}%) | 真實當沖比={dt_prompt} | 最新月營收={rev_prompt} | 季報毛利/營益/EPS={qf_prompt} | 估值: PE={prof.get('pe_ratio', 'N/A')}, PB={prof.get('pb_ratio', 'N/A')}, 殖利率={prof.get('yield_pct', 'N/A')}%
 - 🔥量比價先行偵測: {ign_prompt}
 - ⏳資料新鮮度提醒: {warnings_line}
@@ -3706,7 +3768,7 @@ class ChipReporter:
 2. **多週期主力成本階梯(20/60/120/240D VWAP) ✕ 60日籌碼峰(POC)支撐壓力位階**
 3. **關鍵分點深度解析 ✕ 官股代操動態 ✕ 本週Top5權威財經新聞交叉驗證(長線囤貨大戶鎖碼底氣、八大官股護盤/提款訊號、委外代操長線鎖碼、1年歷史認證波段高手最新動向與消息面共振/背離檢驗)**
 4. **🥊 多空強制辯論（Bull vs Bear）**：列出 `🔴 多方最強論點`、`🟢 空方最致命反證`（CB 券償、季毛利率背離／連降、賣頂高手、ETF 換股、現增折價）與 `⚖️ 勝出結論`
-5. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名並推演後續走勢與進出場建議；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應)**
+5. **下週波段實戰操盤指引(多空態勢、關鍵破位停損價與突破加碼點；若「專屬關鍵分點追蹤異動」出現大額訊號，務必點名並推演後續走勢與進出場建議；若正值 ETF 換股／權重調整窗口，須區分規則性調權重與真實基本面動向，並提醒生效／過渡期前後之因應；若 t13sa710 借券透視判定為「外資低息調帳／展期（年息<=0.10%且借券賣出未動）」，須明確告知讀者此非搶券砸盤、改盯後續單日借券賣出；若為「高息搶券空襲／備戰」，則須明確提示風險與因應)**
 """
 
     def generate_report(

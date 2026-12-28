@@ -1020,6 +1020,17 @@ class ChipDatabase:
             "sbl_sell_20d_diff": sum(int(r["sell_diff"]) for r in rows[:20]),
         }
 
+    def get_prev_sbl_borrow_diff(self, stock_id: str, before_date: str) -> int:
+        """查詢指定日期前最近 1 個交易日之借券總餘額淨增減（用於識別「前日大還券→今日低息議借展期」）。"""
+        if not before_date:
+            return 0
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT borrow_diff FROM sbl_daily WHERE stock_id = ? AND trade_date < ? ORDER BY trade_date DESC LIMIT 1",
+                (stock_id, before_date),
+            ).fetchone()
+        return int(row["borrow_diff"]) if row else 0
+
     def save_etf_constituent_snapshot(self, etf_code: str, snapshot_date: str, items: List[Dict[str, Any]]):
         """儲存指定日期之 ETF 成分股快照（供換股期前後 Diff 比對）"""
         sql = """

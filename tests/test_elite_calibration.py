@@ -3021,6 +3021,143 @@ class TestEliteCalibration(unittest.TestCase):
             res_down = mhc.check_github_ecosystem_radar(Path("."), skip_live=False)
         self.assertEqual(res_down["status"], "WARN")
 
+    def test_sbl_deal_forensics_all_archetypes_and_radar_integration(self) -> None:
+        from src.collector import _parse_roc_date_to_iso
+        from src.signals import analyze_sbl_deal_forensics, classify_sbl, merge_thresholds
+        from run_postmarket_radar import (
+            evaluate_postmarket_stock_signal,
+            _build_stock_block,
+            _validate_flex_no_empty_text,
+        )
+
+        # 1) ROC date parsing
+        self.assertEqual(_parse_roc_date_to_iso("115年12月28日"), "2026-12-28")
+        self.assertEqual(_parse_roc_date_to_iso("bad"), "")
+
+        # 2) Real 9933 2026-12-28 benchmark -> internal_rollover
+        payload_rollover = {
+            "available": True,
+            "api_ok": True,
+            "target_date": "2026-12-28",
+            "deals_on_date": [
+                {
+                    "trade_date": "2026-12-28",
+                    "deal_type": "議借",
+                    "lots": 6141,
+                    "fee_rate_pct": 0.01,
+                    "close_price": 57.60,
+                    "due_date_roc": "116年06月28日",
+                    "term_days": 182,
+                }
+            ],
+            "recent_deals": [
+                {"trade_date": "2026-12-24", "deal_type": "議借", "lots": 2542, "fee_rate_pct": 0.37, "close_price": 58.40, "term_days": 182},
+                {"trade_date": "2026-12-08", "deal_type": "議借", "lots": 2990, "fee_rate_pct": 0.78, "close_price": 60.00, "term_days": 182},
+            ],
+        }
+        sbl_9933 = {
+            "sbl_borrow_balance": 86527,
+            "sbl_borrow_diff": 6112,
+            "sbl_sell_balance": 9616,
+            "sbl_sell_diff": 0,
+            "sbl_sell_today": 0,
+        }
+        f_roll = analyze_sbl_deal_forensics(sbl_9933, payload_rollover, ref_price=57.60, prev_borrow_diff=-4946)
+        self.assertTrue(f_roll["available"])
+        self.assertEqual(f_roll["code"], "internal_rollover")
+        self.assertEqual(f_roll["tone"], "neutral")
+        self.assertAlmostEqual(f_roll["notional_yi"], 3.54, places=2)
+        self.assertEqual(f_roll["daily_fee_ntd"], 97)
+        self.assertTrue(f_roll["is_rollover_pair"])
+
+        # classify_sbl must rewrite 💣借券備戰 -> 🔄低息議借調帳
+        th = merge_thresholds(None)
+        sbl_with_f = {**sbl_9933, "deal_forensics": f_roll}
+        cls_roll = classify_sbl(sbl_with_f, inst_net=0, vol_lots=5000, th=th, has_inst=True)
+        self.assertEqual(cls_roll["code"], "sbl_rollover")
+        self.assertIn("低息", cls_roll["label"])
+
+        # 3) active_short_raid
+        payload_raid = {
+            "available": True,
+            "api_ok": True,
+            "target_date": "2026-12-28",
+            "deals_on_date": [
+                {"trade_date": "2026-12-28", "deal_type": "競價", "lots": 1200, "fee_rate_pct": 1.80, "close_price": 100.0, "due_date_roc": "116年06月28日", "term_days": 182}
+            ],
+            "recent_deals": [],
+        }
+        sbl_raid = {"sbl_borrow_balance": 5000, "sbl_borrow_diff": 1200, "sbl_sell_balance": 2000, "sbl_sell_diff": 600, "sbl_sell_today": 800}
+        f_raid = analyze_sbl_deal_forensics(sbl_raid, payload_raid, ref_price=100.0)
+        self.assertEqual(f_raid["code"], "active_short_raid")
+        self.assertEqual(f_raid["tone"], "bear")
+        cls_raid = classify_sbl({**sbl_raid, "deal_forensics": f_raid}, inst_net=-500, vol_lots=3000, th=th, has_inst=True)
+        self.assertEqual(cls_raid["code"], "double_short")
+        self.assertIn("1.80%", cls_raid["desc"])
+
+        # 4) high_cost_prep
+        payload_prep = {
+            "available": True,
+            "api_ok": True,
+            "target_date": "2026-12-28",
+            "deals_on_date": [
+                {"trade_date": "2026-12-28", "deal_type": "議借", "lots": 1500, "fee_rate_pct": 1.63, "close_price": 58.6, "due_date_roc": "116年06月02日", "term_days": 182}
+            ],
+            "recent_deals": [],
+        }
+        sbl_prep = {"sbl_borrow_balance": 10000, "sbl_borrow_diff": 1500, "sbl_sell_balance": 1000, "sbl_sell_diff": 0, "sbl_sell_today": 0}
+        f_prep = analyze_sbl_deal_forensics(sbl_prep, payload_prep, ref_price=58.6)
+        self.assertEqual(f_prep["code"], "high_cost_prep")
+        self.assertEqual(f_prep["tone"], "warn")
+
+        # 5) normal_institutional_sbl
+        payload_norm = {
+            "available": True,
+            "api_ok": True,
+            "target_date": "2026-12-28",
+            "deals_on_date": [
+                {"trade_date": "2026-12-28", "deal_type": "議借", "lots": 2542, "fee_rate_pct": 0.37, "close_price": 58.4, "due_date_roc": "116年06月24日", "term_days": 182}
+            ],
+            "recent_deals": [],
+        }
+        sbl_norm = {"sbl_borrow_balance": 80415, "sbl_borrow_diff": 2542, "sbl_sell_balance": 9616, "sbl_sell_diff": 5, "sbl_sell_today": 5}
+        f_norm = analyze_sbl_deal_forensics(sbl_norm, payload_norm, ref_price=58.4)
+        self.assertEqual(f_norm["code"], "normal_institutional_sbl")
+
+        # 6) Unavailable graceful degradation (no fake fee rates)
+        f_na = analyze_sbl_deal_forensics(sbl_9933, {"available": False, "deals_on_date": [], "error": "timeout"})
+        self.assertFalse(f_na["available"])
+        self.assertTrue(f_na["attempted"])
+        self.assertNotIn("weighted_fee_pct", f_na)
+
+        # 7) Postmarket radar integration & Flex validation
+        base_snap = {
+            "stock_id": "9933", "stock_name": "中鼎", "close": 57.6, "pct": -1.3,
+            "inst": {"foreign_net": 100, "trust_net": 0, "total_net": 100},
+            "margin": {"available": True, "margin_diff": -50, "margin_diff_5d": -200, "short_repay_today": 0, "short_repay_5d": 0},
+            "brokers": {"custom_watch": {"overall_tone": "neutral", "top_alerts": []}},
+            "cb": {"has_active_cb": False},
+            "chip_events": {},
+            "whale_intent": {"detected": False},
+            "report_href": "",
+        }
+        snap_roll = {**base_snap, "sbl": {"forensics_code": f_roll["code"], "forensics_tone": f_roll["tone"], "forensics_line": f_roll["line_compact_text"]}}
+        sig_roll = evaluate_postmarket_stock_signal(snap_roll)
+        self.assertNotEqual(sig_roll["level"], "red")
+
+        snap_raid = {**base_snap, "sbl": {"forensics_code": f_raid["code"], "forensics_tone": f_raid["tone"], "forensics_line": f_raid["line_compact_text"]}}
+        sig_raid = evaluate_postmarket_stock_signal(snap_raid)
+        self.assertEqual(sig_raid["level"], "red")
+        self.assertIn("高息借券實質空襲", sig_raid["reasons"])
+
+        snap_prep = {**base_snap, "sbl": {"forensics_code": f_prep["code"], "forensics_tone": f_prep["tone"], "forensics_line": f_prep["line_compact_text"]}}
+        sig_prep = evaluate_postmarket_stock_signal(snap_prep)
+        self.assertEqual(sig_prep["level"], "amber")
+
+        for sn, sg in ((snap_roll, sig_roll), (snap_raid, sig_raid), (snap_prep, sig_prep)):
+            block = _build_stock_block({"stock_id": "9933", "name": "中鼎"}, sn, sg)
+            self.assertEqual(_validate_flex_no_empty_text(block), [])
+
 
 if __name__ == "__main__":
     unittest.main()

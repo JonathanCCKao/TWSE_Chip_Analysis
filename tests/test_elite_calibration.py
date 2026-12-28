@@ -1732,6 +1732,78 @@ class TestEliteCalibration(unittest.TestCase):
             self.assertFalse(any(p["stock_id"] == "1111" and p["broker_name"] == "神秘分點A" for p in pillar["candidate_proposals"]))
             self.assertTrue(any(p["stock_id"] == "2222" and p["broker_name"] == "神秘分點A" for p in pillar["candidate_proposals"]))
 
+    def test_news_filtering_macro_purity_and_ordering(self) -> None:
+        from unittest.mock import patch
+        from src import collector as col
+        from src.reporter import ChipReporter
+
+        # 1. Noise titles from 2026-12-28 audit MUST all be blocked
+        noise_samples = [
+            "新聞內容-016F0002-66A7-4727-9F46-15B57A9882C0",
+            "證交所12/24元大金融證金公司標借證券及數量彙總表",
+            "上市認購(售)權證12/29彙總表",
+            "投信近3日賣超個股",
+            "投信近3日買超個股",
+            "創意 押價內外15%",
+            "雍智 選逾五個月",
+            "1227 權傾多空",
+            "最牛一輪／神達發威 群益63鼓掌",
+            "受保護的內容: 20261227晚間分析",
+            "「中鼎」的搜尋結果",
+            "BiyaPay美股觀察｜Anthropic創上市新高",
+            "復盛應用 6670 - 總覽",
+            "中國信託臺灣優選成長高股息ETF基金(基金之配息來源可能為收益平準金且基金並無保證收益及配息) - 持股- 國內基金",
+        ]
+        for bad in noise_samples:
+            self.assertTrue(col._is_noise_news_title(bad), f"Should block noise title: {bad}")
+
+        # 2. Macro purity: single-stock headlines rejected, genuine macro accepted
+        self.assertFalse(col._is_true_macro_headline("〈華新科法說〉明年看好三大成長動能 AI相關營收比重上看3成"))
+        self.assertFalse(col._is_true_macro_headline("晨暉更名保瑞威德健康 打造跨國消費健康平台"))
+        self.assertFalse(col._is_true_macro_headline("中鼎:澄清媒體有關本公司之報導"))
+        self.assertTrue(col._is_true_macro_headline("台股收漲250點 外資買超百億元"))
+        self.assertTrue(col._is_true_macro_headline("〈台股盤後〉權值股領軍 加權指數創高"))
+
+        # 3. Strict stock entity match + superstring collision guard (2618 長榮航 vs 2645 長榮航太)
+        self.assertFalse(col._title_matches_target_stock("長榮航太:本公司線上學習系統發生資安事件", "2618", "長榮航"))
+        self.assertTrue(col._title_matches_target_stock("《航運股》長榮航、華航支持台灣選手獲獎", "2618", "長榮航"))
+        self.assertTrue(col._title_matches_target_stock("中鼎:澄清媒體有關本公司之報導", "9933", "中鼎"))
+        self.assertFalse(col._title_matches_target_stock("前董事長吳乃仁擬主張1.8億四人分攤還款台糖", "1232", "大統益"))
+
+        # 4. End-to-end ordering & age filter: stock news strictly before macro news
+        tw_tz = datetime.timezone(datetime.timedelta(hours=8))
+        now_dt = datetime.datetime(2026, 12, 28, 22, 0, tzinfo=tw_tz)
+        old_dt = datetime.datetime(2023, 3, 27, 10, 0, tzinfo=tw_tz)
+        stock_dt = datetime.datetime(2026, 12, 24, 15, 0, tzinfo=tw_tz)
+
+        fake_stock_rss = [
+            {"title": "新聞內容-016F0002-66A7-4727-9F46-15B57A9882C0", "source": "MoneyDJ 理財網", "pub_date": "2026-12-28 12:00", "pub_dt": now_dt, "url": "https://a"},
+            {"title": " unrelated sidebar hit", "source": "MoneyDJ 理財網", "pub_date": "2026-12-28 11:00", "pub_dt": now_dt, "url": "https://b"},
+            {"title": "中鼎 9933 - 總覽", "source": "MoneyDJ 理財網", "pub_date": "2023-03-27 10:00", "pub_dt": old_dt, "url": "https://c"},
+            {"title": "取得台積電美國三期工程？中鼎：經確認並無此事", "source": "MoneyDJ 理財網", "pub_date": "2026-12-24 15:00", "pub_dt": stock_dt, "url": "https://d"},
+        ]
+        fake_macro_rss = [
+            {"title": "〈華新科法說〉明年看好三大成長動能 AI相關營收比重上看3成", "source": "鉅亨網 Anue", "pub_date": "2026-12-28 19:00", "pub_dt": now_dt, "url": "https://e"},
+            {"title": "台股量縮收紅 外資買超120億元", "source": "鉅亨網 Anue", "pub_date": "2026-12-28 18:00", "pub_dt": now_dt, "url": "https://f"},
+        ]
+        with (
+            patch.object(col, "_fetch_google_rss_news", side_effect=[fake_stock_rss, fake_macro_rss]),
+            patch.object(col, "_fetch_cnyes_direct_news", return_value=[]),
+        ):
+            res = col.fetch_authoritative_financial_news("9933", "中鼎", anchor_date="2026-12-28", mode="daily")
+
+        titles = [r["title"] for r in res]
+        self.assertEqual(len(res), 2)
+        self.assertIn("中鼎", titles[0])
+        self.assertEqual(res[0]["scope"], "🎯 個股焦點")
+        self.assertEqual(res[1]["scope"], "🌐 台股總經")
+        self.assertIn("台股量縮收紅", titles[1])
+        self.assertFalse(any("華新科" in t or "016F0002" in t for t in titles))
+
+        rep = ChipReporter(key_path="")
+        sec_html = rep._build_news_section(res, {"tone": "neutral", "label": "觀察", "desc": "測試"}, mode="daily")
+        self.assertLess(sec_html.index("中鼎"), sec_html.index("台股量縮收紅"))
+
     def test_monthly_health_check_auto_skip_and_html_report(self) -> None:
         from run_monthly_health_check import (
             build_health_email_content,

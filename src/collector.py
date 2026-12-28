@@ -1,7 +1,9 @@
+import json
 import re
 import time
 import logging
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 _TW_TZ = timezone(timedelta(hours=8))
@@ -1444,13 +1446,19 @@ def _normalize_news_source(raw_source: str, title: str = "", link: str = "") -> 
 
 
 def _clean_news_title(title: str) -> str:
-    """清理新聞標題尾端的媒體名稱與多餘後綴"""
+    """清理新聞標題尾端的媒體名稱、頻道標籤與多餘後綴"""
     t = str(title or "").strip()
     t = re.sub(
         r"\s*[-｜|]\s*(新聞\s*[-｜|]\s*)?(MoneyDJ(\s*理財網)?|鉅亨網|鉅亨號|經濟日報|工商時報|中央社|CNA|Yahoo奇摩股市).*$",
         "",
         t,
         flags=re.I,
+    )
+    t = re.sub(r"\s*\|\s*(?:產業熱點|基金天地|理財|證券|產業|股市).*$", "", t)
+    t = re.sub(
+        r"\s*[-｜|]\s*(?:頭條新聞|日報|證券|產業|要聞|國際|新聞|理財|總覽|焦點)\s*$",
+        "",
+        t,
     )
     t = re.sub(r"^鉅亨速報\s*[-—:：]\s*", "", t)
     return t.strip()
@@ -1684,18 +1692,112 @@ _NOISE_PATTERNS = (
     "近5日買超", "近5日賣超", "盤中速報", "融資排行", "融券排行",
     "股價拉至漲停", "股價跌停", "線圖", "個股報價", "技術線圖",
     "股價很讚", "無內文", "討論區", "Yahoo奇摩股市", "- 查詢",
+    "標借證券", "彙總表", "買超個股", "賣超個股", "買賣超排行",
+    "權證", "押價內外", "選逾", "最牛一輪", "權傾多空",
+    "國內基金", "收益平準金", "配息來源", "受保護的內容",
+    "搜尋結果", "BiyaPay",
 )
 _RANKING_NOISE_RE = re.compile(
     r"(?:融資|融券|券資比|外資|投信|自營商|法人|主力|當沖|成交量|周轉率|週轉率|漲跌幅|買超|賣超).*排行"
     r"|排行前\s*\d+\s*名|前\s*\d+\s*名排行"
     r"|(?:上市|上櫃).*(?:融資|融券|券資比).*(?:增加|減少|前\s*\d+\s*名)"
     r"|單一券商歷史明細"
+    r"|新聞內容-[0-9A-Fa-f-]{12,}"
+    r"|近\s*\d+\s*日(?:買超|賣超)"
+    r"|認購\s*\(售\)"
+    r"|-\s*總覽\s*$"
+    r"|-\s*持股\b"
     r"|(?:^|\s)-\s*查詢\s*$"
 )
+_MACRO_BRACKET_OK_RE = re.compile(
+    r"台股|大盤|美股|盤前|盤後|匯市|債市|總經|法人|外資|央行|聯準會|Fed|ETF|加權|台指",
+    re.I,
+)
+_MACRO_STRICT_KEYWORDS = (
+    "台股", "大盤", "加權", "台指", "美股", "費半", "那斯達克", "道瓊", "標普",
+    "聯準會", "Fed", "央行", "新台幣", "匯率", "關稅", "景氣",
+    "三大法人", "外資買超", "外資賣超", "外資提款", "外資回補", "台積電",
+)
+_MACRO_SINGLE_STOCK_EXCLUDE_RE = re.compile(
+    r"法說|股東會|董事會|重訊|澄清|除息|庫藏股|增資|更名|factset|\(\d{4}(?:-TW)?\)",
+    re.I,
+)
+_TW_STOCK_MAP_CACHE: Optional[Dict[str, str]] = None
+
+
+def _get_tw_stock_map_cached() -> Dict[str, str]:
+    global _TW_STOCK_MAP_CACHE
+    if _TW_STOCK_MAP_CACHE is not None:
+        return _TW_STOCK_MAP_CACHE
+    p = Path("data/tw_stock_map.json")
+    try:
+        if p.exists():
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                _TW_STOCK_MAP_CACHE = {str(k).strip(): str(v).strip() for k, v in raw.items() if k and v}
+                return _TW_STOCK_MAP_CACHE
+    except Exception:
+        pass
+    _TW_STOCK_MAP_CACHE = {}
+    return _TW_STOCK_MAP_CACHE
+
+
+def _load_stock_superstring_collisions(stock_id: str, stock_name: str) -> List[str]:
+    """Return other listed stock names that strictly contain `stock_name` (e.g., 長榮航太 for 長榮航)."""
+    sn = str(stock_name or "").strip()
+    if len(sn) < 2:
+        return []
+    smap = _get_tw_stock_map_cached()
+    out: List[str] = []
+    for code, name in smap.items():
+        if code == str(stock_id).strip():
+            continue
+        if name and name != sn and sn in name:
+            out.append(name)
+    out.sort(key=len, reverse=True)
+    return out
+
+
+def _title_matches_target_stock(title: str, stock_id: str, stock_name: str = "") -> bool:
+    """Strict title-level entity match preventing substring collisions (e.g., 長榮航 vs 長榮航太)."""
+    t = str(title or "").strip()
+    if not t:
+        return False
+    norm_t = re.sub(r"\s+", "", t)
+    sid = str(stock_id or "").strip()
+    if sid and re.search(rf"(?<!\d){re.escape(sid)}(?!\d)", norm_t):
+        return True
+    sn = re.sub(r"\s+", "", str(stock_name or "").strip())
+    if not sn:
+        return False
+    if sn not in norm_t:
+        return False
+    # Strip longer colliding company names first (e.g. remove 長榮航太 before checking 長榮航)
+    stripped = norm_t
+    for col in _load_stock_superstring_collisions(sid, sn):
+        col_norm = re.sub(r"\s+", "", col)
+        if col_norm and col_norm in stripped:
+            stripped = stripped.replace(col_norm, "")
+    return sn in stripped
+
+
+def _is_true_macro_headline(title: str) -> bool:
+    """Return True only for genuine market-wide / macro headlines (rejecting single-stock news)."""
+    t = str(title or "").strip()
+    if not t:
+        return False
+    if _MACRO_SINGLE_STOCK_EXCLUDE_RE.search(t):
+        return False
+    if re.match(r"^\s*[\u4e00-\u9fffA-Za-z0-9]{2,6}\s*[:：]", t):
+        return False
+    bm = re.match(r"^\s*[〈《]([^〉》]{2,12})[〉》]", t)
+    if bm and not _MACRO_BRACKET_OK_RE.search(bm.group(1)):
+        return False
+    return any(kw.lower() in t.lower() for kw in _MACRO_STRICT_KEYWORDS)
 
 
 def _is_noise_news_title(title: str) -> bool:
-    """判斷新聞標題是否為排行表／報價頁／券商明細等非催化雜訊"""
+    """判斷新聞標題是否為排行表／報價頁／券商明細／權證／基金靜態頁／GUID 等非催化雜訊"""
     t = str(title or "").strip()
     if not t:
         return True
@@ -1733,26 +1835,51 @@ def fetch_authoritative_financial_news(
             pass
 
     name_part = f'"{stock_name}" OR "{stock_id}"' if stock_name and stock_name != stock_id else f'"{stock_id}"'
+    name_intitle = (
+        f'intitle:"{stock_name}" OR intitle:"{stock_id}"'
+        if stock_name and stock_name != stock_id
+        else f'intitle:"{stock_id}"'
+    )
     stock_time_filter = "when:7d" if mode == "daily" else "when:14d"
     macro_time_filter = "when:2d" if mode == "daily" else "when:7d"
+    max_stock_age_days = 14 if mode == "daily" else 21
+    max_macro_age_days = 3 if mode == "daily" else 7
 
-    # 1. 抓取個股專屬新聞 (第一優先：MoneyDJ / 鉅亨網 / 工商時報 / 經濟日報，避免工商/經濟被公告壓過)
+    def _within_max_age(pub_dt: Any, max_days: int) -> bool:
+        if pub_dt is None:
+            return True
+        try:
+            age_days = (ref_dt - pub_dt).total_seconds() / 86400.0
+            return age_days <= float(max_days)
+        except Exception:
+            return True
+
+    # 1. 抓取個股專屬新聞 (優先 intitle 精準鎖定標題命中本股之權威媒體報導)
     q_stock_primary = (
-        f"({name_part}) "
+        f"({name_intitle}) "
         f"(site:moneydj.com OR site:cnyes.com OR site:ctee.com.tw OR site:money.udn.com) "
         f"{stock_time_filter}"
     )
     raw_stock_news = _fetch_google_rss_news(q_stock_primary, max_items=24)
 
+    # 若 intitle 少於 3 則，補充一般引號檢索並交由下方嚴格標題比對把關
+    if len(raw_stock_news) < 3:
+        q_stock_broad = (
+            f"({name_part}) "
+            f"(site:moneydj.com OR site:cnyes.com OR site:ctee.com.tw OR site:money.udn.com) "
+            f"{stock_time_filter}"
+        )
+        raw_stock_news.extend(_fetch_google_rss_news(q_stock_broad, max_items=20))
+
     # 若仍少於 3 則，自動由中央社 / 自由財經遞補
     if len(raw_stock_news) < 3:
-        q_stock_fallback = f"({name_part}) (site:cna.com.tw OR site:ec.ltn.com.tw) {stock_time_filter}"
+        q_stock_fallback = f"({name_intitle}) (site:cna.com.tw OR site:ec.ltn.com.tw) {stock_time_filter}"
         raw_stock_news.extend(_fetch_google_rss_news(q_stock_fallback, max_items=10))
 
-    # 2. 抓取台股大盤與總經重磅新聞 (MoneyDJ 理財網 ✕ 鉅亨網 Anue)
+    # 2. 抓取台股大盤與總經重磅新聞 (MoneyDJ 理財網 ✕ 鉅亨網 Anue，排除單股法說/權證/彙總表)
     q_macro = (
-        f"台股 (外資 OR 大盤 OR 台積電 OR 聯準會 OR 央行 OR AI OR 期貨) "
-        f"-盤中速報 -近5日 (site:moneydj.com OR site:cnyes.com) {macro_time_filter}"
+        '("台股" OR "大盤" OR "美股" OR "費半" OR "聯準會" OR "央行") '
+        f"-法說 -權證 -彙總表 -盤中速報 -近5日 (site:moneydj.com OR site:cnyes.com) {macro_time_filter}"
     )
     raw_macro_news = _fetch_google_rss_news(q_macro, max_items=20)
     raw_macro_news.extend(_fetch_cnyes_direct_news(stock_id, stock_name, limit=12))
@@ -1764,22 +1891,19 @@ def fetch_authoritative_financial_news(
         t = item["title"]
         if _is_noise_news_title(t):
             continue
-        # 去除空白避免「中 鼎」誤殺；且精準引號查詢命中的權威媒體族群報導亦予保留（內文點名）
-        norm_t = re.sub(r"\s+", "", t)
-        in_title = (not stock_name) or (stock_name in norm_t) or (stock_id in norm_t)
-        is_auth_src = any(ms in str(item.get("source") or "") for ms in ("工商", "經濟", "鉅亨", "MoneyDJ", "中央社", "自由"))
-        if not in_title and not is_auth_src:
+        if not _within_max_age(item.get("pub_dt"), max_stock_age_days):
             continue
-        display_t = t if in_title else f"[族群點名] {t}"
-        if _is_duplicate_title(display_t, seen_keys):
+        if not _title_matches_target_stock(t, stock_id, stock_name):
             continue
-        seen_keys.append(_title_similarity_key(display_t))
+        if _is_duplicate_title(t, seen_keys):
+            continue
+        seen_keys.append(_title_similarity_key(t))
 
         meta = _score_and_classify_news(
-            display_t, item["source"], item.get("pub_dt"), ref_dt, "stock", stock_id, stock_name, mode
+            t, item["source"], item.get("pub_dt"), ref_dt, "stock", stock_id, stock_name, mode
         )
         scored_stock.append({
-            "title": display_t,
+            "title": t,
             "source": item["source"],
             "pub_date": item["pub_date"],
             "url": item["url"],
@@ -1792,18 +1916,19 @@ def fetch_authoritative_financial_news(
     scored_stock.sort(key=lambda x: x["score"], reverse=True)
 
     scored_macro: List[Dict[str, Any]] = []
-    macro_must_kw = ["台股", "大盤", "外資", "台積電", "聯準會", "央行", "費半", "美股", "新台幣", "關稅", "AI", "加權", "期貨", "ETF", "投信"]
     for item in raw_macro_news:
         t = item["title"]
         if _is_noise_news_title(t):
             continue
         # 若總經列表剛好抓到本股新聞，自動歸類為個股焦點
-        is_self = (stock_name and stock_name in t) or (stock_id in t)
-        if not is_self:
-            # 排除其他單一個股的 FactSet 調查、單一個股公告或非本股之法說會，確保總經頭條純度
-            if "factset" in t.lower() or re.search(r"\(\d{4}-TW\)", t) or "法說會" in t:
+        is_self = _title_matches_target_stock(t, stock_id, stock_name)
+        if is_self:
+            if not _within_max_age(item.get("pub_dt"), max_stock_age_days):
                 continue
-            if not any(mk in t for mk in macro_must_kw):
+        else:
+            if not _within_max_age(item.get("pub_dt"), max_macro_age_days):
+                continue
+            if not _is_true_macro_headline(t):
                 continue
         if _is_duplicate_title(t, seen_keys):
             continue
@@ -1862,8 +1987,12 @@ def fetch_authoritative_financial_news(
             return f"9999-{mo}-{d} {h}:{mi}:00"
         return raw
 
-    # 按照發布日期時間由新到舊排序 (越新的放越前面)
-    final_list.sort(key=_parse_sort_key, reverse=True)
+    # 永遠優先排列「🎯 個股焦點」（由新到舊），再排「🌐 台股總經」（由新到舊）
+    stock_final = [n for n in final_list if "總經" not in str(n.get("scope") or "")]
+    macro_final = [n for n in final_list if "總經" in str(n.get("scope") or "")]
+    stock_final.sort(key=_parse_sort_key, reverse=True)
+    macro_final.sort(key=_parse_sort_key, reverse=True)
+    final_list = stock_final + macro_final
     for idx, n in enumerate(final_list, 1):
         n["rank"] = idx
 

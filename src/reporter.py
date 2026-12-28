@@ -2676,7 +2676,24 @@ class ChipReporter:
             else "本週關鍵財經要聞 ✕ 產業催化劑與籌碼共振檢驗 (MoneyDJ / 鉅亨網 權威白名單)"
         )
 
-        sorted_news = sorted(news_list or [], key=self._get_news_sort_key, reverse=True)
+        from src.collector import _is_noise_news_title
+        clean_news = [
+            it for it in (news_list or [])
+            if not _is_noise_news_title(str(it.get("title") or ""))
+        ]
+        if not clean_news:
+            return ""
+        stock_news = [
+            it for it in clean_news
+            if "總經" not in str(it.get("scope") or it.get("category_label") or "") and it.get("category") != "macro"
+        ]
+        macro_news = [
+            it for it in clean_news
+            if "總經" in str(it.get("scope") or it.get("category_label") or "") or it.get("category") == "macro"
+        ]
+        stock_news.sort(key=self._get_news_sort_key, reverse=True)
+        macro_news.sort(key=self._get_news_sort_key, reverse=True)
+        sorted_news = stock_news + macro_news
         cards_html = ""
         for idx, item in enumerate(sorted_news[:5], start=1):
             title_esc = html.escape(str(item.get("title", "")))

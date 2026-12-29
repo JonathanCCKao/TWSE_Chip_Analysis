@@ -1,80 +1,81 @@
 {
-  "trade_date": "2026-12-28",
-  "updated_at": "2026-12-28 21:51:30",
+  "trade_date": "2026-12-29",
+  "updated_at": "2026-12-29 21:50:22",
   "stock_count": 10,
   "stocks": {
     "9933": {
       "stock_id": "9933",
       "stock_name": "中鼎",
-      "trade_date": "2026-12-28",
-      "close": 57.6,
-      "prev_close": 58.4,
-      "pct": -1.37,
-      "ma5": 58.7,
-      "ma20": 58.15,
-      "ma60": 51.09,
-      "vwap_5d": 58.57,
+      "trade_date": "2026-12-29",
+      "close": 58.2,
+      "prev_close": 57.6,
+      "pct": 1.04,
+      "ma5": 58.4,
+      "ma20": 58.14,
+      "ma60": 51.36,
+      "vwap_5d": 58.4,
       "inst": {
-        "foreign_net": 953,
+        "foreign_net": 409,
         "trust_net": 0,
-        "dealer_net": 224,
-        "total_net": 1177,
-        "foreign_streak": 2,
+        "dealer_net": -115,
+        "total_net": 294,
+        "foreign_streak": 3,
         "trust_streak": 0,
-        "label": "🏛️三大法人同步買超"
+        "label": "中性觀望"
       },
       "margin": {
         "available": true,
-        "margin_diff": -107,
+        "margin_diff": 127,
         "margin_diff_3d": 0,
-        "margin_diff_5d": 2742,
-        "margin_balance": 17482,
-        "short_margin_ratio": 23.42,
-        "short_repay_today": 142,
-        "short_repay_5d": 1240,
+        "margin_diff_5d": 1463,
+        "margin_balance": 17609,
+        "short_margin_ratio": 23.15,
+        "short_repay_today": 23,
+        "short_repay_5d": 1014,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": -2,
-        "sbl_sell_5d_diff": 36
+        "sbl_borrow_diff": 127,
+        "sbl_sell_diff": -70,
+        "sbl_sell_5d_diff": -51,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "美商高盛",
-          "net": 453,
+          "name": "美林",
+          "net": 354,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "群益金鼎-台中",
-          "net": 134
+          "name": "凱基-中山",
+          "net": 425
         },
-        "day_trader_alert": false,
-        "day_trader_names": [],
+        "day_trader_alert": true,
+        "day_trader_names": [
+          "花旗環球",
+          "凱基-台北"
+        ],
         "custom_watch": {
           "has_profile": true,
-          "overall_tone": "warn",
-          "overall_action_summary": "偏警戒（4 家空方/調節訊號 vs 2 家偏多）：建議控制部位、避免追高，留意反壓與防守位。",
+          "overall_tone": "mixed",
+          "overall_action_summary": "多空對作（1 家偏多 vs 1 家調節）：主力換手激烈，宜區間高出低進並嚴守關鍵均線。",
           "top_alerts": [
             {
               "broker_name": "美商高盛",
               "role": "外資波段撐盤",
-              "net_1d": 453,
-              "net_5d": 1559,
+              "net_1d": 307,
+              "net_5d": 1475,
               "tone": "bull"
             },
             {
-              "broker_name": "凱基-台北",
-              "role": "融資隔日沖主犯（四人團同步手）",
-              "net_1d": 41,
-              "net_5d": 1236,
+              "broker_name": "統一-台中",
+              "role": "認證波段賣頂",
+              "net_1d": -19,
+              "net_5d": -486,
               "tone": "warn"
-            },
-            {
-              "broker_name": "永豐金證券",
-              "role": "波段實戶吃貨（兼內湖頭號拍檔）",
-              "net_1d": -33,
-              "net_5d": 888,
-              "tone": "bull"
             }
           ]
         }
@@ -109,80 +110,88 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/9933/2026-12/daily_report_9933_20261228.html",
+      "report_href": "reports/9933/2026-12/daily_report_9933_20261229.html",
       "data_fallback": false
     },
     "2618": {
       "stock_id": "2618",
       "stock_name": "長榮航",
-      "trade_date": "2026-12-28",
-      "close": 45.9,
-      "prev_close": 45.6,
-      "pct": 0.66,
-      "ma5": 46.32,
-      "ma20": 45.5,
-      "ma60": 44.57,
-      "vwap_5d": 46.66,
+      "trade_date": "2026-12-29",
+      "close": 46.0,
+      "prev_close": 45.9,
+      "pct": 0.22,
+      "ma5": 45.99,
+      "ma20": 45.3,
+      "ma60": 44.63,
+      "vwap_5d": 46.13,
       "inst": {
-        "foreign_net": 13979,
-        "trust_net": -17598,
-        "dealer_net": 236,
-        "total_net": -3383,
+        "foreign_net": 1270,
+        "trust_net": -2422,
+        "dealer_net": 102,
+        "total_net": -1050,
         "foreign_streak": 5,
         "trust_streak": -5,
         "label": "🏛️投信主導賣超"
       },
       "margin": {
         "available": true,
-        "margin_diff": 73,
+        "margin_diff": -197,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -1115,
-        "margin_balance": 11804,
-        "short_margin_ratio": 4.13,
+        "margin_diff_5d": 258,
+        "margin_balance": 11607,
+        "short_margin_ratio": 3.93,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": 36,
-        "sbl_sell_5d_diff": 1296
+        "sbl_borrow_diff": 9235,
+        "sbl_sell_diff": -49,
+        "sbl_sell_5d_diff": 901,
+        "forensics_code": "normal_institutional_sbl",
+        "forensics_label": "🏦法人常態議借／避險",
+        "forensics_tone": "neutral",
+        "forensics_line": "🏦借券明細：議借10,178張@0.42%(日息5,478元)｜賣1張"
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "新加坡商瑞銀",
-          "net": 5186,
+          "name": "花旗環球",
+          "net": 3671,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "群益金鼎",
-          "net": 16346
+          "name": "美商高盛",
+          "net": 1669
         },
-        "day_trader_alert": false,
-        "day_trader_names": [],
+        "day_trader_alert": true,
+        "day_trader_names": [
+          "港商麥格理",
+          "凱基-台北"
+        ],
         "custom_watch": {
           "has_profile": true,
-          "overall_tone": "bull",
-          "overall_action_summary": "偏多共振（3 家鎖碼/點火訊號 vs 1 家調節）：籌碼具支撐，逢震盪回測均線可偏多留意。",
+          "overall_tone": "mixed",
+          "overall_action_summary": "多空對作（2 家偏多 vs 2 家調節）：主力換手激烈，宜區間高出低進並嚴守關鍵均線。",
           "top_alerts": [
-            {
-              "broker_name": "摩根大通",
-              "role": "上攻發動點火手",
-              "net_1d": 4525,
-              "net_5d": 20201,
-              "tone": "bull"
-            },
             {
               "broker_name": "美商高盛",
               "role": "上攻發動點火手",
-              "net_1d": 2312,
-              "net_5d": 23325,
-              "tone": "bull"
+              "net_1d": -1669,
+              "net_5d": 14535,
+              "tone": "warn"
+            },
+            {
+              "broker_name": "摩根大通",
+              "role": "上攻發動點火手",
+              "net_1d": -1247,
+              "net_5d": 15258,
+              "tone": "warn"
             },
             {
               "broker_name": "新加坡商瑞銀",
               "role": "第一大外資低接巨頭",
-              "net_1d": 5186,
-              "net_5d": 15783,
+              "net_1d": -233,
+              "net_5d": 14694,
               "tone": "bull"
             }
           ]
@@ -195,14 +204,14 @@
         "total_outstanding_yi": 0.0
       },
       "chip_events": {
-        "line_alert_text": "⚡ 🚫00919剔除(12/17・剩0.07%)",
+        "line_alert_text": "⚡ 🚫00919剔除(12/17・剩0.05%)",
         "has_any_alert": true,
         "etf_distorted": false,
         "etf_removed_or_exiting": true,
         "spo_guard": false,
         "compact_badges": [
           {
-            "text": "🚫00919出清中(12/17) 0.07%",
+            "text": "🚫00919出清中(12/17) 0.05%",
             "tone": "danger"
           },
           {
@@ -226,81 +235,88 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/2618/2026-12/daily_report_2618_20261228.html",
+      "report_href": "reports/2618/2026-12/daily_report_2618_20261229.html",
       "data_fallback": false
     },
     "2301": {
       "stock_id": "2301",
       "stock_name": "光寶科",
-      "trade_date": "2026-12-28",
-      "close": 215.5,
-      "prev_close": 215.0,
-      "pct": 0.23,
-      "ma5": 211.6,
-      "ma20": 208.57,
-      "ma60": 230.74,
-      "vwap_5d": 212.31,
+      "trade_date": "2026-12-29",
+      "close": 230.0,
+      "prev_close": 215.5,
+      "pct": 6.73,
+      "ma5": 214.5,
+      "ma20": 209.55,
+      "ma60": 229.83,
+      "vwap_5d": 215.67,
       "inst": {
-        "foreign_net": -5679,
-        "trust_net": 5258,
-        "dealer_net": -294,
-        "total_net": -715,
+        "foreign_net": -1446,
+        "trust_net": 6433,
+        "dealer_net": 472,
+        "total_net": 5459,
         "foreign_streak": -5,
         "trust_streak": 5,
-        "label": "中性觀望"
+        "label": "🏛️投信主導買超"
       },
       "margin": {
         "available": true,
-        "margin_diff": -186,
+        "margin_diff": -323,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -36,
-        "margin_balance": 9197,
-        "short_margin_ratio": 1.2,
+        "margin_diff_5d": -436,
+        "margin_balance": 8874,
+        "short_margin_ratio": 6.75,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
+        "sbl_borrow_diff": -2659,
         "sbl_sell_diff": 164,
-        "sbl_sell_5d_diff": -426
+        "sbl_sell_5d_diff": 401,
+        "forensics_code": "normal_institutional_sbl",
+        "forensics_label": "🏦法人常態議借／避險",
+        "forensics_tone": "neutral",
+        "forensics_line": "🏦借券明細：議借200張@0.30%(日息915元)｜賣164張"
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "富邦證券",
-          "net": 3076,
+          "name": "群益金鼎",
+          "net": 1813,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "台灣摩根士丹利",
-          "net": 2166
+          "name": "美商高盛",
+          "net": 1317
         },
-        "day_trader_alert": false,
-        "day_trader_names": [],
+        "day_trader_alert": true,
+        "day_trader_names": [
+          "美林"
+        ],
         "custom_watch": {
           "has_profile": true,
-          "overall_tone": "danger",
-          "overall_action_summary": "偏警戒（3 家空方/調節訊號 vs 1 家偏多）：建議控制部位、避免追高，留意反壓與防守位。",
+          "overall_tone": "mixed",
+          "overall_action_summary": "多空對作（2 家偏多 vs 2 家調節）：主力換手激烈，宜區間高出低進並嚴守關鍵均線。",
           "top_alerts": [
             {
-              "broker_name": "台灣摩根士丹利",
-              "role": "最大外資提款壓盤機",
-              "net_1d": -2166,
-              "net_5d": -6584,
-              "tone": "danger"
+              "broker_name": "美林",
+              "role": "強勢波段點火外資",
+              "net_1d": 767,
+              "net_5d": -6375,
+              "tone": "bull"
             },
             {
               "broker_name": "富邦證券",
               "role": "本土主力低接",
-              "net_1d": 3076,
-              "net_5d": 3231,
+              "net_1d": 1066,
+              "net_5d": 4556,
               "tone": "bull"
             },
             {
-              "broker_name": "美林",
-              "role": "強勢波段點火外資",
-              "net_1d": -295,
-              "net_5d": -8025,
-              "tone": "warn"
+              "broker_name": "台灣摩根士丹利",
+              "role": "最大外資提款壓盤機",
+              "net_1d": 4,
+              "net_5d": -4339,
+              "tone": "danger"
             }
           ]
         }
@@ -339,53 +355,58 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/2301/2026-12/daily_report_2301_20261228.html",
+      "report_href": "reports/2301/2026-12/daily_report_2301_20261229.html",
       "data_fallback": false
     },
     "6782": {
       "stock_id": "6782",
       "stock_name": "視陽",
-      "trade_date": "2026-12-28",
-      "close": 349.5,
-      "prev_close": 361.0,
-      "pct": -3.19,
-      "ma5": 350.6,
-      "ma20": 334.55,
-      "ma60": 288.46,
-      "vwap_5d": 352.59,
+      "trade_date": "2026-12-29",
+      "close": 346.5,
+      "prev_close": 349.5,
+      "pct": -0.86,
+      "ma5": 352.3,
+      "ma20": 336.38,
+      "ma60": 290.27,
+      "vwap_5d": 352.57,
       "inst": {
-        "foreign_net": -248,
-        "trust_net": 266,
-        "dealer_net": -19,
-        "total_net": -1,
-        "foreign_streak": -2,
-        "trust_streak": 4,
-        "label": "中性觀望"
+        "foreign_net": -41,
+        "trust_net": 93,
+        "dealer_net": -1,
+        "total_net": 51,
+        "foreign_streak": -3,
+        "trust_streak": 5,
+        "label": "🏛️投信主導買超"
       },
       "margin": {
         "available": true,
-        "margin_diff": -1,
+        "margin_diff": 2,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -7,
-        "margin_balance": 307,
-        "short_margin_ratio": 0.33,
+        "margin_diff_5d": -6,
+        "margin_balance": 309,
+        "short_margin_ratio": 0.32,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
+        "sbl_borrow_diff": -130,
         "sbl_sell_diff": 1,
-        "sbl_sell_5d_diff": 21
+        "sbl_sell_5d_diff": 14,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "第一金",
-          "net": 120,
+          "name": "凱基",
+          "net": 87,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "美商高盛",
-          "net": 101
+          "name": "港商野村",
+          "net": 26
         },
         "day_trader_alert": false,
         "day_trader_names": [],
@@ -397,22 +418,22 @@
             {
               "broker_name": "台灣摩根士丹利",
               "role": "外資波段調節指標",
-              "net_1d": -72,
-              "net_5d": -121,
+              "net_1d": -2,
+              "net_5d": -104,
+              "tone": "warn"
+            },
+            {
+              "broker_name": "港商野村",
+              "role": "外資趨勢點火",
+              "net_1d": -26,
+              "net_5d": 17,
               "tone": "warn"
             },
             {
               "broker_name": "元大-北投",
               "role": "1年認證賣頂贏家",
-              "net_1d": 3,
-              "net_5d": -27,
-              "tone": "warn"
-            },
-            {
-              "broker_name": "群益金鼎-開元",
-              "role": "高勝率買進點火",
-              "net_1d": 0,
-              "net_5d": -31,
+              "net_1d": 2,
+              "net_5d": -25,
               "tone": "warn"
             }
           ]
@@ -443,53 +464,58 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/6782/2026-12/daily_report_6782_20261228.html",
+      "report_href": "reports/6782/2026-12/daily_report_6782_20261229.html",
       "data_fallback": false
     },
     "3005": {
       "stock_id": "3005",
       "stock_name": "神基",
-      "trade_date": "2026-12-28",
-      "close": 123.5,
-      "prev_close": 122.5,
-      "pct": 0.82,
-      "ma5": 122.4,
-      "ma20": 107.37,
-      "ma60": 111.81,
-      "vwap_5d": 122.44,
+      "trade_date": "2026-12-29",
+      "close": 127.0,
+      "prev_close": 123.5,
+      "pct": 2.83,
+      "ma5": 123.6,
+      "ma20": 108.67,
+      "ma60": 111.97,
+      "vwap_5d": 123.83,
       "inst": {
-        "foreign_net": -1211,
-        "trust_net": 2650,
-        "dealer_net": 72,
-        "total_net": 1511,
-        "foreign_streak": -3,
+        "foreign_net": -233,
+        "trust_net": 2646,
+        "dealer_net": 32,
+        "total_net": 2445,
+        "foreign_streak": -4,
         "trust_streak": 5,
         "label": "🏛️投信主導買超"
       },
       "margin": {
         "available": true,
-        "margin_diff": -143,
+        "margin_diff": -139,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -459,
-        "margin_balance": 2161,
-        "short_margin_ratio": 2.22,
+        "margin_diff_5d": -701,
+        "margin_balance": 2022,
+        "short_margin_ratio": 3.07,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": 32,
-        "sbl_sell_5d_diff": 51
+        "sbl_borrow_diff": 49,
+        "sbl_sell_diff": 33,
+        "sbl_sell_5d_diff": 63,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "群益金鼎",
-          "net": 1812,
+          "name": "永豐金證券",
+          "net": 1270,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "聯邦證券",
-          "net": 621
+          "name": "凱基-台南",
+          "net": 310
         },
         "day_trader_alert": false,
         "day_trader_names": [],
@@ -534,57 +560,63 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/3005/2026-12/daily_report_3005_20261228.html",
+      "report_href": "reports/3005/2026-12/daily_report_3005_20261229.html",
       "data_fallback": false
     },
     "3706": {
       "stock_id": "3706",
       "stock_name": "神達",
-      "trade_date": "2026-12-28",
-      "close": 69.3,
-      "prev_close": 75.1,
-      "pct": -7.72,
-      "ma5": 71.88,
-      "ma20": 63.44,
-      "ma60": 69.59,
-      "vwap_5d": 71.75,
+      "trade_date": "2026-12-29",
+      "close": 69.6,
+      "prev_close": 69.3,
+      "pct": 0.43,
+      "ma5": 71.86,
+      "ma20": 63.94,
+      "ma60": 69.38,
+      "vwap_5d": 72.62,
       "inst": {
-        "foreign_net": 433,
-        "trust_net": -1929,
-        "dealer_net": -618,
-        "total_net": -2114,
-        "foreign_streak": 1,
-        "trust_streak": -1,
-        "label": "🏛️投信主導賣超"
+        "foreign_net": 1376,
+        "trust_net": -383,
+        "dealer_net": -84,
+        "total_net": 909,
+        "foreign_streak": 2,
+        "trust_streak": -2,
+        "label": "🏛️外資主導買超"
       },
       "margin": {
         "available": true,
-        "margin_diff": 305,
+        "margin_diff": -207,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -1795,
-        "margin_balance": 17029,
-        "short_margin_ratio": 21.52,
+        "margin_diff_5d": -1755,
+        "margin_balance": 16822,
+        "short_margin_ratio": 22.56,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": true
       },
       "sbl": {
-        "sbl_sell_diff": 428,
-        "sbl_sell_5d_diff": 215
+        "sbl_borrow_diff": -527,
+        "sbl_sell_diff": 174,
+        "sbl_sell_5d_diff": 389,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "美林",
-          "net": 591,
+          "name": "群益金鼎",
+          "net": 1977,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "統一",
-          "net": 1908
+          "name": "凱基",
+          "net": 2369
         },
         "day_trader_alert": true,
         "day_trader_names": [
-          "港商野村"
+          "美商高盛",
+          "凱基-台北"
         ],
         "custom_watch": {
           "has_profile": false,
@@ -635,53 +667,58 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/3706/2026-12/daily_report_3706_20261228.html",
+      "report_href": "reports/3706/2026-12/daily_report_3706_20261229.html",
       "data_fallback": false
     },
     "6472": {
       "stock_id": "6472",
       "stock_name": "保瑞",
-      "trade_date": "2026-12-28",
-      "close": 372.0,
-      "prev_close": 380.5,
-      "pct": -2.23,
-      "ma5": 366.0,
-      "ma20": 316.07,
-      "ma60": 358.57,
-      "vwap_5d": 374.68,
+      "trade_date": "2026-12-29",
+      "close": 354.0,
+      "prev_close": 372.0,
+      "pct": -4.84,
+      "ma5": 366.8,
+      "ma20": 320.02,
+      "ma60": 357.31,
+      "vwap_5d": 378.09,
       "inst": {
-        "foreign_net": -212,
-        "trust_net": 263,
-        "dealer_net": -31,
-        "total_net": 20,
-        "foreign_streak": -1,
-        "trust_streak": 5,
-        "label": "中性觀望"
+        "foreign_net": -131,
+        "trust_net": 0,
+        "dealer_net": -49,
+        "total_net": -180,
+        "foreign_streak": -2,
+        "trust_streak": 0,
+        "label": "🏛️三大法人同步賣超"
       },
       "margin": {
         "available": true,
-        "margin_diff": 13,
+        "margin_diff": -98,
         "margin_diff_3d": 0,
-        "margin_diff_5d": 184,
-        "margin_balance": 2562,
-        "short_margin_ratio": 3.43,
+        "margin_diff_5d": 68,
+        "margin_balance": 2464,
+        "short_margin_ratio": 3.45,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": 13,
-        "sbl_sell_5d_diff": 25
+        "sbl_borrow_diff": -162,
+        "sbl_sell_diff": 2,
+        "sbl_sell_5d_diff": 27,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "新加坡商瑞銀",
-          "net": 442,
+          "name": "兆豐-南京",
+          "net": 24,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "台灣摩根士丹利",
-          "net": 161
+          "name": "凱基-信義",
+          "net": 81
         },
         "day_trader_alert": false,
         "day_trader_names": [],
@@ -722,53 +759,58 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/6472/2026-12/daily_report_6472_20261228.html",
+      "report_href": "reports/6472/2026-12/daily_report_6472_20261229.html",
       "data_fallback": false
     },
     "1476": {
       "stock_id": "1476",
       "stock_name": "儒鴻",
-      "trade_date": "2026-12-28",
-      "close": 379.0,
-      "prev_close": 386.5,
-      "pct": -1.94,
-      "ma5": 387.8,
+      "trade_date": "2026-12-29",
+      "close": 376.0,
+      "prev_close": 379.0,
+      "pct": -0.79,
+      "ma5": 384.9,
       "ma20": 386.3,
-      "ma60": 352.16,
-      "vwap_5d": 390.55,
+      "ma60": 353.85,
+      "vwap_5d": 388.85,
       "inst": {
-        "foreign_net": -172,
-        "trust_net": 116,
-        "dealer_net": -3,
-        "total_net": -59,
-        "foreign_streak": -1,
+        "foreign_net": -98,
+        "trust_net": 1,
+        "dealer_net": -14,
+        "total_net": -111,
+        "foreign_streak": -2,
         "trust_streak": 5,
-        "label": "中性觀望"
+        "label": "🏛️外資主導賣超"
       },
       "margin": {
         "available": true,
-        "margin_diff": 9,
+        "margin_diff": 3,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -44,
-        "margin_balance": 503,
-        "short_margin_ratio": 9.15,
+        "margin_diff_5d": -53,
+        "margin_balance": 506,
+        "short_margin_ratio": 6.13,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": -1,
-        "sbl_sell_5d_diff": 18
+        "sbl_borrow_diff": -8,
+        "sbl_sell_diff": 16,
+        "sbl_sell_5d_diff": 34,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "元大證券",
-          "net": 107,
+          "name": "富邦證券",
+          "net": 116,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "新加坡商瑞銀",
-          "net": 40
+          "name": "國票-敦北法人",
+          "net": 150
         },
         "day_trader_alert": false,
         "day_trader_names": [],
@@ -813,67 +855,83 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/1476/2026-12/daily_report_1476_20261228.html",
+      "report_href": "reports/1476/2026-12/daily_report_1476_20261229.html",
       "data_fallback": false
     },
     "6670": {
       "stock_id": "6670",
       "stock_name": "復盛應用",
-      "trade_date": "2026-12-28",
-      "close": 290.0,
+      "trade_date": "2026-12-29",
+      "close": 292.5,
       "prev_close": 290.0,
-      "pct": 0.0,
-      "ma5": 292.2,
-      "ma20": 281.8,
-      "ma60": 270.57,
-      "vwap_5d": 291.95,
+      "pct": 0.86,
+      "ma5": 292.3,
+      "ma20": 283.05,
+      "ma60": 270.93,
+      "vwap_5d": 291.39,
       "inst": {
-        "foreign_net": -1,
-        "trust_net": 10,
-        "dealer_net": 5,
-        "total_net": 14,
-        "foreign_streak": -1,
-        "trust_streak": 2,
-        "label": "中性觀望"
+        "foreign_net": 30,
+        "trust_net": 60,
+        "dealer_net": 1,
+        "total_net": 91,
+        "foreign_streak": 1,
+        "trust_streak": 3,
+        "label": "🏛️三大法人同步買超"
       },
       "margin": {
         "available": true,
-        "margin_diff": -6,
+        "margin_diff": 1,
         "margin_diff_3d": 0,
-        "margin_diff_5d": 7,
-        "margin_balance": 272,
+        "margin_diff_5d": -29,
+        "margin_balance": 273,
         "short_margin_ratio": 0.37,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": 1,
-        "sbl_sell_5d_diff": 5
+        "sbl_borrow_diff": -5,
+        "sbl_sell_diff": -8,
+        "sbl_sell_5d_diff": -3,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "台灣摩根士丹利",
-          "net": 54,
+          "name": "元大證券",
+          "net": 30,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "美林",
-          "net": 16
+          "name": "富邦-內湖",
+          "net": 20
         },
-        "day_trader_alert": false,
-        "day_trader_names": [],
+        "day_trader_alert": true,
+        "day_trader_names": [
+          "港商麥格理",
+          "新加坡商瑞銀"
+        ],
         "custom_watch": {
           "has_profile": true,
-          "overall_tone": "neutral",
-          "overall_action_summary": "今日專屬關鍵分點皆未達大額門檻，維持既有區間與均線紀律操作。",
-          "top_alerts": []
+          "overall_tone": "danger",
+          "overall_action_summary": "偏警戒（1 家空方/調節訊號 vs 0 家偏多）：建議控制部位、避免追高，留意反壓與防守位。",
+          "top_alerts": [
+            {
+              "broker_name": "富邦-內湖",
+              "role": "認證波段賣頂神手",
+              "net_1d": -20,
+              "net_5d": -30,
+              "tone": "danger"
+            }
+          ]
         }
       },
       "cb": {
         "has_active_cb": true,
-        "status_code": "put_catalyst",
-        "tag": "💎CB潛在作價",
+        "status_code": "active_watch",
+        "tag": "📌流通CB",
         "total_outstanding_yi": 15.0
       },
       "chip_events": {
@@ -892,8 +950,8 @@
             "tone": "warn"
           },
           {
-            "text": "💎CB潛在作價",
-            "tone": "bull"
+            "text": "📌流通CB",
+            "tone": "neutral"
           }
         ]
       },
@@ -908,53 +966,58 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/6670/2026-12/daily_report_6670_20261228.html",
+      "report_href": "reports/6670/2026-12/daily_report_6670_20261229.html",
       "data_fallback": false
     },
     "1232": {
       "stock_id": "1232",
       "stock_name": "大統益",
-      "trade_date": "2026-12-28",
-      "close": 167.0,
-      "prev_close": 174.0,
-      "pct": -4.02,
-      "ma5": 174.9,
-      "ma20": 170.45,
-      "ma60": 162.51,
-      "vwap_5d": 177.34,
+      "trade_date": "2026-12-29",
+      "close": 169.0,
+      "prev_close": 167.0,
+      "pct": 1.2,
+      "ma5": 172.5,
+      "ma20": 170.88,
+      "ma60": 162.78,
+      "vwap_5d": 174.55,
       "inst": {
-        "foreign_net": -176,
-        "trust_net": 117,
-        "dealer_net": 0,
-        "total_net": -59,
+        "foreign_net": -12,
+        "trust_net": 0,
+        "dealer_net": 4,
+        "total_net": -8,
         "foreign_streak": -5,
-        "trust_streak": 5,
-        "label": "🏛️外資主導賣超"
+        "trust_streak": 0,
+        "label": "中性觀望"
       },
       "margin": {
         "available": true,
-        "margin_diff": -2,
+        "margin_diff": -1,
         "margin_diff_3d": 0,
-        "margin_diff_5d": -9,
-        "margin_balance": 131,
+        "margin_diff_5d": -7,
+        "margin_balance": 130,
         "short_margin_ratio": 0.0,
         "short_repay_today": 0,
         "short_repay_5d": 0,
         "is_spo_arb": false
       },
       "sbl": {
-        "sbl_sell_diff": -4,
-        "sbl_sell_5d_diff": -5
+        "sbl_borrow_diff": -22,
+        "sbl_sell_diff": 3,
+        "sbl_sell_5d_diff": -2,
+        "forensics_code": "",
+        "forensics_label": "",
+        "forensics_tone": "neutral",
+        "forensics_line": ""
       },
       "brokers": {
         "top_buyer_1d": {
-          "name": "群益金鼎",
-          "net": 116,
+          "name": "法銀巴黎",
+          "net": 43,
           "is_daytrader": false
         },
         "top_seller_1d": {
-          "name": "台灣摩根士丹利",
-          "net": 67
+          "name": "美商高盛",
+          "net": 23
         },
         "day_trader_alert": false,
         "day_trader_names": [],
@@ -995,7 +1058,7 @@
         "exit_watch_brokers": [],
         "exit_threshold_lots": 0
       },
-      "report_href": "reports/1232/2026-12/daily_report_1232_20261228.html",
+      "report_href": "reports/1232/2026-12/daily_report_1232_20261229.html",
       "data_fallback": false
     }
   }

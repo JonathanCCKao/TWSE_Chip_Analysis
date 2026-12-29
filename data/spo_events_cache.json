@@ -1,6 +1,6 @@
 {
-  "fetched_ts": 1798465476.645396,
-  "fetched_at": "2026-12-28 21:44:39",
+  "fetched_ts": 1798551900.05028,
+  "fetched_at": "2026-12-29 21:45:00",
   "source": "TWSE publicForm (上市+上櫃增資)",
   "status": "live",
   "stock_count": 97,
@@ -31,7 +31,7 @@
         "draw_date": "2026-12-29",
         "listing_date": "2027-01-07",
         "public_lots": 25504,
-        "win_rate_pct": 0.0,
+        "win_rate_pct": 18.77,
         "underwriter": "元大"
       }
     ],

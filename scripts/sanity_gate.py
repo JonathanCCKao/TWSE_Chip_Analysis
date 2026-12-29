@@ -1,6 +1,6 @@
 """
-Executable 5-Gate Real-World Sanity Checker
-============================================
+Executable 6-Gate Real-World & Semantic-Truth Sanity Checker
+=============================================================
 Turns `.gemini/rules/e2e_verification.md` Section 5 into an automated, non-zero
 exit gate run by CI (`ci_gate.yml`) and before proposing pushes:
 
@@ -9,6 +9,7 @@ exit gate run by CI (`ci_gate.yml`) and before proposing pushes:
   Gate 3: Doc-vs-Code SSOT parity (ETF count, postmarket radar script, watchlist)
   Gate 4: Public repo PII & private portfolio leakage scan
   Gate 5: Architecture diagram sync & exact timestamp parity (+ optional Git diff guard)
+  Gate 6: Semantic-Truth consistency (LINE/HTML copy vs underlying boolean/numeric facts)
 """
 
 from __future__ import annotations
@@ -371,8 +372,229 @@ def _gate4_privacy_and_pii_scan() -> List[str]:
     return errs
 
 
+def check_radar_and_html_semantic_truth(
+    radar_payload: dict,
+    html_by_sid: Optional[dict] = None,
+    etf_events: Optional[list] = None,
+    broker_tags: Optional[dict] = None,
+) -> List[str]:
+    """Validate rendered LINE & HTML copy against underlying boolean and numeric facts."""
+    import html as _html_mod
+    from datetime import date as _date
+
+    errs: List[str] = []
+    html_map = html_by_sid or {}
+    trade_date_s = str(radar_payload.get("trade_date") or "").strip()
+    try:
+        trade_d = _date.fromisoformat(trade_date_s[:10]) if trade_date_s else None
+    except Exception:
+        trade_d = None
+
+    # 1) Broker tag mutual exclusion (foreign PB cannot be domestic discretionary)
+    if isinstance(broker_tags, dict):
+        f_set = set(broker_tags.get("foreign_institutions") or [])
+        d_set = set(broker_tags.get("discretionary_known_brokers") or [])
+        overlap = sorted(f_set & d_set)
+        if overlap:
+            errs.append(f"[Gate 6] broker_tags.json 外資與委外代操標籤衝突: {', '.join(overlap)}")
+
+    # 2) Build expired ETF transition_end lookup
+    expired_etfs = {}
+    if trade_d and isinstance(etf_events, list):
+        for ev in etf_events:
+            if not isinstance(ev, dict):
+                continue
+            code = str(ev.get("etf_code") or "").strip()
+            eff_s = str(ev.get("effective_date") or "").strip()
+            tend_s = str(ev.get("transition_end") or "").strip()
+            if not (code and tend_s):
+                continue
+            try:
+                te_d = _date.fromisoformat(tend_s[:10])
+                if te_d < trade_d:
+                    expired_etfs[code] = eff_s[5:10].replace("-", "/") if len(eff_s) >= 10 else tend_s
+            except Exception:
+                continue
+
+    # 3) Per-stock LINE & HTML checks
+    stocks = radar_payload.get("stocks") or {}
+    if radar_payload.get("ai_all_fallback"):
+        err_note = str(radar_payload.get("ai_error_sample") or "未知原因")[:100]
+        print(f"[Gate 6] ⚠️ 警告：最新日報 ({trade_date_s}) 100% 退回本地量化備援（{err_note}）")
+
+    try:
+        from run_postmarket_radar import evaluate_postmarket_stock_signal, _build_stock_block
+    except Exception:
+        evaluate_postmarket_stock_signal = None
+        _build_stock_block = None
+
+    def _collect_texts(node, out_list: List[str]) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "text" and isinstance(node.get("text"), str):
+                out_list.append(node["text"])
+            for v in node.values():
+                _collect_texts(v, out_list)
+        elif isinstance(node, list):
+            for it in node:
+                _collect_texts(it, out_list)
+
+    for sid, snap in stocks.items():
+        ce = snap.get("chip_events") or {}
+        margin = snap.get("margin") or {}
+        cb = snap.get("cb") or {}
+        sbl = snap.get("sbl") or {}
+        cw = (snap.get("brokers") or {}).get("custom_watch") or {}
+        spo_true = bool(ce.get("spo_guard") or margin.get("is_spo_arb"))
+        cb_out_yi = float(cb.get("total_outstanding_yi") or 0.0)
+        cb_arb_true = bool(
+            cb.get("has_active_cb")
+            and (
+                cb.get("status_code") == "arbitrage_pressure"
+                or (cb_out_yi >= 5.0 and (int(margin.get("short_repay_today") or 0) >= 150 or int(margin.get("short_repay_5d") or 0) >= 500))
+            )
+        )
+        sbl_raid_true = sbl.get("forensics_code") == "active_short_raid"
+        cw_danger = cw.get("overall_tone") == "danger"
+        has_risk = bool(
+            ce.get("etf_distorted") or ce.get("etf_removed_or_exiting") or spo_true or cb_arb_true or sbl_raid_true or cw_danger
+        )
+
+        # LINE checks
+        if evaluate_postmarket_stock_signal and _build_stock_block:
+            sig = evaluate_postmarket_stock_signal(snap)
+            hint = str(sig.get("action_hint") or "")
+            blk = _build_stock_block({"stock_id": sid, "name": snap.get("stock_name", sid), "resonance_badges": []}, snap, sig)
+            ltexts: List[str] = []
+            _collect_texts(blk, ltexts)
+            joined_line = " | ".join(ltexts)
+
+            if re.search(r"賣\s+\S+\s*\+[1-9]", joined_line):
+                errs.append(f"[Gate 6] {sid} LINE 賣方分點出現誤導性正號: {joined_line[:140]}")
+            if not spo_true and ("現增" in hint or "撥券" in hint):
+                errs.append(f"[Gate 6] {sid} 無現增卻於 LINE 提示出現「現增/撥券」: {hint}")
+            if not cb.get("has_active_cb") and ("CB" in hint):
+                errs.append(f"[Gate 6] {sid} 無流通 CB 卻於 LINE 提示出現「CB」: {hint}")
+            m_repay_lt = re.search(r"待單日<(\d+)張", hint)
+            if m_repay_lt and int(margin.get("short_repay_today") or 0) < int(m_repay_lt.group(1)):
+                errs.append(
+                    f"[Gate 6] {sid} LINE 提示自相矛盾（今日券償 {margin.get('short_repay_today')} < {m_repay_lt.group(1)}）: {hint}"
+                )
+            for exp_code, exp_mmdd in expired_etfs.items():
+                if any(f"{exp_code}換股期" in str(b.get("text") or "") and exp_mmdd in str(b.get("text") or "") for b in (ce.get("compact_badges") or [])):
+                    errs.append(f"[Gate 6] {sid} ETF {exp_code} ({exp_mmdd}) 已過期卻仍掛換股期徽章")
+
+        # HTML checks (only when matching HTML text provided)
+        raw_html = html_map.get(sid)
+        if not raw_html:
+            continue
+        m_hero = re.search(r'<div class="hero-decision([^"]*)"[^>]*>(.*?)</div>\s*</div>', raw_html, re.S)
+        if m_hero and has_risk:
+            hero_cls = m_hero.group(1)
+            hero_txt = _html_mod.unescape(re.sub(r"<[^>]+>", " ", m_hero.group(2)))
+            if "banner-bull" in hero_cls or "可持續偏多操作" in hero_txt:
+                errs.append(f"[Gate 6] {sid} HTML Hero 橫幅與紅燈風險矛盾（仍顯示多頭／可持續偏多）")
+
+        body_end = raw_html.find("資料來源與可靠度說明")
+        vis = _html_mod.unescape(re.sub(r"<[^>]+>", " ", raw_html[:body_end] if body_end > 0 else raw_html))
+        if re.search(r"(\+-|-\+)\d", vis):
+            errs.append(f"[Gate 6] {sid} HTML 出現雙重正負號（+- / -+）")
+        if re.search(r"賣超\s+-\d", vis):
+            errs.append(f"[Gate 6] {sid} HTML 出現雙重負號「賣超 -」")
+        if re.search(r"再度連賣[^。！\n]{0,30}今日\s*\+[1-9]", vis):
+            errs.append(f"[Gate 6] {sid} HTML 出現「再度連賣」與「今日 +」矛盾")
+
+        m_macro = re.search(r'<div class="macro-alert-box">(.*?)</div>', raw_html, re.S)
+        if m_macro:
+            macro_txt = _html_mod.unescape(re.sub(r"<[^>]+>", " ", m_macro.group(1)))
+            if "籌碼極度沉澱" in macro_txt and ("ETF換股被動買盤失真" in macro_txt or "現增/套利鎖價" in macro_txt):
+                errs.append(f"[Gate 6] {sid} HTML macro-alert-box 同時出現「籌碼極度沉澱」與「ETF失真/現增鎖價」")
+            if re.search(r"賣壓共振[^。\n]{0,120}近5日\s*\+[1-9]", macro_txt):
+                errs.append(f"[Gate 6] {sid} HTML 出現「賣壓共振」與「近5日大買」矛盾")
+            close_p = float(snap.get("close") or 0.0)
+            ma20_p = float(snap.get("ma20") or 0.0)
+            if ma20_p > 0 and close_p >= ma20_p and "於月線下方" in macro_txt:
+                errs.append(f"[Gate 6] {sid} 收盤 {close_p} >= 月線 {ma20_p}，卻誤報「於月線下方」")
+
+        # SBL t13sa710 math sanity (use transaction close_price from snapshot if present, else skip price drift >15%)
+        sbl_px_ref = float(sbl.get("close_price") or snap.get("close") or 0.0)
+        for m_sbl in re.finditer(r"(議借|競價|定價)\s*(?:合計\s*)?<b>([0-9,]+)\s*張</b>(?:（最大單筆\s*[0-9,]+\s*張）)?（市值約\s*<b>([0-9.]+)\s*億</b>）", raw_html):
+            lots_disp = int(m_sbl.group(2).replace(",", ""))
+            yi_disp = float(m_sbl.group(3))
+            if lots_disp > 0 and sbl_px_ref > 0 and "close_price" in sbl:
+                expected_yi = (lots_disp * 1000.0 * sbl_px_ref) / 1e8
+                ratio = yi_disp / expected_yi if expected_yi > 0 else 1.0
+                if ratio < 0.85 or ratio > 1.15:
+                    errs.append(f"[Gate 6] {sid} t13sa710 市值誤差過大: 顯示 {yi_disp:.2f}億 vs 依 {lots_disp}張×{sbl_px_ref} 估算 {expected_yi:.2f}億")
+
+        # News noise hygiene
+        n_titles = re.findall(r'class="news-title-link"[^>]*>(.*?)</a>', raw_html, re.S)
+        for nt in n_titles:
+            nt_clean = _html_mod.unescape(re.sub(r"<[^>]+>", "", nt)).strip()
+            if re.search(r"分時圖|走勢圖|強強滾|兩檔|[\ue000-\uf8ff]", nt_clean):
+                errs.append(f"[Gate 6] {sid} 新聞含雜訊或亂碼標題: {nt_clean[:60]}")
+
+    return errs
+
+
+GATE6_HTML_ENFORCED_FROM = "2026-12-30"
+
+
+def _gate6_semantic_truth_consistency() -> List[str]:
+    errs: List[str] = []
+    bt_path = ROOT / "data/broker_tags.json"
+    broker_tags = json.loads(bt_path.read_text(encoding="utf-8")) if bt_path.exists() else {}
+
+    radar_path = ROOT / "reports/latest_daily_radar.json"
+    if not radar_path.exists():
+        return check_radar_and_html_semantic_truth({"stocks": {}}, broker_tags=broker_tags)
+
+    radar = json.loads(radar_path.read_text(encoding="utf-8"))
+    td = str(radar.get("trade_date") or "").strip()
+    is_legacy_artifact = bool(td and td < GATE6_HTML_ENFORCED_FROM)
+    ymd = td.replace("-", "")
+    ym = td[:7] if len(td) >= 7 else ""
+    html_by_sid = {}
+    if ymd and ym:
+        for sid in (radar.get("stocks") or {}).keys():
+            hp = ROOT / "reports" / str(sid) / ym / f"daily_report_{sid}_{ymd}.html"
+            if hp.exists():
+                html_by_sid[str(sid)] = hp.read_text(encoding="utf-8", errors="ignore")
+
+    ev_path = ROOT / "data/etf_rebalance_events.json"
+    etf_events = []
+    if ev_path.exists():
+        raw_ev = json.loads(ev_path.read_text(encoding="utf-8"))
+        etf_events = raw_ev if isinstance(raw_ev, list) else (raw_ev.get("events") if isinstance(raw_ev, dict) else [])
+
+    # Always hard-enforce broker_tags + current Python LINE renderer against latest snapshot
+    # (Static compact_badges in pre-fix <2026-12-30 JSONs are reported transparently in hist_errs below.)
+    live_errs = check_radar_and_html_semantic_truth(
+        radar_payload=radar,
+        html_by_sid={} if is_legacy_artifact else html_by_sid,
+        etf_events=[] if is_legacy_artifact else etf_events,
+        broker_tags=broker_tags,
+    )
+    errs.extend(live_errs)
+
+    # For pre-fix historical HTML artifacts (< 2026-12-30), report transparently without blocking fix PRs
+    if is_legacy_artifact and html_by_sid:
+        hist_errs = check_radar_and_html_semantic_truth(
+            radar_payload=radar,
+            html_by_sid=html_by_sid,
+            etf_events=etf_events,
+            broker_tags=broker_tags,
+        )
+        only_hist = [e for e in hist_errs if e not in live_errs]
+        if only_hist:
+            print(
+                f"[Gate 6] ℹ️ 偵測到舊版靜態報表 ({td} < {GATE6_HTML_ENFORCED_FROM}) 共 {len(only_hist)} 項既有歷史瑕疵"
+                f"（自 {GATE6_HTML_ENFORCED_FROM} 起強制阻斷 CI）"
+            )
+    return errs
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="5-Gate Real-World & Architecture Sync Sanity Checker")
+    parser = argparse.ArgumentParser(description="6-Gate Real-World, Architecture Sync & Semantic-Truth Sanity Checker")
     parser.add_argument(
         "--check-arch-diff",
         action="store_true",
@@ -395,6 +617,7 @@ def main() -> int:
             "Gate 5: 架構圖同步與精確時間戳記",
             lambda: _gate5_architecture_sync(check_arch_diff=args.check_arch_diff, base_ref=args.base_ref),
         ),
+        ("Gate 6: 語意 × 事實一致性守門", _gate6_semantic_truth_consistency),
     ):
         errs = fn()
         if errs:
@@ -408,7 +631,7 @@ def main() -> int:
     if all_errs:
         print(f"\n[SANITY_GATE] FAIL — 共 {len(all_errs)} 項未通過。")
         return 1
-    print("\n[SANITY_GATE] PASS — 5 道真實世界驗收關卡全數通過！")
+    print("\n[SANITY_GATE] PASS — 6 道真實世界驗收關卡全數通過！")
     return 0
 
 

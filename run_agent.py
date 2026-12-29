@@ -270,6 +270,17 @@ def run(
                 db=db,
                 anchor_date=effective_trade_date,
             )
+            # 同步刷新 macro_signals 內之專屬關鍵分點提醒與 material_signal（避免殘留舊帳本警示）
+            metrics["macro_signals"] = [
+                s for s in (metrics.get("macro_signals") or [])
+                if "【專屬關鍵分點提醒】" not in str(s)
+            ]
+            for _a in (metrics["custom_broker_watch"].get("alerts") or [])[:3]:
+                metrics["macro_signals"].append(
+                    f"👁️ 【專屬關鍵分點提醒】{_a['broker_name']}({_a['role']}) 1D {_a['net_1d']:+,} / 5D {_a['net_5d']:+,}張 ➔ {_a['action']}"
+                )
+            if hasattr(quant, "_evaluate_material_signal"):
+                metrics["material_signal"] = quant._evaluate_material_signal(metrics)
 
             # 若邏輯自我驗證發現某位波段高手處於「主升段左側早賣/短線被軋」或「左側早買/短線套牢」，同步於宏觀訊號補充說明
             for b_sum in kb_result.get("brokers", []):
@@ -328,9 +339,6 @@ def run(
                 "reference_price": metrics.get("reference_price", 0.0),
                 "warnings": metrics.get("data_warnings", []),
             }
-            if mode in ("daily", "both"):
-                from run_postmarket_radar import build_daily_radar_entry
-                daily_radar_entries[stock_id] = build_daily_radar_entry(stock_id, stock_name, metrics)
 
             # 終端列印核心摘要
             ref_p = fmt_price(metrics.get("reference_price", 0.0))
@@ -368,6 +376,11 @@ def run(
                     print("=" * 50 + "\n")
             else:
                 logger.info("已略過報告生成 (skip_gemini=True)")
+
+            # Capture radar snapshot AFTER generate_report() so ai_meta (fallback/error) is preserved
+            if mode in ("daily", "both"):
+                from run_postmarket_radar import build_daily_radar_entry
+                daily_radar_entries[stock_id] = build_daily_radar_entry(stock_id, stock_name, metrics)
 
         except Exception as exc:
             failed_stocks.append(stock_id)

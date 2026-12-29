@@ -229,10 +229,16 @@ def fetch_spo_events_map(
             raw = json.loads(cache_path.read_text(encoding="utf-8"))
             cached_events = raw.get("events")
             if isinstance(cached_events, dict):
-                logger.warning(f"⚠️ 使用過期 SPO 快取 ({raw.get('fetched_at', '未知')})")
+                fetched_at = str(raw.get("fetched_at") or "未知")
+                logger.warning(f"⚠️ 使用過期 SPO 快取 ({fetched_at})")
                 stale_copy = dict(cached_events)
                 if use_default:
-                    _SPO_MEM_CACHE.update({"ts": now_ts - ttl_sec + 300, "data": stale_copy, "status": "stale_cache"})
+                    _SPO_MEM_CACHE.update({
+                        "ts": now_ts - ttl_sec + 300,
+                        "data": stale_copy,
+                        "status": "stale_cache",
+                        "fetched_at": fetched_at,
+                    })
                 return stale_copy
         except Exception:
             pass
@@ -293,7 +299,18 @@ def evaluate_spo_context(
         "reason": "",
         "summary_text": "近期無現金增資上市",
     }
+    spo_src = str(_SPO_MEM_CACHE.get("status") or "live") if spo_map is None else "provided"
+    spo_fetched = str(_SPO_MEM_CACHE.get("fetched_at") or "") if spo_map is None else ""
+    spo_cache_sfx = ""
+    if spo_src == "stale_cache":
+        mmdd_c = spo_fetched[5:10].replace("-", "/") if len(spo_fetched) >= 10 else "舊"
+        spo_cache_sfx = f"（快取 {mmdd_c}）"
+
     if not entries:
+        empty["data_source"] = spo_src
+        empty["data_date"] = spo_fetched[:10] if len(spo_fetched) >= 10 else ""
+        if spo_cache_sfx:
+            empty["summary_text"] = f"近期無現金增資上市{spo_cache_sfx}"
         return empty
 
     chosen = None
@@ -322,6 +339,10 @@ def evaluate_spo_context(
             chosen_phase = phase
 
     if chosen is None:
+        empty["data_source"] = spo_src
+        empty["data_date"] = spo_fetched[:10] if len(spo_fetched) >= 10 else ""
+        if spo_cache_sfx:
+            empty["summary_text"] = f"近期無現金增資上市{spo_cache_sfx}"
         return empty
 
     lst_d = _parse_iso_date(chosen.get("listing_date"))
@@ -370,11 +391,13 @@ def evaluate_spo_context(
     summary_text = (
         f"{chosen.get('market_type', '現金增資')} 承銷價 {offer_str}"
         f"{f' (現價折溢價 {discount_pct:+.1f}%)' if discount_pct is not None else ''}"
-        f"｜公開申購 {lots:,} 張｜撥券上市 {chosen.get('listing_date', '')}（{td_txt}）"
+        f"｜公開申購 {lots:,} 張｜撥券上市 {chosen.get('listing_date', '')}（{td_txt}）{spo_cache_sfx}"
     )
 
     return {
         "has_active_spo": True,
+        "data_source": spo_src,
+        "data_date": spo_fetched[:10] if len(spo_fetched) >= 10 else "",
         "phase": chosen_phase,
         "phase_label": phase_label,
         "offer_price": offer_p,
@@ -556,7 +579,7 @@ def refresh_etf_announcement_events(
                     except Exception:
                         pass
                 # Split headline + description into added/removed clauses
-                m_add = re.search(r"(?:納入|新增)([^。！|]*(?:刪除|剔除|$))", scan_text)
+                m_add = re.search(r"(?:納入|新增)(.*?)(?:刪除|剔除|$)", scan_text)
                 if m_add:
                     clause_add = re.sub(r"(?:刪除|剔除).*$", "", m_add.group(1))
                     for sid in _extract_stock_ids_from_clause(clause_add, name_to_id, valid_ids):
@@ -823,18 +846,25 @@ def evaluate_stock_chip_events(
             "source": "定期換股",
         })
 
-    if cb.get("has_active_cb"):
+    cb_unknown = bool(cb.get("status_code") == "unavailable" or cb.get("cb_available") is False)
+    if cb_unknown:
+        compact_badges.append({"text": "⚠️CB資料暫缺", "tone": "warn", "kind": "cb", "source": "CB資料"})
+    elif cb.get("has_active_cb"):
         cb_tag = str(cb.get("short_tag") or cb.get("tag") or "有CB").strip()
         cb_tone = "danger" if cb.get("status_code") == "arbitrage_pressure" else (
             "bull" if cb.get("status_code") == "put_catalyst" else "neutral"
         )
         compact_badges.append({"text": cb_tag, "tone": cb_tone, "kind": "cb", "source": "CB資料"})
 
-    # 5. Zero-noise LINE high-alert line (ONLY emitted inside high-alert windows)
-    line_parts: List[str] = []
+    # 5. Zero-noise LINE high-alert line (prioritize distortion, SPO, removals over adds)
     etf_removed_or_exiting = False
+    dist_parts: List[str] = []
+    rem_parts: List[str] = []
+    add_parts: List[str] = []
+    win_parts: List[str] = []
+    spo_parts: List[str] = []
     if is_etf_distorted:
-        line_parts.append("⚠️ETF換股失真")
+        dist_parts.append("⚠️ETF換股失真")
     for ch in etf_changes:
         if ch["action"] not in ("added", "removed", "exiting"):
             continue
@@ -847,23 +877,28 @@ def evaluate_stock_chip_events(
             if "過渡出清" in str(ch.get("label") or ""):
                 w_now = ch.get("weight_now")
                 w_txt = f"剩{float(w_now):.2f}%" if w_now else "出清中"
-                line_parts.append(f"🚫{ch['etf_code']}剔除({mmdd}・{w_txt})" if mmdd else f"🚫{ch['etf_code']}剔除({w_txt})")
+                rem_parts.append(f"🚫{ch['etf_code']}剔除({mmdd}・{w_txt})" if mmdd else f"🚫{ch['etf_code']}剔除({w_txt})")
             else:
                 verb = "預告剔除" if ch["source"] == "公告預告" else "剔除"
-                line_parts.append(f"🚫{ch['etf_code']}{verb}({mmdd})" if mmdd else f"🚫{ch['etf_code']}{verb}")
+                rem_parts.append(f"🚫{ch['etf_code']}{verb}({mmdd})" if mmdd else f"🚫{ch['etf_code']}{verb}")
         elif ch["action"] == "exiting":
             etf_removed_or_exiting = True
-            line_parts.append(f"📉{ch['etf_code']}過渡出清中({float(ch.get('weight_now') or 0):.2f}%)")
+            rem_parts.append(f"📉{ch['etf_code']}過渡出清中({float(ch.get('weight_now') or 0):.2f}%)")
         else:
             verb = "預告納入" if ch["source"] == "公告預告" else "新納入"
-            line_parts.append(f"{ch['etf_code']}{verb}({mmdd})" if mmdd else f"{ch['etf_code']}{verb}")
-    if not any(k in p for p in line_parts for k in ("納入", "剔除", "出清中")):
+            add_parts.append(f"{ch['etf_code']}{verb}({mmdd})" if mmdd else f"{ch['etf_code']}{verb}")
+    if not (rem_parts or add_parts):
         for ae in (ec.get("active_rebalance_etfs") or [])[:1]:
+            te_d = _parse_iso_date(str(ae.get("transition_end") or ""))
+            if te_d and rd > te_d:
+                continue
             eff_d = _parse_iso_date(str(ae.get("effective_date") or ""))
             if eff_d and -5 <= (eff_d - rd).days <= 7:
-                line_parts.append(f"{ae['code']}換股期({eff_d.strftime('%m/%d')})")
+                win_parts.append(f"{ae['code']}換股期({eff_d.strftime('%m/%d')})")
     if spo.get("is_line_alert"):
-        line_parts.append(spo["line_text"])
+        spo_parts.append(spo["line_text"])
+    # High-priority risks (distortion, SPO, removals) always survive the 3-slot cap
+    line_parts = dist_parts + spo_parts + rem_parts + add_parts + win_parts
     line_alert_text = f"⚡ {' ・ '.join(line_parts[:3])}" if line_parts else ""
 
     # 6. AI summary text (for Strategy 1 Gemini prompt)
@@ -879,11 +914,14 @@ def evaluate_stock_chip_events(
     if spo.get("has_active_spo"):
         ai_lines.append(f"現金增資(SPO): {spo['summary_text']}" + (f" [賣壓警戒: {spo['reason']}]" if spo["is_sell_pressure_guard"] else ""))
     else:
-        ai_lines.append("現金增資(SPO): 近期無")
-    if cb.get("has_active_cb"):
+        ai_lines.append("現金增資(SPO): 近期無" + (f"（{spo['summary_text']}）" if spo.get("data_source") == "stale_cache" else ""))
+    if cb_unknown:
+        ai_lines.append("可轉債(CB): 資料暫缺（請勿視為無CB）")
+    elif cb.get("has_active_cb"):
         ai_lines.append(f"可轉債(CB): {cb.get('summary_text', '')}")
     else:
-        ai_lines.append("可轉債(CB): 無流通CB")
+        cb_note = f" {cb.get('summary_text', '')}" if cb.get("data_source") == "cache" else ""
+        ai_lines.append(f"可轉債(CB): 無流通CB{cb_note}")
 
     return {
         "stock_id": sid,

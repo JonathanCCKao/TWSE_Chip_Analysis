@@ -1583,6 +1583,7 @@ def _clean_news_title(title: str) -> str:
         "",
         t,
     )
+    t = re.sub(r"[\ue000-\uf8ff]", "", t)
     t = re.sub(r"^鉅亨速報\s*[-—:：]\s*", "", t)
     return t.strip()
 
@@ -1602,6 +1603,8 @@ def _is_duplicate_title(title: str, seen_keys: List[str]) -> bool:
     is_factset = ("factset" in title.lower() and "目標價" in title)
     for sk in seen_keys:
         if key == sk or (len(key) >= 8 and (key in sk or sk in key)):
+            return True
+        if len(key) >= 10 and len(sk) >= 10 and key[:10] == sk[:10]:
             return True
         if is_fashuo and ("法說會" in sk or "法人說明會" in sk):
             return True
@@ -1813,10 +1816,11 @@ def _fetch_cnyes_direct_news(stock_id: str, stock_name: str, limit: int = 15) ->
 
 _NOISE_PATTERNS = (
     "近5日買超", "近5日賣超", "盤中速報", "融資排行", "融券排行",
-    "股價拉至漲停", "股價跌停", "線圖", "個股報價", "技術線圖",
+    "股價拉至漲停", "股價跌停", "線圖", "分時圖", "走勢圖", "技術分析",
+    "個股報價", "技術線圖",
     "股價很讚", "無內文", "討論區", "Yahoo奇摩股市", "- 查詢",
     "標借證券", "彙總表", "買超個股", "賣超個股", "買賣超排行",
-    "權證", "押價內外", "選逾", "最牛一輪", "權傾多空",
+    "權證", "押價內外", "選逾", "最牛一輪", "權傾多空", "強強滾", "兩檔",
     "國內基金", "收益平準金", "配息來源", "受保護的內容",
     "搜尋結果", "BiyaPay",
 )

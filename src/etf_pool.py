@@ -3,6 +3,7 @@ import json
 import re
 import logging
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 import requests
 
@@ -380,10 +381,34 @@ def _compute_etf_effective_date(etf_def: Dict[str, Any], year: int, month: int) 
     return d
 
 
+def _load_official_transition_ends() -> Dict[str, List[Dict[str, str]]]:
+    """Load official ETF transition_end overrides from data/etf_rebalance_events.json."""
+    ev_path = Path(__file__).resolve().parent.parent / "data" / "etf_rebalance_events.json"
+    out: Dict[str, List[Dict[str, str]]] = {}
+    if not ev_path.exists():
+        return out
+    try:
+        raw = json.loads(ev_path.read_text(encoding="utf-8"))
+        events = raw if isinstance(raw, list) else (raw.get("events") if isinstance(raw, dict) else [])
+        for ev in events or []:
+            if not isinstance(ev, dict):
+                continue
+            code = str(ev.get("etf_code") or "").strip()
+            eff = str(ev.get("effective_date") or "").strip()
+            tend = str(ev.get("transition_end") or "").strip()
+            if code and eff and tend:
+                out.setdefault(code, []).append({"effective_date": eff, "transition_end": tend})
+    except Exception:
+        pass
+    return out
+
+
 def _evaluate_etf_window(etf_def: Dict[str, Any], ref_date: date) -> Optional[Dict[str, Any]]:
-    """判斷參考日期是否落在該 ETF 之換股審核／生效／過渡期窗口內"""
+    """判斷參考日期是否落在該 ETF 之換股審核／生效／過渡期窗口內（優先採用官方 transition_end）"""
     review_months = set(etf_def.get("review_months", []))
     transition_days = int(etf_def.get("transition_days", 0))
+    code = str(etf_def.get("code") or "").strip()
+    official_ends = _load_official_transition_ends().get(code, [])
     for delta in (0, -1, 1):
         y, m = _shift_year_month(ref_date.year, ref_date.month, delta)
         if m not in review_months:
@@ -391,12 +416,24 @@ def _evaluate_etf_window(etf_def: Dict[str, Any], ref_date: date) -> Optional[Di
         eff_date = _compute_etf_effective_date(etf_def, y, m)
         active_start = eff_date - timedelta(days=5)
         active_end = eff_date + timedelta(days=max(3, transition_days))
+        for oe in official_ends:
+            try:
+                oe_eff = date.fromisoformat(oe["effective_date"][:10])
+                oe_end = date.fromisoformat(oe["transition_end"][:10])
+                if abs((oe_eff - eff_date).days) <= 7:
+                    eff_date = oe_eff
+                    active_start = oe_eff - timedelta(days=5)
+                    active_end = oe_end
+                    break
+            except Exception:
+                continue
         upcoming_start = eff_date - timedelta(days=12)
         if active_start <= ref_date <= active_end:
             return {
                 "status": "active_transition",
                 "phase_label": "換股/權重調整執行期",
                 "effective_date": eff_date.isoformat(),
+                "transition_end": active_end.isoformat(),
                 "window_desc": f"{eff_date.strftime('%m/%d')}生效前後({active_start.strftime('%m/%d')}~{active_end.strftime('%m/%d')})",
             }
         if upcoming_start <= ref_date < active_start:
@@ -404,6 +441,7 @@ def _evaluate_etf_window(etf_def: Dict[str, Any], ref_date: date) -> Optional[Di
                 "status": "upcoming_review",
                 "phase_label": "即將進入審核/換股期",
                 "effective_date": eff_date.isoformat(),
+                "transition_end": active_end.isoformat(),
                 "window_desc": f"鄰近{eff_date.strftime('%m/%d')}定審生效({active_start.strftime('%m/%d')}~{active_end.strftime('%m/%d')})",
             }
     return None

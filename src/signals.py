@@ -260,12 +260,24 @@ def analyze_sbl_deal_forensics(
     )
     dom_price = float(dominant.get("close_price") or 0.0)
     price = dom_price if dom_price > 0 else float(ref_price or 0.0)
-    notional_ntd = total_deal_lots * 1000 * price
-    notional_yi = round(notional_ntd / 1e8, 2)
+    total_notional_ntd = total_deal_lots * 1000 * price
+    total_notional_yi = round(total_notional_ntd / 1e8, 2)
+    dom_notional_ntd = dominant_lots * 1000 * price
+    dom_notional_yi = round(dom_notional_ntd / 1e8, 2)
+    use_total = len(ordered) > 1 and total_deal_lots > dominant_lots
+    displayed_lots = total_deal_lots if use_total else dominant_lots
+    notional_ntd = total_notional_ntd if use_total else dom_notional_ntd
+    notional_yi = total_notional_yi if use_total else dom_notional_yi
     daily_fee_ntd = int(round(notional_ntd * (weighted_fee_pct / 100.0) / 365.0))
     term_days = int(dominant.get("term_days") or 182)
     term_fee_wan = round(notional_ntd * (weighted_fee_pct / 100.0) * (term_days / 365.0) / 10000.0, 2)
     collateral_140_yi = round(notional_yi * 1.4, 2)
+    lots_phrase = (
+        f"合計 {total_deal_lots:,} 張（最大單筆 {dominant_lots:,} 張）"
+        if use_total
+        else f"{dominant_lots:,} 張"
+    )
+    lots_short = f"合計{total_deal_lots:,}張" if use_total else f"{dominant_lots:,}張"
 
     if deal_type == "議借":
         collateral_note = (
@@ -283,8 +295,13 @@ def analyze_sbl_deal_forensics(
 
     sbl_sell_today = int((sbl or {}).get("sbl_sell_today") or 0)
     sbl_sell_diff = int((sbl or {}).get("sbl_sell_diff") or 0)
+    sbl_borrow_diff = int((sbl or {}).get("sbl_borrow_diff") or 0)
     prev_b_diff = int(prev_borrow_diff or 0)
-    is_rollover_pair = prev_b_diff <= -max(300, int(total_deal_lots * 0.4))
+    is_rollover_pair = (
+        prev_b_diff <= -max(300, int(total_deal_lots * 0.4))
+        and total_deal_lots >= max(300, int(abs(prev_b_diff) * 0.25))
+    )
+    net_b_sfx = f"｜總餘{sbl_borrow_diff:+,}" if abs(sbl_borrow_diff) >= 500 else ""
 
     rate_cmp_note = (
         f"（近14日大單中位費率 {recent_median_fee_pct:.2f}%）"
@@ -304,7 +321,7 @@ def analyze_sbl_deal_forensics(
         actor = "大型外資保管銀行／跨國投行 PB（自家或關係帳戶調度／到期展期）"
         pair_txt = f"，且前交易日才剛還券 {abs(prev_b_diff):,} 張" if is_rollover_pair else ""
         interpretation = (
-            f"單筆議借 {dominant_lots:,} 張（市值約 {notional_yi:.2f} 億）成交年息僅 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
+            f"議借 {lots_phrase}（市值約 {notional_yi:.2f} 億）成交年息僅 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
             f"日息約 {daily_fee_ntd:,} 元（{term_days}天約 {term_fee_wan:.2f} 萬），當日借券賣出僅 {sbl_sell_today:,} 張{pair_txt}；"
             "高度疑似換約展期或券池調度，非高價搶券放空。"
         )
@@ -312,8 +329,8 @@ def analyze_sbl_deal_forensics(
             "勿被借券餘額暴增嚇到恐慌殺低；真正警戒改盯未來 2~3 日「單日借券賣出」是否放大突破 500~1,000 張。"
         )
         line_compact_text = (
-            f"🔄大筆借券透視：議借{dominant_lots:,}張@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)"
-            f"賣{sbl_sell_today:,}張→外資調帳非放空"
+            f"🔄大筆借券透視：議借{lots_short}@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)"
+            f"賣{sbl_sell_today:,}張{net_b_sfx}→外資調帳非放空"
         )
     elif (
         (sbl_sell_diff >= max(200, int(total_deal_lots * 0.25)) or (sbl_sell_today >= 300 and sbl_sell_diff > 0))
@@ -324,14 +341,14 @@ def analyze_sbl_deal_forensics(
         tone = "bear"
         actor = "外資對沖基金／空方法人（付高息搶券並立即進場砸盤放空）"
         interpretation = (
-            f"{deal_type} {dominant_lots:,} 張（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
+            f"{deal_type} {lots_phrase}（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
             f"日息約 {daily_fee_ntd:,} 元（{term_days}天約 {term_fee_wan:.2f} 萬），"
             f"且當日借券賣出 {sbl_sell_today:,} 張（淨增 {sbl_sell_diff:+,} 張），屬實質付費搶券放空。"
         )
         action_advice = "真金白銀空方壓盤，嚴禁逢低攤平或急接刀；待單日借券賣出顯著降溫且站穩 5MA/月線再評估。"
         line_compact_text = (
-            f"🚨高息借券空襲：{deal_type}{dominant_lots:,}張@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)"
-            f"+賣出{sbl_sell_today:,}張→勿急接刀"
+            f"🚨高息借券空襲：{deal_type}{lots_short}@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)"
+            f"+賣出{sbl_sell_today:,}張{net_b_sfx}→勿急接刀"
         )
     elif weighted_fee_pct >= 0.50 or deal_type in ("競價", "定價"):
         code = "high_cost_prep"
@@ -339,13 +356,13 @@ def analyze_sbl_deal_forensics(
         tone = "warn"
         actor = "外資對沖基金／機構法人（付費搶券入池待命，或準備套利／避險）"
         interpretation = (
-            f"{deal_type} {dominant_lots:,} 張（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
+            f"{deal_type} {lots_phrase}（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
             f"日息約 {daily_fee_ntd:,} 元（{term_days}天約 {term_fee_wan:.2f} 萬），"
             f"當日借券賣出 {sbl_sell_today:,} 張（尚未大舉倒貨，但已負擔顯著券息成本）。"
         )
         action_advice = "具實質借券利息成本，切忌追高；密切追蹤隔日起借券賣出是否出籠（單日破 300~500 張宜減碼控風險）。"
         line_compact_text = (
-            f"💣高息借券備戰：{deal_type}{dominant_lots:,}張@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)→勿追高盯賣出"
+            f"💣高息借券備戰：{deal_type}{lots_short}@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元){net_b_sfx}→勿追高盯賣出"
         )
     else:
         code = "normal_institutional_sbl"
@@ -353,16 +370,16 @@ def analyze_sbl_deal_forensics(
         tone = "neutral"
         actor = "外資投行 PB／機構法人常態避險、衍生品對沖或券池補庫"
         interpretation = (
-            f"{deal_type} {dominant_lots:,} 張（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
+            f"{deal_type} {lots_phrase}（市值約 {notional_yi:.2f} 億）成交年息 {weighted_fee_pct:.2f}%{rate_cmp_note}，"
             f"日息約 {daily_fee_ntd:,} 元（{term_days}天約 {term_fee_wan:.2f} 萬），當日借券賣出 {sbl_sell_today:,} 張。"
         )
         action_advice = "中性看待，搭配外資現貨買賣超與後續單日借券賣出變化判讀；若未出現連續借券賣出無須過度反應。"
         line_compact_text = (
-            f"🏦借券明細：{deal_type}{dominant_lots:,}張@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)｜賣{sbl_sell_today:,}張"
+            f"🏦借券明細：{deal_type}{lots_short}@{weighted_fee_pct:.2f}%(日息{daily_fee_ntd:,}元)｜賣{sbl_sell_today:,}張{net_b_sfx}"
         )
 
     prompt_summary = (
-        f"[{label}] {deal_type}{dominant_lots:,}張(總成交{total_deal_lots:,}張, 市值{notional_yi:.2f}億) "
+        f"[{label}] {deal_type}{lots_phrase}(市值{notional_yi:.2f}億) "
         f"@加權年息{weighted_fee_pct:.2f}% (日息約{daily_fee_ntd:,}元/{term_days}天約{term_fee_wan:.2f}萬), "
         f"當日賣出{sbl_sell_today:,}張(淨{sbl_sell_diff:+,})"
         + (f", 前日借券異動{prev_b_diff:+,}張(展期配對)" if is_rollover_pair else "")
@@ -379,10 +396,13 @@ def analyze_sbl_deal_forensics(
         "deal_count": len(ordered),
         "dominant_lots": dominant_lots,
         "total_deal_lots": total_deal_lots,
+        "displayed_lots": displayed_lots,
         "weighted_fee_pct": weighted_fee_pct,
         "recent_median_fee_pct": recent_median_fee_pct,
         "close_price": round(price, 2),
         "notional_yi": notional_yi,
+        "dominant_notional_yi": dom_notional_yi,
+        "total_notional_yi": total_notional_yi,
         "daily_fee_ntd": daily_fee_ntd,
         "term_days": term_days,
         "term_fee_wan": term_fee_wan,
@@ -414,9 +434,10 @@ def classify_sbl(sbl: Dict[str, Any], inst_net: float, vol_lots: float, th: Dict
     forensics = sbl.get("deal_forensics") or {}
     has_forensics = bool(forensics.get("available"))
     f_sfx = ""
+    f_lots = int(forensics.get("displayed_lots") or forensics.get("dominant_lots") or 0)
     if has_forensics and forensics.get("code") == "active_short_raid":
         f_sfx = (
-            f"（實測{forensics.get('deal_type', '')} {int(forensics.get('dominant_lots', 0)):,}張 "
+            f"（實測{forensics.get('deal_type', '')} {f_lots:,}張 "
             f"@ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%，日息約{int(forensics.get('daily_fee_ntd', 0)):,}元）"
         )
 
@@ -447,7 +468,7 @@ def classify_sbl(sbl: Dict[str, Any], inst_net: float, vol_lots: float, th: Dict
             if f_code == "internal_rollover":
                 desc = (
                     f"借券總餘額增 {b_diff:+,} 張（達 {b_bal:,} 張），惟證交所明細為低息議借 "
-                    f"{int(forensics.get('dominant_lots', 0)):,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
+                    f"{f_lots:,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
                     f"（日息約{int(forensics.get('daily_fee_ntd', 0)):,}元）且借券賣出僅 {int(forensics.get('sbl_sell_today', 0)):,} 張，"
                     "高度疑似外資內部調帳或到期展期，非搶券放空"
                 )
@@ -455,14 +476,14 @@ def classify_sbl(sbl: Dict[str, Any], inst_net: float, vol_lots: float, th: Dict
             if f_code == "high_cost_prep":
                 desc = (
                     f"借券總餘額大增 {b_diff:+,} 張（達 {b_bal:,} 張），實測{forensics.get('deal_type', '')} "
-                    f"{int(forensics.get('dominant_lots', 0)):,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
+                    f"{f_lots:,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
                     f"（日息約{int(forensics.get('daily_fee_ntd', 0)):,}元），空方法人付費搶券入池待命，須緊盯次日借券賣出"
                 )
                 return {"code": "sbl_prep", "label": "💣借券備戰", "desc": desc, "short": "💣借券備戰", "tone": "neutral"}
             if f_code == "normal_institutional_sbl":
                 desc = (
                     f"借券總餘額增 {b_diff:+,} 張（達 {b_bal:,} 張），實測{forensics.get('deal_type', '')} "
-                    f"{int(forensics.get('dominant_lots', 0)):,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
+                    f"{f_lots:,} 張 @ 年息{float(forensics.get('weighted_fee_pct', 0.0)):.2f}%"
                     f"（日息約{int(forensics.get('daily_fee_ntd', 0)):,}元），借券賣出未明顯放大，暫屬常態補庫或避險"
                 )
                 return {"code": "sbl_restock", "label": "🏦常態議借補庫", "desc": desc, "short": "🏦常態補庫", "tone": "neutral"}

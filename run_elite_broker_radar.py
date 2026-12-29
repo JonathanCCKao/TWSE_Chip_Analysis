@@ -1234,9 +1234,9 @@ def enrich_champion_margin_signals(
     """Enrich Strategy 3 3C Golden Picks with 5D margin/short-ratio + ETF rebalance distortion guards."""
     by_sid: Dict[str, Dict[str, Any]] = {}
     sids: List[str] = []
-    # Cover 3C champions plus top small_10d/small_1d lists so non-3C entries also get ETF/margin guards
+    # Cover 3C champions plus top small_10d/small_1d/large_10d lists so non-3C entries also get ETF/margin guards
     scan_pool: List[Dict[str, Any]] = list((champion_3c or [])[:15])
-    for src_lst in (source_lists or [])[:2]:
+    for src_lst in (source_lists or []):
         scan_pool.extend((src_lst or [])[:18])
     for it in scan_pool:
         sid = str(it.get("sid") or "").strip()
@@ -1259,7 +1259,10 @@ def enrich_champion_margin_signals(
 
     def _fetch_one(sid: str) -> Tuple[str, Dict[str, Any]]:
         item_ref = by_sid[sid]
-        has_cb = str(item_ref.get("cb_label") or "") not in ("", "無CB", "⚠️CB資料暫缺")
+        cb_lbl_ref = str(item_ref.get("cb_label") or "")
+        cb_unknown_ref = cb_lbl_ref == "⚠️CB資料暫缺"
+        has_cb = cb_lbl_ref not in ("", "無CB", "⚠️CB資料暫缺")
+        has_cb_eff = True if cb_unknown_ref else has_cb
         m_raw = None
         inst_raw = None
         try:
@@ -1270,7 +1273,9 @@ def enrich_champion_margin_signals(
             inst_raw = fetch_institutional_investors(sid)
         except Exception:
             inst_raw = None
-        sig = classify_margin_5d_signal(m_raw, has_cb=has_cb)
+        sig = classify_margin_5d_signal(m_raw, has_cb=has_cb_eff)
+        if cb_unknown_ref and isinstance(sig, dict):
+            sig["is_spo_arb"] = False
         tdcc_6w = []
         if db_obj is not None:
             try:
@@ -1278,9 +1283,11 @@ def enrich_champion_margin_signals(
             except Exception:
                 tdcc_6w = []
         ed = evaluate_etf_rebalance_distortion(
-            sid, tdcc_hist=tdcc_6w, inst_data=inst_raw, margin_data=m_raw, has_cb=has_cb
+            sid, tdcc_hist=tdcc_6w, inst_data=inst_raw, margin_data=m_raw, has_cb=has_cb_eff
         )
-        return sid, {"margin": sig, "etf": ed}
+        if cb_unknown_ref and isinstance(ed, dict):
+            ed["is_spo_arb"] = False
+        return sid, {"margin": sig, "margin_raw": m_raw or {}, "inst_raw": inst_raw or {}, "etf": ed}
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         futs = [ex.submit(_fetch_one, sid) for sid in sids]
@@ -1302,6 +1309,8 @@ def enrich_champion_margin_signals(
                 it["margin_tone"] = sig["tone"]
                 it["margin_compact"] = sig["compact_text"]
                 it["is_spo_arb"] = bool(sig.get("is_spo_arb"))
+                it["margin_summary"] = {**dict(pack.get("margin_raw") or {}), "margin_diff_5d": sig["margin_diff_5d"], "short_margin_ratio": sig["short_margin_ratio"]}
+            it["inst_data"] = dict(pack.get("inst_raw") or {})
             ed = pack["etf"]
             it["etf_distorted"] = bool(ed.get("is_distorted"))
             it["etf_dist_tag"] = ed.get("tag", "")
@@ -1343,17 +1352,19 @@ def enrich_items_chip_events(
             ce = cache_by_sid.get(sid)
             if ce is None:
                 cb_lbl = str(it.get("cb_label") or "")
+                cb_unknown_e = cb_lbl == "⚠️CB資料暫缺"
                 has_cb = cb_lbl not in ("", "無CB", "⚠️CB資料暫缺")
                 cb_tone = str(it.get("cb_tone") or "")
                 cb_status = (
-                    "new_cb_underwater"
-                    if cb_tone == "danger"
-                    else ("arbitrage_pressure" if cb_tone == "warn" else "")
+                    "unavailable"
+                    if cb_unknown_e
+                    else ("new_cb_underwater" if cb_tone == "danger" else ("arbitrage_pressure" if cb_tone == "warn" else ""))
                 )
                 cb_ctx = {
                     "has_active_cb": has_cb,
-                    "short_tag": cb_lbl if has_cb else "",
-                    "tag": cb_lbl if has_cb else "",
+                    "cb_available": not cb_unknown_e,
+                    "short_tag": cb_lbl if (has_cb or cb_unknown_e) else "",
+                    "tag": cb_lbl if (has_cb or cb_unknown_e) else "",
                     "status_code": cb_status,
                 }
                 etf_dist = {
@@ -1422,7 +1433,7 @@ def enrich_items_chip_events(
                             "tdcc_tone": it.get("tdcc_tone"),
                             "u200_cnt_4w_pct": it.get("u10_cnt_4w_pct"),
                         },
-                        etf_distortion={"is_distorted": bool(it.get("etf_distorted"))},
+                        etf_distortion={"is_distorted": bool(it.get("etf_distorted")), "is_spo_arb": bool(it.get("is_spo_arb"))},
                         chip_events=ce,
                         cb_summary=it.get("cb_summary") or {},
                     )
@@ -1454,22 +1465,25 @@ def apply_chip_event_guardrails(
                 it["action_tone"] = "watch"
                 it["action_reason"] = str(it.get("etf_dist_reason") or "ETF換股被動買盤失真，勿誤判為主力吸籌")
                 it["_chip_event_guard_applied"] = True
-            elif it.get("spo_sell_pressure_guard"):
+            elif it.get("spo_sell_pressure_guard") or it.get("is_spo_arb"):
                 it["score"] = round(float(it.get("score") or 0.0) - 8.0, 1)
                 it["action_label"] = "🟡 觀望（現增賣壓警戒）"
                 it["action_tone"] = "watch"
-                it["action_reason"] = "現增股將上市且折價過大，撥券消化前勿追高"
+                it["action_reason"] = "現增股將上市且折價過大／鎖價套利，撥券消化前勿追高"
                 it["_chip_event_guard_applied"] = True
-    if champion_3c is not None:
-        champion_3c.sort(
-            key=lambda x: (
-                1 if (x.get("etf_distorted") or x.get("spo_sell_pressure_guard") or x.get("action_tone") in ("watch", "avoid")) else 0,
-                0 if x.get("tdcc_tone") == "solid" else 1,
-                0 if float(x.get("cap_yi") or 0.0) <= 35.0 else 1,
-                0 if x.get("action_tone") == "strong_buy" else (1 if x.get("action_tone") == "buy_dip" else 2),
-                -float(x.get("score") or 0.0),
-            )
+    def _guard_sort_key(x: Dict[str, Any]) -> Tuple[Any, ...]:
+        return (
+            1 if (x.get("etf_distorted") or x.get("spo_sell_pressure_guard") or x.get("is_spo_arb") or x.get("action_tone") in ("watch", "avoid")) else 0,
+            0 if x.get("tdcc_tone") == "solid" else 1,
+            0 if float(x.get("cap_yi") or 0.0) <= 35.0 else 1,
+            0 if x.get("action_tone") == "strong_buy" else (1 if x.get("action_tone") == "buy_dip" else 2),
+            -float(x.get("score") or 0.0),
         )
+    if champion_3c is not None:
+        champion_3c.sort(key=_guard_sort_key)
+    for lst in (buy_lists or []):
+        if isinstance(lst, list):
+            lst.sort(key=_guard_sort_key)
 
 
 def build_champion_3c(

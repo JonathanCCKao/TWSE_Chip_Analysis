@@ -63,6 +63,7 @@ def _broker_dumped_latest(
     net_5d: int,
     daily_ledger_5d: Optional[Dict[str, List[Dict[str, Any]]]],
     top_sellers_1d: Optional[List[Dict[str, Any]]],
+    anchor_date: str = "",
 ) -> bool:
     """Return True if a candidate core broker reversed and dumped heavily on the latest day."""
     if not bname:
@@ -71,10 +72,12 @@ def _broker_dumped_latest(
         rows = daily_ledger_5d.get(bname) or []
         if rows:
             sorted_rows = sorted(rows, key=lambda r: str(r.get("trade_date") or ""))
-            latest_net = int(round(float(sorted_rows[-1].get("net_shares") or 0.0)))
-            if latest_net < 0 and abs(latest_net) >= max(100, 0.15 * max(0, net_5d)):
-                return True
-            return False
+            latest_dt = str(sorted_rows[-1].get("trade_date") or "")
+            if not anchor_date or not latest_dt or latest_dt >= anchor_date:
+                latest_net = int(round(float(sorted_rows[-1].get("net_shares") or 0.0)))
+                if latest_net < 0 and abs(latest_net) >= max(100, 0.15 * max(0, net_5d)):
+                    return True
+                return False
     for s in top_sellers_1d or []:
         sname = str(s.get("broker_name") or s.get("name") or "").strip()
         if sname == bname:
@@ -175,6 +178,7 @@ def detect_whale_intent(
     cb_summary: Optional[Dict[str, Any]] = None,
     daily_ledger_5d: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     day_traders: Optional[List[str]] = None,
+    anchor_date: str = "",
 ) -> Dict[str, Any]:
     """
     Detect actionable whale-intent ride-along setups with explicit anti-trap
@@ -193,7 +197,7 @@ def detect_whale_intent(
             stock_id, v5, cost_gap_pct, counter_parties,
             blocked_reason="ETF換股被動買盤失真，排除假大戶",
         )
-    if ((chip_events or {}).get("spo") or {}).get("is_sell_pressure_guard"):
+    if ((chip_events or {}).get("spo") or {}).get("is_sell_pressure_guard") or bool((etf_distortion or {}).get("is_spo_arb")):
         return _base_empty(
             stock_id, v5, cost_gap_pct, counter_parties,
             blocked_reason="現增折價賣壓窗，撥券前不搭便車",
@@ -289,7 +293,7 @@ def detect_whale_intent(
             b for b in top4
             if b["purity_pct"] >= 75.0
             and b["net_shares"] >= 200
-            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d)
+            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d, anchor_date=anchor_date)
         ]
         if len(a_core) >= 2:
             anchor = v5 if v5 > 0 else px
@@ -325,7 +329,7 @@ def detect_whale_intent(
             b for b in top4
             if b["purity_pct"] >= 70.0
             and b["net_shares"] >= 500
-            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d)
+            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d, anchor_date=anchor_date)
         ]
         b_sum = sum(b["net_shares"] for b in b_core)
         if len(b_core) >= 2 and b_sum >= 3000:
@@ -361,7 +365,7 @@ def detect_whale_intent(
             b for b in top3_clean
             if b["purity_pct"] >= 85.0
             and b["net_shares"] >= 80
-            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d)
+            and not _broker_dumped_latest(b["broker_name"], b["net_shares"], daily_ledger_5d, top_sellers_1d, anchor_date=anchor_date)
         ]
         c_lots = sum(b["net_shares"] for b in c_core)
         c_val = c_lots * px * 1000.0 if px > 0 else 0.0

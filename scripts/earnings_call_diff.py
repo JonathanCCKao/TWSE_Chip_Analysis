@@ -254,7 +254,7 @@ def _call_gemini_if_available(prompt: str) -> Optional[str]:
         from google import genai
 
         client = genai.Client(api_key=api_key)
-        resp = client.models.generate_content(model="gemini-2.5-pro", contents=prompt)
+        resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
         return str(getattr(resp, "text", "") or "").strip() or None
     except Exception as exc:
         print(f"[WARN] Gemini 法說對照呼叫失敗，改用離線結構化對照: {exc}")

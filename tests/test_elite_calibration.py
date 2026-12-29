@@ -549,6 +549,7 @@ class TestEliteCalibration(unittest.TestCase):
         r2 = apply_realtime_quote_to_stock(yf_delayed, None, mis_dash, now_tw, "intraday")
         self.assertEqual(r2["price"], 59.2)
         self.assertEqual(r2["quote_source"], "mis_orderbook")
+        self.assertTrue(r2["is_orderbook_quote"])
         self.assertFalse(r2["is_stale"])
 
         # Tier 3: both live sources down -> flags is_stale=True
@@ -3157,6 +3158,259 @@ class TestEliteCalibration(unittest.TestCase):
         for sn, sg in ((snap_roll, sig_roll), (snap_raid, sig_raid), (snap_prep, sig_prep)):
             block = _build_stock_block({"stock_id": "9933", "name": "中鼎"}, sn, sg)
             self.assertEqual(_validate_flex_no_empty_text(block), [])
+
+    def test_red_team_truth_table_and_gate6_invariants(self) -> None:
+        from run_postmarket_radar import (
+            build_daily_radar_entry,
+            evaluate_postmarket_stock_signal,
+            _build_stock_block,
+        )
+        from src.signals import analyze_sbl_deal_forensics
+        from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
+        from src.collector import _clean_news_title, _is_duplicate_title, _NOISE_PATTERNS
+        from src.chip_events import evaluate_stock_chip_events
+        from src.whale_intent import detect_whale_intent
+        from scripts.sanity_gate import check_radar_and_html_semantic_truth
+        import run_intraday_line as ril
+
+        # 1) Seller sign normalization (never '+310' for seller)
+        ent = build_daily_radar_entry(
+            "3005",
+            "神基",
+            {
+                "trade_date": "2026-12-29",
+                "reference_price": 127.0,
+                "windows_metrics": {
+                    1: {
+                        "top_buyers": [{"broker_name": "永豐金證券", "net_shares": 1270, "ratio": 10.0, "tags": []}],
+                        "top_sellers": [{"broker_name": "凱基-台南", "net_shares": 310, "ratio": 3.0, "tags": []}],
+                        "behavior_flags": [],
+                    },
+                    5: {},
+                },
+            },
+        )
+        self.assertEqual(ent["brokers"]["top_seller_1d"]["net"], -310)
+        sig_clean = evaluate_postmarket_stock_signal(ent)
+        blk_clean = _build_stock_block({"stock_id": "3005", "name": "神基"}, ent, sig_clean)
+        self.assertIn("賣 凱基-台南-310", json.dumps(blk_clean, ensure_ascii=False))
+        self.assertNotIn("賣 凱基-台南+310", json.dumps(blk_clean, ensure_ascii=False))
+
+        # 2) Truth table: ETF-only vs SPO-only vs BOTH (never mix copy)
+        base = {
+            "stock_id": "2301", "stock_name": "光寶科", "close": 230.0, "pct": 6.7,
+            "inst": {"foreign_net": -1446, "trust_net": 6433, "total_net": 5459},
+            "margin": {"available": True, "margin_diff": -323, "margin_diff_5d": -436, "short_repay_today": 0, "short_repay_5d": 0, "is_spo_arb": False},
+            "brokers": {"custom_watch": {"overall_tone": "neutral", "top_alerts": []}, "day_trader_alert": False},
+            "cb": {"has_active_cb": False, "status_code": "none", "total_outstanding_yi": 0.0},
+            "sbl": {},
+            "whale_intent": {"detected": False},
+            "report_href": "",
+        }
+        sig_etf = evaluate_postmarket_stock_signal({**base, "chip_events": {"etf_distorted": True, "spo_guard": False}})
+        self.assertIn("ETF被動換股失真", sig_etf["action_hint"])
+        self.assertNotIn("現增", sig_etf["action_hint"])
+        self.assertNotIn("撥券", sig_etf["action_hint"])
+
+        sig_spo = evaluate_postmarket_stock_signal({**base, "chip_events": {"etf_distorted": False, "spo_guard": True}})
+        self.assertIn("現增", sig_spo["action_hint"])
+        self.assertNotIn("換股", sig_spo["action_hint"])
+
+        sig_both = evaluate_postmarket_stock_signal({**base, "chip_events": {"etf_distorted": True, "spo_guard": True}})
+        self.assertIn("ETF換股失真", sig_both["action_hint"])
+        self.assertIn("現增", sig_both["action_hint"])
+
+        # 3) CB repay self-consistency: today=23 must NOT say 待單日<100張
+        snap_cb = {
+            **base,
+            "stock_id": "9933",
+            "cb": {"has_active_cb": True, "status_code": "arbitrage_pressure", "total_outstanding_yi": 41.0},
+            "margin": {"available": True, "margin_diff": 127, "margin_diff_5d": 1463, "short_repay_today": 23, "short_repay_5d": 1014, "is_spo_arb": False},
+            "chip_events": {},
+        }
+        sig_cb = evaluate_postmarket_stock_signal(snap_cb)
+        self.assertNotIn("待單日<100張", sig_cb["action_hint"])
+        self.assertIn("5D券償", sig_cb["action_hint"])
+
+        # 4) cw_tone=danger outranks day_trader_alert (6670 Fubon Neihu fix)
+        snap_6670 = {
+            **base,
+            "stock_id": "6670",
+            "chip_events": {},
+            "brokers": {
+                "day_trader_alert": True,
+                "day_trader_names": ["凱基-台北"],
+                "custom_watch": {"overall_tone": "danger", "top_alerts": [{"broker_name": "富邦-內湖", "net_1d": -20, "tone": "danger"}]},
+            },
+        }
+        sig_6670 = evaluate_postmarket_stock_signal(snap_6670)
+        self.assertIn("富邦-內湖", sig_6670["action_hint"])
+
+        # 5) Green verdict precision: +1 lot inst & 0 margin must NOT say 資減沉澱
+        snap_1lot = {
+            **base,
+            "inst": {"foreign_net": 1, "trust_net": 0, "total_net": 1},
+            "margin": {"available": True, "margin_diff": 0, "margin_diff_5d": 0, "short_repay_today": 0, "short_repay_5d": 0, "is_spo_arb": False},
+            "chip_events": {},
+        }
+        self.assertNotEqual(evaluate_postmarket_stock_signal(snap_1lot)["level"], "green")
+
+        # 6) Daytrader tag filter excludes pure foreign quant brokers (美林 / 麥格理)
+        ent_ml = build_daily_radar_entry(
+            "2301",
+            "光寶科",
+            {
+                "trade_date": "2026-12-29",
+                "reference_price": 230.0,
+                "windows_metrics": {
+                    1: {
+                        "top_buyers": [{"broker_name": "美林", "net_shares": 767, "ratio": 3.97, "tags": ["假外資/短線量化"]}],
+                        "top_sellers": [],
+                        "behavior_flags": ["⚠️ 隔日沖/短線量化分點佔比偏高"],
+                    },
+                    5: {},
+                },
+            },
+        )
+        self.assertFalse(ent_ml["brokers"]["day_trader_alert"])
+
+        # 7) SBL multi-deal notional parity (no 2.4x inflation!) & rollover ratio guard
+        f_multi = analyze_sbl_deal_forensics(
+            {"sbl_borrow_balance": 60000, "sbl_borrow_diff": 500, "sbl_sell_today": 100, "sbl_sell_diff": 10},
+            {
+                "available": True,
+                "deals_on_date": [
+                    {"trade_date": "2026-12-29", "deal_type": "議借", "lots": 200, "fee_rate_pct": 0.30, "close_price": 230.0, "term_days": 182},
+                    {"trade_date": "2026-12-29", "deal_type": "議借", "lots": 283, "fee_rate_pct": 0.30, "close_price": 230.0, "term_days": 182},
+                ],
+                "recent_deals": [],
+            },
+            ref_price=230.0,
+            prev_borrow_diff=-3321,
+        )
+        self.assertEqual(f_multi["displayed_lots"], 483)
+        self.assertAlmostEqual(f_multi["notional_yi"], 483 * 1000 * 230 / 1e8, places=2)
+        self.assertFalse(f_multi["is_rollover_pair"])  # 483 < 0.25 * 3321
+
+        # 8) etf_rebalance_guard handles explicit None & 2W-only divergence label
+        ed_2w = evaluate_etf_rebalance_distortion(
+            "9999",
+            tdcc_hist=[
+                {"over_200_ratio": 50.0, "over_200_count": 100},
+                {"over_200_ratio": 50.8, "over_200_count": 95},
+                {"over_200_ratio": 51.3, "over_200_count": 90},
+            ],
+            inst_data={"trust_5d": 5000, "foreign_5d": -3000},
+            margin_data={"margin_diff_5d": None, "margin_diff": -800, "short_diff_5d": 1200, "short_margin_ratio": 20.0},
+            has_cb=False,
+        )
+        self.assertTrue(ed_2w["is_spo_arb"])
+        self.assertIn("2W", ed_2w["reason"])
+
+        # 9) CB unavailable must NOT emit 無流通CB
+        ce_na = evaluate_stock_chip_events(
+            db=None,
+            stock_id="9933",
+            current_price=58.0,
+            trade_date="2026-12-29",
+            cb_ctx={"has_active_cb": False, "cb_available": False, "status_code": "unavailable", "tag": "⚠️ CB資料暫缺"},
+            spo_map={},
+            etf_diffs_map={},
+            announcement_events=[],
+        )
+        self.assertNotIn("無流通CB", ce_na["ai_summary_text"])
+        self.assertIn("資料暫缺", ce_na["ai_summary_text"])
+        self.assertTrue(any("CB資料暫缺" in b.get("text", "") for b in ce_na["compact_badges"]))
+
+        # 10) Whale intent blocks is_spo_arb & ignores stale T-1 ledger
+        wi_blk = detect_whale_intent(
+            "3706", close=70.0, vwap_5d=70.0, ma20=65.0,
+            top_buyers_5d=[{"broker_name": "富邦", "net_shares": 600, "purity_pct": 90.0}],
+            etf_distortion={"is_distorted": False, "is_spo_arb": True},
+        )
+        self.assertFalse(wi_blk["detected"])
+        self.assertIn("現增", wi_blk["blocked_reason"])
+
+        # 11) Intraday holiday MA guard (2027-01-04 must NOT double-count 2026-12-31 close 100.0)
+        hist_bars = [(f"2026-12-{d:02d}", 90.0) for d in (24, 25, 28, 29, 30)] + [("2026-12-31", 100.0)]
+        ma5, _, _ = ril._recompute_mas(hist_bars, prev_close=100.0, live_price=105.0, today_iso="2027-01-04")
+        # Correct last 5 closes: 90, 90, 90, 100, 105 -> avg = 95.0 (buggy double-count gave 97.0)
+        self.assertAlmostEqual(ma5, 95.0, places=2)
+
+        # 12) Intraday ignition oversold crash must NOT say 高檔爆量警戒
+        ign_low = ril.evaluate_intraday_ignition(
+            {"price": 85.0, "prev_close": 90.0, "open": 89.0, "ma5": 88.0, "ma20": 100.0, "volume_lots": 5000, "vol_ma5_prev": 1000},
+            ril.datetime.datetime(2026, 12, 29, 13, 30, tzinfo=ril.TW_TZ),
+            "postclose",
+        )
+        self.assertNotIn("高檔", ign_low["label"])
+        self.assertIn("低檔爆量殺盤", ign_low["label"])
+
+        # 13) Tier 4 bear_market_watch fallback badge must be 🔴月線觀察
+        fb_ins = ril.build_fallback_card_insights(
+            ril.datetime.datetime(2026, 12, 29, 10, 30, tzinfo=ril.TW_TZ),
+            "intraday", None,
+            [{"stock_id": "6670", "name": "復盛應用", "price": 280.0, "prev_close": 282.0, "role": "watch_buy", "bear_market_watch": True, "ma5": 285.0, "ma20": 295.0, "ma60": 300.0}],
+            [], [],
+        )
+        self.assertEqual(fb_ins["stocks"]["6670"]["badge"], "🔴月線觀察")
+        self.assertEqual(fb_ins["stocks"]["6670"]["tone"], "danger")
+
+        # 14) News hygiene (noise, PUA, 10-char prefix dedup)
+        self.assertIn("分時圖", _NOISE_PATTERNS)
+        self.assertIn("強強滾", _NOISE_PATTERNS)
+        self.assertNotIn("\ue19d", _clean_news_title("其他\ue19d明事項"))
+        self.assertTrue(_is_duplicate_title("晨暉更名保瑞威德健康A公告", ["晨暉更名保瑞威德健康B公告"]))
+
+        # 15) broker_tags mutual exclusion (foreign_institutions ∩ discretionary_known_brokers == ∅)
+        bt = json.loads(Path("data/broker_tags.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(bt["foreign_institutions"]) & set(bt["discretionary_known_brokers"]), set())
+
+        # 16) Gate 6 catches deliberate contradictions
+        bad_radar = {
+            "trade_date": "2026-12-29",
+            "stocks": {
+                "2301": {
+                    **base,
+                    "chip_events": {"etf_distorted": True, "spo_guard": False, "compact_badges": [{"text": "📅0056換股期(12/18)"}]},
+                }
+            },
+        }
+        bad_html = {"2301": '<div class="hero-decision banner-bull"><div class="hero-title">🔥</div><div class="hero-desc">可持續偏多操作</div></div><div>近5日累計 +-48 張</div>'}
+        g6_errs = check_radar_and_html_semantic_truth(
+            bad_radar,
+            html_by_sid=bad_html,
+            etf_events=[{"etf_code": "0056", "effective_date": "2026-12-18", "transition_end": "2026-12-28"}],
+            broker_tags={"foreign_institutions": ["美商高盛"], "discretionary_known_brokers": ["美商高盛"]},
+        )
+        self.assertTrue(any("外資與委外代操" in e for e in g6_errs))
+        self.assertTrue(any("已過期" in e for e in g6_errs))
+        self.assertTrue(any("Hero 橫幅" in e for e in g6_errs))
+        self.assertTrue(any("雙重正負號" in e for e in g6_errs))
+
+        # 17) Period-separated ETF announcement regex matches 納入...。刪除...
+        import re as _re
+        scan_t = "00919納入漢唐、瑞儀。刪除長榮、陽明"
+        m_a = _re.search(r"(?:納入|新增)(.*?)(?:刪除|剔除|$)", scan_t)
+        self.assertIsNotNone(m_a)
+        self.assertIn("漢唐", m_a.group(1))
+        self.assertNotIn("長榮", m_a.group(1))
+
+        # 18) SBL fallback HTML multi-deal notional matches displayed total lots
+        from src.reporter import ChipReporter
+        rep = ChipReporter(key_path="", ai_policy="local")
+        fb_m = {
+            "stock_id": "2301", "stock_name": "光寶科", "trade_date": "2026-12-29", "reference_price": 230.0,
+            "institutional_summary": {"institutional_total_net": -500},
+            "margin_summary": {"margin_diff": -100, "margin_balance": 8000, "short_margin_ratio": 5.0},
+            "sbl_summary": {"sbl_borrow_balance": 60000, "sbl_borrow_diff": 500, "sbl_sell_balance": 4000, "sbl_sell_diff": 0, "deal_forensics": f_multi},
+            "windows_metrics": {1: {"vwap_buy_cost": 229.0, "bias_pct": 0.4, "top_buyers": [], "top_sellers": []}, 5: {"vwap_buy_cost": 225.0, "bias_pct": 2.2, "top_buyers": [], "top_sellers": []}},
+        }
+        fb_md = rep._generate_fallback_markdown(fb_m, mode="daily")
+        self.assertIsNone(_re.search(r"(?<!淨買)賣超\s+-500", fb_md))
+        self.assertIn("合計賣超 500 張", fb_md)
+        html_out = rep.build_dashboard_html(fb_m, fb_md, mode="daily", ai_source_label="local")
+        self.assertIn("合計 <b>483 張</b>", html_out)
 
 
 if __name__ == "__main__":

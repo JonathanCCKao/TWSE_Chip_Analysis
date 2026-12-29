@@ -1190,6 +1190,14 @@ class ChipReporter:
                     "s1": wm.get("top_sellers", [{}])[0].get("net_shares", 0) if wm.get("top_sellers") else 0,
                 }
 
+        cb_h = metrics.get("cb_summary", {}) or {}
+        etf_h = metrics.get("etf_rebalance_summary", {}) or {}
+        etf_dist_h = etf_h.get("distortion") or {}
+        ce_h = metrics.get("chip_events", {}) or {}
+        cw_h = metrics.get("custom_broker_watch", {}) or {}
+        wi_h = metrics.get("whale_intent", {}) or {}
+        qf_h = metrics.get("quarterly_financials", {}) or {}
+        dt_h = metrics.get("day_trade_summary", {}) or {}
         payload = {
             "stock_id": metrics.get("stock_id", ""),
             "trade_date": metrics.get("trade_date", ""),
@@ -1198,11 +1206,31 @@ class ChipReporter:
             "inst_net": inst.get("institutional_total_net", 0),
             "margin_date": margin.get("iso_date", ""),
             "margin_diff": margin.get("margin_diff", 0),
+            "margin_diff_5d": margin.get("margin_diff_5d", 0),
+            "short_repay_today": margin.get("short_repay_today", 0),
+            "short_repay_5d": margin.get("short_repay_5d", 0),
+            "short_margin_ratio": round(float(margin.get("short_margin_ratio", 0.0) or 0.0), 2),
             "sbl_date": sbl.get("iso_date", ""),
             "sbl_borrow_diff": sbl.get("sbl_borrow_diff", 0),
             "sbl_sell_diff": sbl.get("sbl_sell_diff", 0),
+            "sbl_sell_today": sbl.get("sbl_sell_today", 0),
+            "sbl_sell_5d_diff": sbl.get("sbl_sell_5d_diff", 0),
             "sbl_forensics_code": (sbl.get("deal_forensics") or {}).get("code", ""),
             "sbl_forensics_rate": (sbl.get("deal_forensics") or {}).get("weighted_fee_pct", 0),
+            "dt_ratio": round(float(dt_h.get("day_trade_ratio", 0.0) or 0.0), 1),
+            "cb_status": cb_h.get("status_code", ""),
+            "cb_repay_5d": cb_h.get("short_repay_5d", 0),
+            "cb_out_yi": cb_h.get("total_outstanding_yi", 0),
+            "etf_in_win": bool(etf_h.get("is_in_rebalance_window")),
+            "etf_distorted": bool(etf_dist_h.get("is_distorted")),
+            "spo_guard": bool((ce_h.get("spo") or {}).get("is_sell_pressure_guard")),
+            "cw_tone": cw_h.get("overall_tone", ""),
+            "wi_detected": bool(wi_h.get("detected")),
+            "wi_arch": wi_h.get("archetype", ""),
+            "qf_q": qf_h.get("latest_quarter", ""),
+            "qf_div": bool(qf_h.get("profit_divergence_warn")),
+            "disp_date": disp.get("date", ""),
+            "disp_conc": disp.get("concentration_ratio", 0.0),
             "ma5": round(float(tech.get("ma5", 0.0) or 0.0), 2),
             "vol_r": round(float(tech.get("vol_ratio_5", 0.0) or 0.0), 2),
             "swing_masters": [
@@ -1216,14 +1244,12 @@ class ChipReporter:
             "windows": w_fp,
             "news": [
                 n.get("title", "")[:30]
-                for n in (metrics.get("news_by_mode", {}).get(mode) or metrics.get("financial_news") or [])[:5]
+                for n in (metrics.get("news_by_mode", {}).get(mode) or metrics.get("news_items") or [])[:5]
             ],
             "gov_net1": (metrics.get("gov_discretionary_summary", {}) or {}).get("gov_banks", {}).get("net_1d", 0),
             "disc_net5": (metrics.get("gov_discretionary_summary", {}) or {}).get("discretionary", {}).get("net_5d", 0),
         }
         if mode == "weekly":
-            payload["disp_date"] = disp.get("date", "")
-            payload["disp_conc"] = disp.get("concentration_ratio", 0.0)
             payload["poc"] = (prof.get("poc_low", 0.0), prof.get("poc_high", 0.0))
 
         raw_str = json.dumps(payload, sort_keys=True, ensure_ascii=False)
@@ -2083,7 +2109,7 @@ class ChipReporter:
         gov_b = gov_disc.get("gov_banks", {}) or {}
         disc_b = gov_disc.get("discretionary", {}) or {}
 
-        news_items = (metrics.get("news_by_mode", {}).get(mode) or metrics.get("financial_news") or [])[:5]
+        news_items = (metrics.get("news_by_mode", {}).get(mode) or metrics.get("news_items") or [])[:5]
         res_info = (metrics.get("resonance_by_mode", {}).get(mode) or metrics.get("chip_news_resonance") or {})
         res_line = f"{res_info.get('label', '消息與籌碼中性驗證')} — {res_info.get('desc', '')}" if res_info else "以關鍵分點實際進出為核心依據。"
         if news_items:
@@ -2120,14 +2146,14 @@ class ChipReporter:
                 f"成交放量比 {vol_info['text']}。{ma_info['desc']}。{ign_suffix}"
             )
 
-            # 動態取得隔日沖分點名稱，若無則顯示一般短線獲利了結說明
+            # 動態取得隔日沖分點名稱（僅採真正隔日沖/當沖標籤，排除外資量化）
             dt_names = []
             for w_check in (1, 5):
                 for b in w_metrics.get(w_check, {}).get("top_buyers", [])[:5]:
-                    if "隔日沖" in b.get("tags", []) or "假外資/短線量化" in b.get("tags", []):
+                    if any(t in b.get("tags", []) for t in ("隔日沖", "短線當沖")):
                         if b["broker_name"] not in dt_names:
                             dt_names.append(b["broker_name"])
-            dt_target_str = f"隔日沖或短線量化席位（如 {'、'.join(dt_names[:2])}）" if dt_names else "前日短線買盤"
+            dt_target_str = f"隔日沖席位（如 {'、'.join(dt_names[:2])}）" if dt_names else "前日短線買盤"
 
             etf_reb = metrics.get("etf_rebalance_summary", {}) or {}
             etf_fb_line = (
@@ -2178,10 +2204,12 @@ class ChipReporter:
             if total_net > 0:
                 bull_facts.append(f"三大法人合計買超 {total_net:+,} 張")
             elif total_net < 0:
-                bear_facts.append(f"三大法人合計賣超 {total_net:+,} 張")
-            if m_diff < 0:
-                bull_facts.append(f"融資減 {m_diff:,} 張（籌碼趨穩）")
-            elif m_diff > 0:
+                bear_facts.append(f"三大法人合計賣超 {abs(total_net):,} 張")
+            etf_dist_fb = etf_reb.get("distortion") or {}
+            m_lim_fb = max(50, int((tech.get("volume") or 0) * 0.02))
+            if m_diff < 0 and abs(m_diff) >= m_lim_fb:
+                bull_facts.append(f"融資減 {abs(m_diff):,} 張（籌碼趨穩）")
+            elif m_diff >= m_lim_fb:
                 bear_facts.append(f"融資增 {m_diff:+,} 張（留意浮額）")
             if qf_fb.get("available"):
                 if qf_fb.get("profit_divergence_warn"):
@@ -2190,12 +2218,18 @@ class ChipReporter:
                     bull_facts.append(f"季報三率改善（{qf_fb.get('compact_text', '')}）")
             if cb_sum.get("has_active_cb") and cb_sum.get("status_code") in ("arbitrage_pressure", "new_cb_underwater"):
                 bear_facts.append(f"CB 壓盤風險：{cb_sum.get('tag', '')}")
-            if etf_reb.get("is_in_rebalance_window"):
+            if etf_dist_fb.get("is_distorted"):
+                bear_facts.append(f"ETF 換股被動買盤失真（{etf_dist_fb.get('reason', '嚴禁誤判主力鎖碼')}）")
+            elif etf_reb.get("is_in_rebalance_window"):
                 bear_facts.append("正值 ETF 換股過渡窗，留意機械式波動")
-            if spo_fb.get("is_sell_pressure_guard"):
-                bear_facts.append("現增股折價上市賣壓警戒")
+            if spo_fb.get("is_sell_pressure_guard") or etf_dist_fb.get("is_spo_arb"):
+                bear_facts.append("現增股折價上市賣壓／鎖價警戒")
             if dt_names:
-                bear_facts.append(f"隔日沖／短線量化席位介入（{'、'.join(dt_names[:2])}）")
+                bear_facts.append(f"隔日沖席位介入（{'、'.join(dt_names[:2])}）")
+            if ref_price > 0 and vwap_5 > 0 and ref_price < vwap_5:
+                scen_b_line = f"現價已低於 5 日加權均價 **{fmt_price(vwap_5)} 元**，該價位已轉為上方短線反壓；未帶量站回前宜偏保守防守。"
+            else:
+                scen_b_line = f"以 5 日加權均價 **{fmt_price(vwap_5)} 元** 作為即時防守支撐生命線。若回測不破且量能萎縮，為短線多單安全防守點。"
             bull_debate_txt = "；".join(bull_facts) if bull_facts else "短線缺乏顯著多方量化共鳴"
             bear_debate_txt = "；".join(bear_facts) if bear_facts else "目前未觸發 CB／現增／毛利背離等重大反證"
             debate_verdict = (
@@ -2247,7 +2281,7 @@ class ChipReporter:
 1. **情境 A（早盤跳空開高 > 1.5%）**：
    * 需提防{dt_target_str}之獲利了結賣壓。若 9:30 前爆量卻無法守穩當日開盤價，切勿追價，宜逢高減碼。
 2. **情境 B（平盤或小幅震盪回檔）**：
-   * 以 5 日加權均價 **{fmt_price(vwap_5)} 元** 作為即時防守支撐生命線。若回測不破且量能萎縮，為短線多單安全防守點。
+   * {scen_b_line}
 3. **情境 C（帶量破位下跌）**：
    * 若有效跌破 1 日與 5 日成本帶且法人持續賣超，短線多單應嚴格執行停損退場。
 """
@@ -2984,7 +3018,15 @@ class ChipReporter:
                 sf_bg, sf_bd, sf_fg = "#f0f9ff", "#bae6fd", "#075985"
             sf_label = _html_sbl.escape(str(sbl_forensics.get("label") or ""))
             sf_type = _html_sbl.escape(str(sbl_forensics.get("deal_type") or ""))
-            sf_lots = int(sbl_forensics.get("dominant_lots") or 0)
+            sf_dom_lots = int(sbl_forensics.get("dominant_lots") or 0)
+            sf_tot_lots = int(sbl_forensics.get("total_deal_lots") or sf_dom_lots)
+            sf_lots = int(sbl_forensics.get("displayed_lots") or sf_dom_lots)
+            sf_is_multi = sf_tot_lots > sf_dom_lots and sf_lots == sf_tot_lots
+            sf_lots_html = (
+                f"合計 <b>{sf_lots:,} 張</b>（最大單筆 {sf_dom_lots:,} 張）"
+                if sf_is_multi
+                else f"<b>{sf_lots:,} 張</b>"
+            )
             sf_yi = float(sbl_forensics.get("notional_yi") or 0.0)
             sf_rate = float(sbl_forensics.get("weighted_fee_pct") or 0.0)
             sf_daily = int(sbl_forensics.get("daily_fee_ntd") or 0)
@@ -3003,7 +3045,7 @@ class ChipReporter:
                         <span style="font-weight:700; color:{sf_fg};">🔎 大筆借券成交透視 (TWSE t13sa710)</span>
                         <span style="font-weight:700; color:{sf_fg}; background:#fff; border:1px solid {sf_bd}; border-radius:4px; padding:1px 6px; font-size:0.72rem;">{sf_label}</span>
                     </div>
-                    <div>{sf_type} <b>{sf_lots:,} 張</b>（市值約 <b>{sf_yi:.2f} 億</b>）｜年息 <b>{sf_rate:.2f}%</b>（日息約 <b>{sf_daily:,} 元</b>／{sf_days}天約 {sf_term_w:.2f} 萬）{sf_pair}</div>
+                    <div>{sf_type} {sf_lots_html}（市值約 <b>{sf_yi:.2f} 億</b>）｜年息 <b>{sf_rate:.2f}%</b>（日息約 <b>{sf_daily:,} 元</b>／{sf_days}天約 {sf_term_w:.2f} 萬）{sf_pair}</div>
                     <div style="margin-top:2px; color:#374151;">🏛️ {sf_actor}｜{sf_collat}</div>
                     <div style="margin-top:2px; font-weight:600; color:{sf_fg};">💡 {sf_advice}</div>
                 </div>
@@ -3237,7 +3279,7 @@ class ChipReporter:
             # 日報顯示短線隔日沖、1年認證波段高手出貨/抄底、法人異常、借券避險壓盤、官股/代操與技術面共振警示
             daily_alerts = [
                 s for s in macro_signals
-                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲", "專屬關鍵分點", "CB套利", "CB潛在", "現增", "上市賣壓", "新納入", "剛剔除", "成分股異動"))
+                if any(k in s for k in ("隔日沖", "當沖", "量化", "法人", "金叉", "多頭排列", "共振", "出量", "沉澱", "警戒", "賣頂", "抄底", "高檔了結", "破線調節", "主力轉賣", "八大官股", "國家隊", "代操", "護盤", "借券", "雙重空襲", "避險", "ETF", "換股", "權重調整", "量比價先行", "起漲點火", "高檔爆量", "放量起漲", "專屬關鍵分點", "CB套利", "CB潛在", "CB資料暫缺", "現增", "上市賣壓", "新納入", "剛剔除", "成分股異動", "前日資料", "季報", "毛利", "大戶意圖", "低息", "高息"))
             ]
             if daily_alerts:
                 macro_alert_html = f'<div class="macro-alert-box">{"<br>".join(daily_alerts)}</div>'
@@ -3342,9 +3384,41 @@ class ChipReporter:
 
         dt_names_str = f" (如 {'、'.join(day_trader_brokers[:2])})" if day_trader_brokers else ""
 
-        # 6. 英雄決策 Banner (整合籌碼面與技術面共振燈號)
+        # 6. 英雄決策 Banner (整合籌碼面與技術面共振燈號；結構性風險優先覆寫多頭文案)
         if mode == "daily":
-            if day_trader_alert:
+            _etf_reb_b = metrics.get("etf_rebalance_summary", {}) or {}
+            _etf_dist_b = _etf_reb_b.get("distortion") or {}
+            _ce_b = metrics.get("chip_events", {}) or {}
+            _spo_b = _ce_b.get("spo") or {}
+            _cb_b = metrics.get("cb_summary", {}) or {}
+            _cw_b = metrics.get("custom_broker_watch", {}) or {}
+            _sbl_f_b = (metrics.get("sbl_summary", {}) or {}).get("deal_forensics") or {}
+
+            _risk_reasons_b: List[str] = []
+            if _sbl_f_b.get("available") and _sbl_f_b.get("code") == "active_short_raid":
+                _risk_reasons_b.append("高息借券實質空襲")
+            if _ce_b.get("etf_removed_or_exiting"):
+                _risk_reasons_b.append("ETF剔除過渡賣壓")
+            if _etf_dist_b.get("is_distorted"):
+                _risk_reasons_b.append("ETF換股被動買盤失真")
+            if _spo_b.get("is_sell_pressure_guard") or _etf_dist_b.get("is_spo_arb"):
+                _risk_reasons_b.append("現增折價賣壓／鎖價警戒")
+            if _cb_b.get("status_code") == "arbitrage_pressure":
+                _risk_reasons_b.append("CB套利券償壓盤")
+            if _cw_b.get("overall_tone") == "danger":
+                _risk_reasons_b.append("關鍵認證大戶調節出貨")
+
+            if _risk_reasons_b:
+                _r_title = " ＋ ".join(_risk_reasons_b[:2])
+                _r_detail = "、".join(_risk_reasons_b)
+                _vwap_hint = f"（5D 主力均價 {fmt_price(w5_vwap)} 元僅供防守參考）" if w5_vwap > 0 else ""
+                hero_decision_html = f"""
+                <div class="hero-decision banner-caution">
+                    <div class="hero-title">🔴 【高風險警戒】偵測到 {_r_title}，嚴禁盲目追高</div>
+                    <div class="hero-desc">本日雖有帳面法人買盤或短線波動，但底層同步命中「{_r_detail}」，與盤後 LINE 紅燈警示一致{_vwap_hint}。建議優先控管風險，待結構干擾消化完畢再評估偏多。</div>
+                </div>
+                """
+            elif day_trader_alert:
                 if c_5_20 or is_bull_align:
                     hero_decision_html = f"""
                     <div class="hero-decision banner-caution">
@@ -3408,12 +3482,47 @@ class ChipReporter:
                 if cert_watch_w else ""
             )
 
-            if cert_sell_w:
+            _etf_reb_w = metrics.get("etf_rebalance_summary", {}) or {}
+            _etf_dist_w = _etf_reb_w.get("distortion") or {}
+            _ce_w = metrics.get("chip_events", {}) or {}
+            _spo_w = _ce_w.get("spo") or {}
+            _cb_w = metrics.get("cb_summary", {}) or {}
+            _cw_w = metrics.get("custom_broker_watch", {}) or {}
+            _sbl_f_w = (metrics.get("sbl_summary", {}) or {}).get("deal_forensics") or {}
+            _risk_w: List[str] = []
+            if _sbl_f_w.get("available") and _sbl_f_w.get("code") == "active_short_raid":
+                _risk_w.append("高息借券實質空襲")
+            if _ce_w.get("etf_removed_or_exiting"):
+                _risk_w.append("ETF剔除過渡賣壓")
+            if _etf_dist_w.get("is_distorted"):
+                _risk_w.append("ETF換股被動買盤失真")
+            if _spo_w.get("is_sell_pressure_guard") or _etf_dist_w.get("is_spo_arb"):
+                _risk_w.append("現增折價賣壓／鎖價警戒")
+            if _cb_w.get("status_code") == "arbitrage_pressure":
+                _risk_w.append("CB套利券償壓盤")
+            if _cw_w.get("overall_tone") == "danger":
+                _risk_w.append("關鍵認證大戶調節出貨")
+
+            if _risk_w:
+                hero_decision_html = f"""
+                <div class="hero-decision banner-caution">
+                    <div class="hero-title">🔴 【週報高風險警戒】偵測到 {' ＋ '.join(_risk_w[:2])}，嚴禁盲目追高</div>
+                    <div class="hero-desc">本週結構面同步命中「{'、'.join(_risk_w)}」，建議先控管風險，嚴守 20D VWAP ({fmt_price(w20_vwap)} 元) 與 60D POC ({poc_l:.1f}~{poc_h:.1f}元) 防線，待干擾消化後再評估偏多{watch_note}。</div>
+                </div>
+                """
+            elif cert_sell_w:
                 top_sw = cert_sell_w[0]
+                sw_n5 = int(top_sw.get("net_5d", 0) or 0)
+                sw_n1 = int(top_sw.get("net_1d", 0) or 0)
+                sw_move = (
+                    f"近 5 日累計賣超 {abs(sw_n5):,} 張"
+                    if sw_n5 < 0
+                    else f"今日轉賣 {abs(sw_n1):,} 張（近 5 日淨 {sw_n5:+,} 張）"
+                )
                 hero_decision_html = f"""
                 <div class="hero-decision banner-danger">
                     <div class="hero-title">🚨 【週報波段轉折警報】1 年歷史認證賣頂高手「{top_sw['broker_name']}」本週密集調節出貨！</div>
-                    <div class="hero-desc">過去 1 年 {top_sw.get('high_zone_events_count', 0)} 度於波段高點精準逃頂 (回檔勝率 {top_sw.get('sell_win_rate', 0):.0f}%、正價差 +{top_sw.get('spread_pct', 0):.1f}%) 之神準分點，近 5 日再度賣超 {top_sw.get('net_5d', 0):+,} 張。下週切勿盲目追高，嚴守 20D VWAP ({fmt_price(w20_vwap)} 元) 與 60D POC ({poc_l:.1f}~{poc_h:.1f}元) 防線！</div>
+                    <div class="hero-desc">過去 1 年 {top_sw.get('high_zone_events_count', 0)} 度於波段高點精準逃頂 (回檔勝率 {top_sw.get('sell_win_rate', 0):.0f}%、正價差 +{top_sw.get('spread_pct', 0):.1f}%) 之神準分點，{sw_move}。下週切勿盲目追高，嚴守 20D VWAP ({fmt_price(w20_vwap)} 元) 與 60D POC ({poc_l:.1f}~{poc_h:.1f}元) 防線！</div>
                 </div>
                 """
             elif cert_buy_w:
@@ -3716,7 +3825,7 @@ class ChipReporter:
 - 🎯1年回測認證波段高手: {swing_summary}
 - 1D主力: VWAP={fmt_price(m1.get('vwap_buy_cost', 0.0))}元({m1.get('bias_pct', 0.0):+.2f}%), 買前3:[{b1_str}], 賣前3:[{s1_str}], 警示:{'; '.join(m1.get('behavior_flags', [])) or '無'}
 - 5D主力: VWAP={fmt_price(m5.get('vwap_buy_cost', 0.0))}元({m5.get('bias_pct', 0.0):+.2f}%), 買前3:[{b5_str}], 賣前3:[{s5_str}]
-- 📰當日Top5權威財經新聞: {news_summary}
+- 📰近期Top5權威財經新聞: {news_summary}
 - 💡消息✕籌碼共振檢驗: {res_summary}
 
 請以台股實戰操盤手視角輸出精煉 Markdown (380~520字)，並嚴格區分【客觀事實（官方財報／營收／分點與資券數據）】與【AI 推論】，不得將推測寫成已知事實:
@@ -3828,29 +3937,62 @@ class ChipReporter:
                 should_call_ai = True
 
             ai_failed = False
+            ai_err_msg = ""
             if should_call_ai and self.client:
                 prompt = self.build_prompt(metrics, mode=mode)
-                for attempt in range(1, 3):
-                    try:
-                        response = self.client.models.generate_content(
-                            model=self.model_name,
-                            contents=prompt
-                        )
-                        report_markdown = response.text
-                        ai_source_label = f"Gemini ({self.model_name})"
-                        if self.db is not None and report_markdown:
-                            self.db.save_ai_report_cache(
-                                stock_id, trade_date, mode, data_hash, ai_source_label, report_markdown
+                models_to_try = [self.model_name]
+                if self.model_name != "gemini-2.5-flash":
+                    models_to_try.append("gemini-2.5-flash")
+                tried_fallback = False
+                for active_model in models_to_try:
+                    for attempt in range(1, 3):
+                        try:
+                            response = self.client.models.generate_content(
+                                model=active_model,
+                                contents=prompt
                             )
+                            report_markdown = response.text
+                            ai_source_label = (
+                                f"Gemini ({active_model})"
+                                + (" [自動切換備援模型]" if active_model != self.model_name else "")
+                            )
+                            if self.db is not None and report_markdown:
+                                self.db.save_ai_report_cache(
+                                    stock_id, trade_date, mode, data_hash, ai_source_label, report_markdown
+                                )
+                            break
+                        except Exception as e:
+                            ai_err_msg = f"{type(e).__name__}: {str(e)[:180]}"
+                            logger.warning(f"Gemini API ({active_model}) 呼叫第 {attempt} 次遇到異常: {e}")
+                            is_404 = ("404" in str(e)) or ("NOT_FOUND" in str(e).upper())
+                            if is_404 and active_model != models_to_try[-1]:
+                                logger.warning(f"偵測到模型 {active_model} 不可用 (404)，立即切換備援模型 {models_to_try[-1]}")
+                                tried_fallback = True
+                                break
+                            if attempt < 2:
+                                time.sleep(2)
+                    if report_markdown:
                         break
-                    except Exception as e:
-                        logger.warning(f"Gemini API 呼叫第 {attempt} 次遇到異常: {e}")
-                        if attempt < 2:
-                            time.sleep(2)
-                        else:
-                            ai_failed = True
-                            ai_source_label = "⚠️ 本地量化備援 (Gemini 暫時異常)"
-                            logger.warning("Gemini 兩次皆失敗，本次改用本地量化備援（不寫入快取以免毒化後續重跑）。")
+                    if not tried_fallback:
+                        break
+                if not report_markdown:
+                    ai_failed = True
+                    ai_source_label = "⚠️ 本地量化備援 (Gemini 暫時異常)"
+                    logger.warning(f"Gemini 失敗，本次改用本地量化備援（不寫入快取）: {ai_err_msg}")
+
+            metrics["ai_meta"] = {
+                "source": ai_source_label,
+                "model": self.model_name,
+                "fallback": bool(ai_failed),
+                "error": ai_err_msg if ai_failed else "",
+            }
+        else:
+            metrics["ai_meta"] = {
+                "source": ai_source_label,
+                "model": self.model_name,
+                "fallback": False,
+                "error": "",
+            }
 
         if not report_markdown:
             report_markdown = self._generate_fallback_markdown(metrics, mode=mode)

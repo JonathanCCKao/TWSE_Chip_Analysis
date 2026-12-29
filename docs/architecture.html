@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-28 00:18 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-30 00:08 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -513,8 +513,8 @@
                 <div class="node-desc">產報前強制檢查價/CB/TDCC/0050 新鮮度，絕不靜默偽裝</div>
               </button>
               <button type="button" class="node-card guard" data-id="ci_gate">
-                <div class="node-title">CI 品質閘門 &amp; 5 道關卡 <span class="node-tag">ci_gate</span></div>
-                <div class="node-desc">每次 push 自動跑 ruff 致命掃描、單元測試、輕量環境隔離與 sanity_gate.py（含 Gate 5 架構同步）</div>
+                <div class="node-title">CI 品質閘門 &amp; 6 道關卡 <span class="node-tag">ci_gate</span></div>
+                <div class="node-desc">每次 push 自動跑 ruff 致命掃描、單元測試、輕量環境隔離與 sanity_gate.py（含 Gate 5 架構同步＋Gate 6 語意事實一致性＋TWSE t13sa710 借券透視／gemini-2.5-flash）</div>
               </button>
               <button type="button" class="node-card guard" data-id="whale_intent">
                 <div class="node-title">大戶意圖偵測引擎 <span class="node-tag">whale_intent</span></div>
@@ -664,7 +664,7 @@
           <ul>
             <li>TPEx CB 主檔 3 次重試＋快取，失敗必顯 <code>⚠️CB資料暫缺</code>（絕不假裝無 CB）。</li>
             <li>FinMind 季報防雷：<code>🚨營收獲利背離</code> / <code>⚠️毛利連降</code>（策略二 -4 分、策略一辯論反證）。</li>
-            <li><code>ci_gate.yml</code> + <code>sanity_gate.py</code> 5 道真實世界關卡（含 Gate 5 架構圖自動同步守門）每次 push 自動阻斷致命錯誤、隱私外洩與未同步架構圖。</li>
+            <li><code>ci_gate.yml</code> + <code>sanity_gate.py</code> 6 道真實世界關卡（含 Gate 5 架構圖同步＋Gate 6 輸出語意×事實一致性硬關卡）每次 push 自動阻斷致命錯誤、隱私外洩與未同步架構圖。</li>
           </ul>
         </div>
       </div>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-28 00:18 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-30 00:08 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -898,7 +898,7 @@
         },
         ci_gate: {
           kicker: "LAYER 3 ・ 永久防線",
-          title: "CI 品質閘門 & 5 道真實世界關卡",
+          title: "CI 品質閘門 & 6 道真實世界關卡",
           summary: "把純文字規範升級為每次 push 自動阻斷的程式防線，防止低級錯誤與未同步架構圖再溜上線。",
           code: ".github/workflows/ci_gate.yml / scripts/sanity_gate.py",
           when: "每次 git push / PR 自動執行兩條獨立雲端 Job",

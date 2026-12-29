@@ -895,14 +895,20 @@ def screen_overheated_pullback_watch(
         tags: List[str] = list(it.get("stage2_tags") or [])
         m_data = None
         inst_data = None
+        cb_unknown_l = not cb_available
         has_cb = (sid in cb_map) if cb_available else False
-        it["cb_unavailable"] = not cb_available
-        cb_ctx = {}
+        has_cb_eff = True if cb_unknown_l else has_cb
+        it["cb_unavailable"] = cb_unknown_l
+        cb_ctx = (
+            {"has_active_cb": False, "cb_available": False, "status_code": "unavailable", "tag": "⚠️ CB資料暫缺", "short_tag": "⚠️CB資料暫缺"}
+            if cb_unknown_l
+            else {}
+        )
         etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb if cb_available else None)
-            if not cb_available:
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb_eff)
+            if cb_unknown_l:
                 m_sig["is_spo_arb"] = False
             it["margin_summary"] = m_sig
             if m_sig["available"]:
@@ -922,7 +928,7 @@ def screen_overheated_pullback_watch(
         try:
             tdcc_6w = db.get_tdcc_weekly_history(sid, limit=6)
             etf_dist = evaluate_etf_rebalance_distortion(
-                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb
+                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb_eff
             )
             it["etf_distortion"] = etf_dist
             it["etf_distorted"] = bool(etf_dist["is_distorted"])
@@ -979,6 +985,7 @@ def enrich_top_candidates_with_brokers(
     candidates: List[Dict[str, Any]],
     top_n: int = 10,
     tags_path: str = "data/broker_tags.json",
+    ohlcv_map: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """
     兩段式分點精選驗證：僅針對初篩前 top_n 檔抓取近 20 日券商分點，
@@ -1068,14 +1075,20 @@ def enrich_top_candidates_with_brokers(
 
         m_data = None
         inst_data = None
+        cb_unknown_l = not cb_available
         has_cb = (sid in cb_map) if cb_available else False
-        it["cb_unavailable"] = not cb_available
-        cb_ctx = {}
+        has_cb_eff = True if cb_unknown_l else has_cb
+        it["cb_unavailable"] = cb_unknown_l
+        cb_ctx = (
+            {"has_active_cb": False, "cb_available": False, "status_code": "unavailable", "tag": "⚠️ CB資料暫缺", "short_tag": "⚠️CB資料暫缺"}
+            if cb_unknown_l
+            else {}
+        )
         etf_dist = {}
         try:
             m_data = fetch_margin_trading(sid)
-            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb if cb_available else None)
-            if not cb_available:
+            m_sig = classify_margin_5d_signal(m_data, has_cb=has_cb_eff)
+            if cb_unknown_l:
                 m_sig["is_spo_arb"] = False
             it["margin_summary"] = m_sig
             if m_sig["available"]:
@@ -1094,7 +1107,7 @@ def enrich_top_candidates_with_brokers(
         try:
             tdcc_6w = db.get_tdcc_weekly_history(sid, limit=6)
             etf_dist = evaluate_etf_rebalance_distortion(
-                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb
+                sid, tdcc_hist=tdcc_6w, inst_data=inst_data, margin_data=m_data, has_cb=has_cb_eff
             )
             it["etf_distortion"] = etf_dist
             it["etf_distorted"] = bool(etf_dist["is_distorted"])
@@ -1166,10 +1179,22 @@ def enrich_top_candidates_with_brokers(
         try:
             from src.whale_intent import detect_whale_intent
 
+            _vwap_5d_sc = float((broker_res or {}).get("vwap_buy_cost") or 0.0)
+            _df_sc = (ohlcv_map or {}).get(sid) if isinstance(ohlcv_map, dict) else None
+            if _vwap_5d_sc <= 0 and _df_sc is not None and len(_df_sc) >= 1:
+                _df5 = _df_sc.tail(5)
+                try:
+                    _vs = float(_df5["Volume"].sum())
+                    if _vs > 0:
+                        _vwap_5d_sc = float((_df5["Close"] * _df5["Volume"]).sum() / _vs)
+                except Exception:
+                    _vwap_5d_sc = 0.0
+            if _vwap_5d_sc <= 0:
+                _vwap_5d_sc = float(it.get("vwap_5d") or it.get("ma5") or 0.0)
             wi = detect_whale_intent(
                 stock_id=sid,
                 close=float(it.get("price") or 0.0),
-                vwap_5d=float((broker_res or {}).get("vwap_buy_cost") or 0.0),
+                vwap_5d=_vwap_5d_sc,
                 ma20=float(it.get("ma20") or 0.0),
                 top_buyers_5d=(broker_res or {}).get("top_buyers") or [],
                 top_sellers_5d=(broker_res or {}).get("top_sellers") or [],

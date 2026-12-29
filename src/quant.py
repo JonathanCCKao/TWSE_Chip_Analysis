@@ -1071,6 +1071,9 @@ class QuantEngine:
         s20_summary = w_ranks[20]["summary"]
         vwap_20 = s20_summary.get("avg_buy_cost", 0.0) if s20_summary else 0.0
         is_high_zone = bool(p_zone and p_zone.get("is_high_zone"))
+        _tech_sm = (profile_data or {}).get("technical_signals") or {}
+        _ma20_sm = float(_tech_sm.get("ma20") or 0.0)
+        is_below_ma20_sm = bool(_ma20_sm > 0 and ref_price > 0 and ref_price < _ma20_sm)
 
         for w in [1, 5]:
             for s in w_ranks[w]["SELL"][:5]:
@@ -1082,9 +1085,12 @@ class QuantEngine:
                     if is_high_zone:
                         role_tag = "🎯高檔了結"
                         desc_str = f"先前為長線累積大買方，今日({w}日)於波段相對高檔大賣調節，賣超佔比達 {s.get('ratio', 0.0):.1f}%"
-                    else:
+                    elif is_below_ma20_sm:
                         role_tag = "⚠️破線調節"
                         desc_str = f"先前為長線買方，現價跌破月線後今日({w}日)大賣調節，賣超佔比達 {s.get('ratio', 0.0):.1f}%，留意停損或轉空賣壓"
+                    else:
+                        role_tag = "⚠️主力轉賣調節"
+                        desc_str = f"先前為長線買方，今日({w}日)於月線上方區間大賣調節，賣超佔比達 {s.get('ratio', 0.0):.1f}%，留意短線轉弱壓力"
                     swing_masters.append({
                         "broker_name": name,
                         "bhid": s.get("bhid", ""),
@@ -1361,23 +1367,23 @@ class QuantEngine:
         if gov_1d >= 15 or (gov_5d >= 30 and gov_1d > 0):
             if is_weak:
                 gov_action_label = "🟢 國家隊逆勢護盤"
-                gov_action_desc = f"股價偏弱回檔之際，官股券商今日逆勢逢低吸籌 +{gov_1d:,} 張 (近5日累計 +{gov_5d:,} 張)，發揮下檔護盤支撐力道"
+                gov_action_desc = f"股價偏弱回檔之際，官股券商今日逆勢逢低吸籌 {gov_1d:+,} 張 (近5日累計 {gov_5d:+,} 張)，發揮下檔護盤支撐力道"
             else:
                 gov_action_label = "🟢 官股買超護航"
-                gov_action_desc = f"官股券商今日偏多承接 +{gov_1d:,} 張 (近5日累計 +{gov_5d:,} 張)，穩健看多"
+                gov_action_desc = f"官股券商今日偏多承接 {gov_1d:+,} 張 (近5日累計 {gov_5d:+,} 張)，穩健看多"
         elif gov_1d <= -15 or (gov_5d <= -30 and gov_1d < 0):
             if not is_weak:
                 gov_action_label = "🟠 官股逢高調節"
-                gov_action_desc = f"逢股價反彈或強勢，官股券商單日獲利調節 {gov_1d:,} 張 (近5日累計 {gov_5d:,} 張)，符合官方逆勢逢高提款慣性"
+                gov_action_desc = f"逢股價反彈或強勢，官股券商單日獲利調節 {gov_1d:+,} 張 (近5日累計 {gov_5d:+,} 張)，符合官方逆勢逢高提款慣性"
             else:
                 gov_action_label = "🟠 官股微幅結算"
-                gov_action_desc = f"官股券商今日賣超 {gov_1d:,} 張 (近5日累計 {gov_5d:,} 張)"
+                gov_action_desc = f"官股券商今日賣超 {abs(gov_1d):,} 張 (近5日累計 {gov_5d:+,} 張)"
         elif gov_5d >= 50:
             gov_action_label = "🟢 官股波段偏多"
-            gov_action_desc = f"官股近5日累計買超 +{gov_5d:,} 張，維持護盤基調"
+            gov_action_desc = f"官股近5日累計買超 {gov_5d:+,} 張，維持護盤基調"
         elif gov_5d <= -50:
             gov_action_label = "🟠 官股波段調節"
-            gov_action_desc = f"官股近5日累計調節 {gov_5d:,} 張，高檔逢高獲利了結"
+            gov_action_desc = f"官股近5日累計調節 {gov_5d:+,} 張，高檔逢高獲利了結"
 
         trust_net = institutional_data.get("investment_trust_net", 0) if institutional_data else 0
         disc_action_label = "⚪ 代操常態進出"
@@ -1389,14 +1395,14 @@ class QuantEngine:
             disc_action_desc = f"委外代操/總部法人近5日調節 {disc_5d:+,} 張 (近20日累計 {disc_20d:+,} 張)，留意法人委外帳戶獲利結算賣壓"
         elif disc_1d <= -30 and disc_5d <= -30:
             disc_action_label = "⚠️ 代操逢高減碼"
-            disc_action_desc = f"委外代操/總部法人單日賣超 {disc_1d:+,} 張 (近5日累計 {disc_5d:+,} 張)，短線浮現調節動作"
+            disc_action_desc = f"委外代操/總部法人單日賣超 {abs(disc_1d):,} 張 (近5日累計 {disc_5d:+,} 張)，短線浮現調節動作"
         elif (disc_5d >= 100 or disc_20d >= 300) and disc_5d >= 0:
             disc_action_label = "🔥 代操波段重倉鎖碼"
             disc_action_desc = f"總公司與委外代操席位近5日淨買 {disc_5d:+,} 張 (近20日累計高達 {disc_20d:+,} 張)，籌碼呈單向高度純度囤貨鎖碼"
             if trust_net > 0:
                 trust_resonance = True
                 disc_action_desc += "，並與投信買超同向共振，波段底氣扎實！"
-        elif disc_1d >= 30 or disc_5d >= 50:
+        elif (disc_1d >= 30 or disc_5d >= 50) and disc_5d >= 0:
             disc_action_label = "🟢 代操積極吸籌"
             disc_action_desc = f"委外代操/總部法人單日買超 {disc_1d:+,} 張 (近5日累計 {disc_5d:+,} 張)，展現積極布局意圖"
             if trust_net > 0:
@@ -1405,15 +1411,17 @@ class QuantEngine:
 
         macro_alert = None
         if "護盤" in gov_action_label:
-            macro_alert = f"🏛️ 【八大官股逆勢護盤】官股分點今日逆勢買超 +{gov_1d:,} 張 (近5日累計 +{gov_5d:,} 張)，低檔發揮國家隊穩盤緩衝效果！"
+            macro_alert = f"🏛️ 【八大官股逆勢護盤】官股分點今日逆勢買超 {gov_1d:+,} 張 (近5日累計 {gov_5d:+,} 張)，低檔發揮國家隊穩盤緩衝效果！"
         elif "逢高調節" in gov_action_label:
-            macro_alert = f"🏛️ 【八大官股逢高調節】官股分點今日順勢調節 {gov_1d:,} 張 (近5日累計 {gov_5d:,} 張)，符合官方逆勢不追高慣性。"
+            macro_alert = f"🏛️ 【八大官股逢高調節】官股分點今日順勢調節 {gov_1d:+,} 張 (近5日累計 {gov_5d:+,} 張)，符合官方逆勢不追高慣性。"
 
         disc_alert = None
-        if "重倉" in disc_action_label or "吸籌" in disc_action_label:
-            disc_alert = f"💼 【代操機構波段重倉】總公司/委外代操席位近5日累計淨買超 +{disc_5d:,} 張 (近20日累計 +{disc_20d:,} 張)，籌碼展現高度穩定度！"
+        if "重倉" in disc_action_label:
+            disc_alert = f"💼 【代操機構波段重倉】總公司/委外代操席位近5日累計淨買超 {disc_5d:+,} 張 (近20日累計 {disc_20d:+,} 張)，籌碼展現高度穩定度！"
+        elif "吸籌" in disc_action_label:
+            disc_alert = f"💼 【代操機構積極吸籌】總公司/委外代操席位今日買超 {disc_1d:+,} 張 (近5日累計 {disc_5d:+,} 張)，留意法人低檔布局意圖！"
         elif "波段退場" in disc_action_label:
-            disc_alert = f"🚨 【代操機構持續調節】總公司/委外代操席位近5日累計賣超 {disc_5d:,} 張，留意法人委外帳戶換手賣壓！"
+            disc_alert = f"🚨 【代操機構持續調節】總公司/委外代操席位近5日累計賣超 {abs(disc_5d):,} 張，留意法人委外帳戶換手賣壓！"
 
         return {
             "gov_banks": {
@@ -1434,28 +1442,6 @@ class QuantEngine:
                 "active_desks": active_disc_desks[:4],
                 "certified_desks": certified_desks,
                 "is_cache_hit": is_cache_hit,
-            },
-            "gov_macro_alert": macro_alert,
-            "disc_macro_alert": disc_alert,
-        }
-
-        return {
-            "gov_banks": {
-                "net_1d": gov_1d,
-                "net_5d": gov_5d,
-                "net_20d": gov_20d,
-                "action_label": gov_action_label,
-                "action_desc": gov_action_desc,
-                "active_branches": active_gov_branches[:4],
-            },
-            "discretionary": {
-                "net_1d": disc_1d,
-                "net_5d": disc_5d,
-                "net_20d": disc_20d,
-                "action_label": disc_action_label,
-                "action_desc": disc_action_desc,
-                "trust_resonance": trust_resonance,
-                "active_desks": active_disc_desks[:4],
             },
             "gov_macro_alert": macro_alert,
             "disc_macro_alert": disc_alert,
@@ -1528,9 +1514,11 @@ class QuantEngine:
             if institutional_data and institutional_data.get("iso_date") and institutional_data["iso_date"] != anchor_date:
                 w_msg = f"三大法人資料日期 ({institutional_data['iso_date']}) 與分點基準日 ({anchor_date}) 不一致"
                 data_warnings.append(w_msg)
+                analysis_result["macro_signals"].append(f"⏳ 【法人為前日資料】{w_msg}")
             if sbl_data and sbl_data.get("iso_date") and sbl_data["iso_date"] != anchor_date:
                 w_msg = f"借券與借券賣出資料日期 ({sbl_data['iso_date']}) 早於分點基準日 ({anchor_date})，為前一日結算數據"
                 data_warnings.append(w_msg)
+                analysis_result["macro_signals"].append(f"⏳ 【借券為前日資料】{w_msg}")
 
         # 1.5 取得長線核心買方分點清單 (統一涵蓋 60 / 120 / 240 日)
         long_term_buyers = set()
@@ -1582,11 +1570,12 @@ class QuantEngine:
                 n5 = sm.get("net_5d", 0)
                 n1 = sm.get("net_1d", 0)
                 if n5 <= -15 or n1 <= -10:
-                    move_txt = (
-                        f"近5日再度連賣 {abs(n5):,} 張 (今日 {n1:+,} 張)"
-                        if n5 < 0
-                        else f"今日單日轉賣 {n1:+,} 張 (近5日累計 {n5:+,} 張)"
-                    )
+                    if n5 < 0 and n1 > 0:
+                        move_txt = f"近5日累計淨賣超 {abs(n5):,} 張 (今日轉買 {n1:+,} 張)"
+                    elif n5 < 0:
+                        move_txt = f"近5日再度連賣 {abs(n5):,} 張 (今日 {n1:+,} 張)"
+                    else:
+                        move_txt = f"今日單日轉賣 {n1:+,} 張 (近5日累計 {n5:+,} 張)"
                     if sm["action"] == "SELL":
                         analysis_result["macro_signals"].append(
                             f"🎯 【1年認證賣頂高手出貨】過去1年 {sm.get('high_zone_events_count', 0)} 度精準賣頂之「{sm['broker_name']}」"
@@ -1597,11 +1586,12 @@ class QuantEngine:
                             f"🎯 【1年認證波段高手反手調節】過往波段贏家「{sm['broker_name']}」(正價差 +{sm.get('spread_pct', 0):.1f}%)，{move_txt}，留意高檔獲利結帳壓力！"
                         )
                 elif sm["action"] == "BUY" and (n5 >= 15 or n1 >= 10):
-                    move_txt = (
-                        f"近5日積極買超 +{n5:,} 張 (今日 {n1:+,} 張)"
-                        if n5 > 0
-                        else f"今日單日反手買超 +{n1:,} 張 (近5日累計 {n5:+,} 張)"
-                    )
+                    if n5 > 0 and n1 < 0:
+                        move_txt = f"近5日累計淨買超 {n5:+,} 張 (今日轉賣 {n1:+,} 張)"
+                    elif n5 > 0:
+                        move_txt = f"近5日積極買超 {n5:+,} 張 (今日 {n1:+,} 張)"
+                    else:
+                        move_txt = f"今日單日反手買超 {n1:+,} 張 (近5日累計 {n5:+,} 張)"
                     analysis_result["macro_signals"].append(
                         f"🎯 【1年認證抄底高手進場】歷史低檔抄底高手「{sm['broker_name']}」(正價差 +{sm.get('spread_pct', 0):.1f}%)，"
                         f"{move_txt}，留意波段底部支撐！"
@@ -1615,10 +1605,42 @@ class QuantEngine:
                     analysis_result["macro_signals"].append(
                         f"⚠️ 【長線主力破線調節】長線買方分點「{sm['broker_name']}」於月線下方單日大賣超佔比達 {sm['ratio']:.1f}%，留意停損或轉弱賣壓！"
                     )
+                elif sm["role"] == "⚠️主力轉賣調節":
+                    analysis_result["macro_signals"].append(
+                        f"⚠️ 【長線主力轉賣調節】長線買方分點「{sm['broker_name']}」於月線上方區間單日大賣超佔比達 {sm['ratio']:.1f}%，留意短線轉弱壓力！"
+                    )
                 elif sm["role"] == "🎯波段賣頂神手":
                     analysis_result["macro_signals"].append(
                         f"🎯 【波段賣頂神手出擊】逢高拋售分點「{sm['broker_name']}」今日單日大賣超佔比達 {sm['ratio']:.1f}%，短線慎防高檔壓回！"
                     )
+
+        # 2.9 預先計算 CB 與 ETF 換股失真狀態（避免後續誤發「籌碼極度沉澱」矛盾訊號）
+        try:
+            _cb_pre = evaluate_cb_context(
+                stock_id=stock_id,
+                current_price=float(ref_price or 0.0),
+                margin_data=margin_data,
+                anchor_date=anchor_date,
+            )
+        except Exception:
+            _cb_pre = {}
+        _cb_pre_unknown = bool(_cb_pre.get("status_code") == "unavailable" or _cb_pre.get("cb_available") is False)
+        try:
+            from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion as _eval_etf_dist_pre
+            _tdcc_pre = self.db.get_tdcc_weekly_history(stock_id, limit=6)
+            _etf_dist_pre = _eval_etf_dist_pre(
+                stock_id=stock_id,
+                tdcc_hist=_tdcc_pre,
+                inst_data=institutional_data,
+                margin_data=margin_data,
+                has_cb=(True if _cb_pre_unknown else bool(_cb_pre.get("has_active_cb"))),
+                ref_date=anchor_date,
+            )
+            if _cb_pre_unknown:
+                _etf_dist_pre["is_spo_arb"] = False
+        except Exception:
+            _etf_dist_pre = {}
+        _has_passive_or_spo_distortion = bool(_etf_dist_pre.get("is_distorted") or _etf_dist_pre.get("is_spo_arb"))
 
         # 3. 三大法人與融資券宏觀背離訊號 (依成交量動態調整門檻)
         vol_lots = tech.get("volume", 0) if tech else 0
@@ -1632,12 +1654,12 @@ class QuantEngine:
 
             if inst_net <= -inst_limit and margin_diff >= margin_limit:
                 analysis_result["macro_signals"].append("🚨 【法人倒貨散戶接刀】法人單日大幅賣超但融資逆勢增加，短線浮額沉重")
-            elif inst_net >= inst_limit and margin_diff <= -margin_limit:
+            elif inst_net >= inst_limit and margin_diff <= -margin_limit and not _has_passive_or_spo_distortion:
                 analysis_result["macro_signals"].append("🔥 【籌碼極度沉澱】法人大舉買超且融資顯著退場，籌碼向大戶高度集中")
-            elif inst_net >= inst_limit * 1.5:
+            elif inst_net >= inst_limit * 1.5 and not _has_passive_or_spo_distortion:
                 analysis_result["macro_signals"].append(f"🏛️ 【三大法人大舉買超】單日合計淨買超 {inst_net:+,} 張")
 
-            if trust_net >= self.thresholds["trust_buy_lots"]:
+            if trust_net >= self.thresholds["trust_buy_lots"] and not _etf_dist_pre.get("is_distorted"):
                 analysis_result["macro_signals"].append(f"🌟 【投信積極認養】投信單日加碼 {trust_net:+,} 張")
 
         # 3.5 借券與借券賣出意象訊號 + t13sa710 大筆成交明細透視 + 資料庫歷史累積趨勢 (5D/20D)
@@ -1648,8 +1670,14 @@ class QuantEngine:
 
             b_today = int(sbl_data.get("sbl_borrow_today") or 0)
             b_diff = int(sbl_data.get("sbl_borrow_diff") or 0)
+            s_diff_now = int(sbl_data.get("sbl_sell_diff") or 0)
             b_big_flag = abs(b_diff) >= max(self.thresholds["sbl_min_lots"], vol_lots * self.thresholds["sbl_vol_pct"] / 100.0)
-            is_large_borrow = (b_today >= 500) or (b_diff >= 500) or (b_big_flag and b_diff > 0)
+            is_large_borrow = (
+                (b_diff >= 500)
+                or (b_big_flag and b_diff > 0)
+                or (b_today >= 500 and b_diff >= 0)
+                or (b_today >= 500 and s_diff_now >= 200)
+            )
             if is_large_borrow:
                 sbl_date = sbl_data.get("iso_date") or anchor_date
                 prev_b_diff = self.db.get_prev_sbl_borrow_diff(stock_id, sbl_date)
@@ -1677,8 +1705,9 @@ class QuantEngine:
             if sbl_sig.get("code") not in ("na", "neutral"):
                 analysis_result["macro_signals"].append(f"{sbl_sig['label']}：{sbl_sig['desc']}")
             if sbl_trend.get("sbl_days_count", 0) >= 3 and sbl_trend.get("sbl_sell_5d_diff", 0) >= 100:
+                n_sbl_days = min(5, sbl_trend["sbl_days_count"])
                 analysis_result["macro_signals"].append(
-                    f"🔻 【5日借券賣出連續壓盤】近 {min(5, sbl_trend['sbl_days_count'])} 日借券賣出累計淨增 +{sbl_trend['sbl_sell_5d_diff']:,} 張，留意大戶溫水煮青蛙式空方佈局"
+                    f"🔻 【{n_sbl_days}日借券賣出連續壓盤】近 {n_sbl_days} 日借券賣出累計淨增 +{sbl_trend['sbl_sell_5d_diff']:,} 張，留意大戶溫水煮青蛙式空方佈局"
                 )
 
         # 3.6 真實當沖佔比檢驗 (當日沖銷張數 / 當日總成交張數)
@@ -1704,7 +1733,7 @@ class QuantEngine:
             o200_cnt_diff = dispersion_data.get("over_200_count_diff", 0)
             u10_cnt_diff = dispersion_data.get("under_10_count_diff", 0)
 
-            if o200_diff >= 0.3 and u10_diff <= -0.2:
+            if o200_diff >= 0.3 and u10_diff <= -0.2 and not _has_passive_or_spo_distortion and o200_cnt_diff > -5:
                 analysis_result["macro_signals"].append(
                     f"🔥 【集保籌碼極度沉澱】最新一週 >200張大戶加碼 +{o200_diff:.2f}% (佔 {o200_ratio:.1f}%) ✕ <10張散戶浮額退場 {u10_diff:+.2f}% (人數 {u10_cnt_diff:+,} 人)，籌碼高度鎖定！"
                 )
@@ -1712,7 +1741,11 @@ class QuantEngine:
                 analysis_result["macro_signals"].append(
                     f"🚨 【高檔籌碼散戶化】最新一週 >200張大戶調節 {o200_diff:.2f}% ✕ <10張散戶追高進場 +{u10_diff:.2f}% (人數 {u10_cnt_diff:+,} 人)，嚴防主力拉高倒貨！"
                 )
-            elif o200_diff >= 0.3:
+            elif o200_diff >= 0.3 and o200_cnt_diff <= -5:
+                analysis_result["macro_signals"].append(
+                    f"⚠️ 【集保集中但人數驟減】最新一週 >200張大戶比例 {o200_diff:+.2f}% 但人數 {o200_cnt_diff:+d} 人，須留意單一帳戶/ETF被動集中效應"
+                )
+            elif o200_diff >= 0.3 and not _has_passive_or_spo_distortion:
                 analysis_result["macro_signals"].append(
                     f"📊 【集保大戶增持】最新一週 >200張大戶籌碼集中度提升 +{o200_diff:.2f}% (大戶籌碼佔 {o200_ratio:.1f}%)"
                 )
@@ -1935,13 +1968,21 @@ class QuantEngine:
             trust_1d = int(inst_s.get("investment_trust_net", 0) or 0)
             trust_5d = int(inst_s.get("trust_5d", 0) or 0)
             trust_streak = int(inst_s.get("trust_streak", 0) or 0)
-            if trust_1d <= -500 or trust_5d <= -1500 or trust_streak <= -2:
+            if trust_5d < 0 and (trust_1d <= -500 or trust_5d <= -1500 or trust_streak <= -2):
                 analysis_result["macro_signals"].append(
                     f"📅 【ETF換股/權重調整賣壓共振】本股為 {etf_str} 成分股，正值 {window_desc}；投信近期連續調節（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），屬指數規則性降權重或換股賣壓，須待調整過渡期結束後再確認真實籌碼方向。"
                 )
-            elif trust_1d >= 500 or trust_5d >= 1500 or trust_streak >= 2:
+            elif trust_5d > 0 and trust_1d < 0:
+                analysis_result["macro_signals"].append(
+                    f"📅 【ETF換股/權重調整換手震盪】本股為 {etf_str} 成分股，正值 {window_desc}；投信前波大買後短線轉小幅調節（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），留意被動買盤力竭與震盪。"
+                )
+            elif trust_5d > 0 and (trust_1d >= 500 or trust_5d >= 1500 or trust_streak >= 2):
                 analysis_result["macro_signals"].append(
                     f"📅 【ETF換股/權重調整買盤共振】本股為 {etf_str} 成分股，正值 {window_desc}；投信近期明顯買超（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），留意被動調權重買盤推升及調整結束後量縮震盪。"
+                )
+            elif trust_5d < 0 and trust_1d > 0:
+                analysis_result["macro_signals"].append(
+                    f"📅 【ETF換股/權重調整換手觀察】本股為 {etf_str} 成分股，正值 {window_desc}；投信近5日仍淨賣但今日轉買（今日 {trust_1d:+,} / 近5日 {trust_5d:+,} 張），待賣壓消化確認。"
                 )
             else:
                 analysis_result["macro_signals"].append(
@@ -1949,16 +1990,7 @@ class QuantEngine:
                 )
 
         # 7.6 檢查流通可轉債 (CB) 餘額與近5日現券償還 (券償) 套利壓盤或賣回作價訊號
-        try:
-            cb_ctx = evaluate_cb_context(
-                stock_id=stock_id,
-                current_price=float(ref_price or 0.0),
-                margin_data=margin_data,
-                anchor_date=anchor_date,
-            )
-        except Exception as e:
-            logger.debug(f"取得 {stock_id} 可轉債(CB)狀態異常: {e}")
-            cb_ctx = {}
+        cb_ctx = _cb_pre
         analysis_result["cb_summary"] = cb_ctx
         if cb_ctx.get("status_code") == "arbitrage_pressure":
             analysis_result["macro_signals"].append(
@@ -1968,19 +2000,14 @@ class QuantEngine:
             analysis_result["macro_signals"].append(
                 f"💎 【CB潛在作價觀察】{cb_ctx['summary_text']}；尚有大額未轉換且無明顯券償壓盤，留意拉抬作價行情。"
             )
+        elif _cb_pre_unknown:
+            analysis_result["macro_signals"].append(
+                "⚠️ 【CB資料暫缺】TPEx 可轉債資料與快取暫時無法取得，請勿視為無CB。"
+            )
 
         # 7.65 檢查 ETF 被動換股失真（單一大桶子吞併背離／土洋極端對作）與無 CB 現增鎖價假軋空
+        etf_dist = _etf_dist_pre
         try:
-            from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
-            tdcc_6w = self.db.get_tdcc_weekly_history(stock_id, limit=6)
-            etf_dist = evaluate_etf_rebalance_distortion(
-                stock_id=stock_id,
-                tdcc_hist=tdcc_6w,
-                inst_data=institutional_data,
-                margin_data=margin_data,
-                has_cb=bool(cb_ctx.get("has_active_cb")),
-                ref_date=anchor_date,
-            )
             etf_ctx["distortion"] = etf_dist
             analysis_result["etf_rebalance_summary"] = etf_ctx
             if etf_dist.get("is_distorted"):
@@ -2080,7 +2107,7 @@ class QuantEngine:
 
             tdcc_26w = self.db.get_tdcc_weekly_history(stock_id, limit=28) if hasattr(self.db, "get_tdcc_weekly_history") else []
             tdcc_diag = evaluate_tdcc_protection(tdcc_26w, ref_price=ref_price) if tdcc_26w else {}
-            dt_tags = list((self.tags or {}).get("day_traders") or [])
+            dt_tags = list((self.broker_tags or {}).get("day_traders") or [])
             wi_res = detect_whale_intent(
                 stock_id=stock_id,
                 close=float(ref_price or 0.0),
@@ -2097,6 +2124,7 @@ class QuantEngine:
                 cb_summary=cb_ctx,
                 daily_ledger_5d=daily_ledger_5d,
                 day_traders=dt_tags,
+                anchor_date=str(anchor_date or ""),
             )
             analysis_result["whale_intent"] = wi_res
             if wi_res.get("detected"):
@@ -2104,7 +2132,8 @@ class QuantEngine:
                     f"🚗 【大戶意圖偵測】{wi_res['badge']} — {wi_res['prompt_summary']}"
                 )
         except Exception as e:
-            logger.debug(f"取得 {stock_id} 大戶意圖偵測異常: {e}")
+            logger.warning(f"取得 {stock_id} 大戶意圖偵測異常: {e}", exc_info=True)
+            data_warnings.append(f"大戶意圖偵測執行異常：{type(e).__name__}: {e}")
             analysis_result["whale_intent"] = {}
 
         derived_signals = derive_signals(analysis_result, self.thresholds)

@@ -95,8 +95,10 @@ def evaluate_etf_rebalance_distortion(
     )
 
     m = margin_data or {}
-    m_5d = int(m.get("margin_diff_5d", m.get("margin_diff") or 0) or 0)
-    s_5d = int(m.get("short_diff_5d", m.get("short_diff") or 0) or 0)
+    raw_m5 = m.get("margin_diff_5d")
+    m_5d = int((m.get("margin_diff") if raw_m5 is None else raw_m5) or 0)
+    raw_s5 = m.get("short_diff_5d")
+    s_5d = int((m.get("short_diff") if raw_s5 is None else raw_s5) or 0)
     sm_ratio = float(m.get("short_margin_ratio") or 0.0)
     is_spo_arb = bool(not has_cb and m_5d <= -500 and s_5d >= 1000 and sm_ratio >= 15.0)
 
@@ -112,7 +114,10 @@ def evaluate_etf_rebalance_distortion(
         if trust_5d or foreign_5d:
             parts.append(f"投信5D {trust_5d:+,}張 vs 外資 {foreign_5d:+,}張")
         if bucket_divergence:
-            parts.append(f"大戶比例{o1w:+.2f}%但人數{c1w:+d}人")
+            if o1w >= 0.60 and c1w <= -5:
+                parts.append(f"大戶比例{o1w:+.2f}%但人數{c1w:+d}人")
+            else:
+                parts.append(f"大戶比例2W {o2w:+.2f}%但人數2W {c2w:+d}人")
         if is_spo_arb:
             parts.append(f"另現無CB現增鎖價(資5D {m_5d:+,}/券5D {s_5d:+,}/券資比{sm_ratio:.1f}%)")
         reason = "；".join(parts) + "，屬ETF單一帳戶被動吃貨，嚴禁誤判為主力鎖碼"

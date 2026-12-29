@@ -240,7 +240,15 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
         last_low = q.get("low", [None])[-1]
         vols = [float(x) for x in (q.get("volume") or []) if x is not None]
         last_vol = vols[-1] if vols else 0.0
-        prev_vols = vols[-6:-1] if len(vols) >= 2 else vols
+        today_bar_str = datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d")
+        last_bar_str = (
+            datetime.datetime.fromtimestamp(int(ts_list[-1]), tz=TW_TZ).strftime("%Y-%m-%d")
+            if ts_list else ""
+        )
+        if last_bar_str == today_bar_str and len(vols) >= 2:
+            prev_vols = vols[-6:-1]
+        else:
+            prev_vols = vols[-5:]
         vol_ma5_prev = int((sum(prev_vols) / len(prev_vols)) // 1000) if prev_vols else 0
         prev_bar_close = closes[-2] if len(closes) >= 2 else price
         if len(raw_closes) >= 2 and raw_closes[-2] is None:
@@ -343,7 +351,10 @@ def fetch_twse_mis_snapshot(stock_ids: List[str]) -> Dict[str, Dict[str, Any]]:
 
                 def _num(val: Any) -> Optional[float]:
                     try:
-                        return float(str(val).replace(",", "")) if val not in (None, "", "-") else None
+                        if val in (None, "", "-"):
+                            return None
+                        f = float(str(val).replace(",", ""))
+                        return f if f > 0 else None
                     except Exception:
                         return None
 
@@ -455,9 +466,9 @@ def _recompute_mas(
                 gap_days = (datetime.date.fromisoformat(today_iso) - datetime.date.fromisoformat(last_d)).days
             except Exception:
                 gap_days = 1
-            # Only append prev_close when Yahoo actually dropped T-1 bar (gap >= 4 days incl. weekends),
-            # NOT on normal ex-dividend mornings where T-1 date is already present in prior_dated.
-            if gap_days >= 4:
+            # Only append prev_close when Yahoo actually dropped T-1 bar (gap >= 4 days incl. weekends)
+            # AND prev_close isn't already identical to the last bar (avoids holiday double-counting like 2027-01-04).
+            if gap_days >= 4 and abs(prior_dated[-1][1] - float(prev_close)) > 0.01:
                 prior.append(float(prev_close))
     calc = prior + [float(live_price)]
     ma5 = round(sum(calc[-5:]) / min(5, len(calc)), 2)
@@ -494,6 +505,7 @@ def apply_realtime_quote_to_stock(
             fallback_book = mis_q["b1"] if mis_q.get("b1") is not None else mis_q["a1"]
             out["price"] = round(float(fallback_book), 2)
             out["quote_source"] = "mis_orderbook"
+            out["is_orderbook_quote"] = True
         else:
             out["quote_source"] = "yahoo_delayed"
             out["is_stale"] = True
@@ -831,11 +843,23 @@ def evaluate_intraday_ignition(
             "label": "🚀起漲放量點火",
             "desc": f"預估均量比 {est_vol_ratio:.2f}x、價未噴遠({pct:+.1f}%)且站上5MA",
         }
-    if est_vol_ratio >= 2.5 and (bias20 > 12.0 or not is_red):
+    if est_vol_ratio >= 2.5 and bias20 > 12.0:
         return {
             "est_vol_ratio": est_vol_ratio,
             "label": "⚠️高檔爆量警戒",
-            "desc": f"預估均量比 {est_vol_ratio:.2f}x 但高檔或開高走低黑K，防倒貨",
+            "desc": f"預估均量比 {est_vol_ratio:.2f}x 且月乖離 {bias20:+.1f}% 偏高，防高檔倒貨",
+        }
+    if est_vol_ratio >= 2.5 and not is_red:
+        if bias20 < -5.0:
+            return {
+                "est_vol_ratio": est_vol_ratio,
+                "label": "⚠️低檔爆量殺盤",
+                "desc": f"預估均量比 {est_vol_ratio:.2f}x 且月乖離 {bias20:+.1f}% 破線黑K，防停損宣洩",
+            }
+        return {
+            "est_vol_ratio": est_vol_ratio,
+            "label": "⚠️放量黑K壓回",
+            "desc": f"預估均量比 {est_vol_ratio:.2f}x 但開高走低黑K，勿急接刀",
         }
     if 1.5 <= est_vol_ratio < 2.2 and is_red and (ma5 <= 0 or price >= ma5) and pct > 0:
         return {
@@ -1001,7 +1025,7 @@ def build_ai_message(
             slot_guidance = (
                 "本次為 08:30 盤前建議：請結合「隔夜美股與台積電ADR表現」與「昨日收盤位階」，"
                 "為每檔個股提供 09:00 開盤操盤劇本（開高進入何區間可先減碼幾張、開低須守何價位、"
-                "以及 6782 視陽開盤後回測何處可小量試單或勿追高）。"
+                "以及待買觀察股開盤後回測何處可小量試單或勿追高）。"
             )
         elif slot == "postclose":
             slot_guidance = (
@@ -1012,7 +1036,7 @@ def build_ai_message(
         else:
             slot_guidance = (
                 "本次為盤中即時戰情：請針對當下最新價量、預估均量比訊號與均線位置，給出明確即時動作"
-                "（續抱／趁反彈分批減碼幾張／防守停損價／6782 視陽當下是否適合進場）。"
+                "（續抱／趁反彈分批減碼幾張／防守停損價／待買觀察股當下是否適合進場）。"
                 "若待買進觀察股出現「🚀起漲放量點火」，請明確高亮提醒起漲訊號與以5MA或當日開盤價作為停損基準！"
             )
 
@@ -1118,10 +1142,14 @@ def build_fallback_card_insights(
 
         if label == "🚀起漲放量點火":
             badge, tone = "🚀起漲點火", "hot"
-        elif label == "⚠️高檔爆量警戒":
-            badge, tone = "⚠️高檔爆量", "danger"
+        elif label in ("⚠️高檔爆量警戒", "⚠️低檔爆量殺盤"):
+            badge, tone = ("⚠️高檔爆量" if "高檔" in label else "⚠️低檔爆量"), "danger"
+        elif label == "⚠️放量黑K壓回":
+            badge, tone = "⚠️放量黑K", "danger"
         elif label == "🔥盤中溫和量增":
             badge, tone = "🔥溫和量增", "hot"
+        elif s.get("bear_market_watch"):
+            badge, tone = "🔴月線觀察", "danger"
         elif s.get("role") == "watch_buy":
             badge, tone = "👀待買觀察", "info"
         else:
@@ -1422,12 +1450,13 @@ def _build_flex_stock_rows(
                 },
                 {
                     "type": "text",
-                    "text": f"{float(s['price']):.2f} ({pct:+.2f}%)",
+                    "text": f"{float(s['price']):.2f} ({pct:+.2f}%)" + (" 掛單參考" if s.get("is_orderbook_quote") else ""),
                     "weight": "bold",
                     "size": "sm",
                     "color": price_color,
                     "align": "end",
                     "flex": 4,
+                    "wrap": True,
                 },
             ],
         },
@@ -1769,7 +1798,7 @@ def build_flex_dashboard(
 
     if has_tiered and card2_rows:
         if card1_rows:
-            for t_num, t_title in ((1, "📦 區段 1：庫存股（自動）"), (2, "⭐ 區段 2：重點關注（手動）")):
+            for t_num, t_title in ((1, "📦 區段 1：庫存股（自動）"), (2, "⭐ 區段 2：重點關注（手動）"), (None, "📌 其他追蹤")):
                 grp = [s for s in card1_rows if s.get("tier") == t_num]
                 if not grp:
                     continue
@@ -1858,6 +1887,9 @@ def build_flex_dashboard(
             },
         }
         if not card1_rows:
+            if body_contents:
+                c2_body = body_contents + c2_body
+                bubble2["body"]["contents"] = c2_body
             _errs = _validate_flex_no_empty_text(bubble2)
             if _errs:
                 raise ValueError(f"LINE Flex validation failed: {_errs[:5]}")
@@ -2041,15 +2073,29 @@ def main():
             ev_db = None
         ev_spo_map = fetch_spo_events_map()
         ev_ann = load_etf_announcement_events()
+        radar_stocks_map: Dict[str, Any] = {}
+        try:
+            _rp = Path(__file__).resolve().parent / "reports" / "latest_daily_radar.json"
+            if _rp.exists():
+                radar_stocks_map = (json.loads(_rp.read_text(encoding="utf-8")).get("stocks") or {})
+        except Exception:
+            radar_stocks_map = {}
         today_iso = now_tw.strftime("%Y-%m-%d")
         for s_row in stock_rows:
+            _sid = str(s_row["stock_id"])
+            _rsnap = radar_stocks_map.get(_sid) or {}
+            _r_ce = _rsnap.get("chip_events") or {}
+            _r_cb = _rsnap.get("cb") or {}
+            _etf_d_in = {"is_distorted": True, "tag": "⚠️ETF換股失真"} if _r_ce.get("etf_distorted") else None
             ce = evaluate_stock_chip_events(
                 ev_db,
-                str(s_row["stock_id"]),
+                _sid,
                 current_price=float(s_row.get("price") or 0.0),
                 trade_date=today_iso,
+                cb_ctx=_r_cb if _r_cb else None,
                 spo_map=ev_spo_map,
                 etf_diffs_map=ev_diffs,
+                etf_distortion=_etf_d_in,
                 announcement_events=ev_ann,
             )
             s_row["line_event_alert"] = str(ce.get("line_alert_text") or "")

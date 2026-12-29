@@ -59,7 +59,8 @@ logger = logging.getLogger("PostMarketRadar")
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
 PAGES_BASE = "https://jonathancckao.github.io/TWSE_Chip_Analysis"
 DEFAULT_DAILY_RADAR_JSON = _PROJECT_ROOT / "reports" / "latest_daily_radar.json"
-_DAYTRADER_TAGS = ("隔日沖", "假外資/短線量化", "短線當沖")
+_DAYTRADER_TAGS = ("隔日沖", "短線當沖")
+_QUANT_FOREIGN_TAGS = ("假外資/短線量化",)
 
 
 def _short_broker_label(name: str) -> str:
@@ -127,14 +128,24 @@ def build_daily_radar_entry(
     top_b_list = m1.get("top_buyers") or []
     top_s_list = m1.get("top_sellers") or []
     dt_names: List[str] = []
+    dt_lots_sum = 0
+    dt_max_ratio = 0.0
     for b in top_b_list[:5]:
         tags = b.get("tags") or []
         if any(t in tags for t in _DAYTRADER_TAGS):
             bn = str(b.get("broker_name") or "").strip()
+            b_lots = abs(int(b.get("net_shares") or 0))
+            b_ratio = float(b.get("ratio") or 0.0)
             if bn and bn not in dt_names:
                 dt_names.append(bn)
+                dt_lots_sum += b_lots
+                dt_max_ratio = max(dt_max_ratio, b_ratio)
     flags_1 = m1.get("behavior_flags") or []
-    dt_alert = bool(dt_names or any("隔日沖" in str(fl) for fl in flags_1))
+    has_flag_dt = any("隔日沖" in str(fl) for fl in flags_1)
+    dt_alert = bool(
+        (has_flag_dt and dt_names)
+        or (dt_names and (dt_max_ratio >= 5.0 or dt_lots_sum >= 200))
+    )
 
     top_buyer_1d = None
     if top_b_list:
@@ -149,7 +160,7 @@ def build_daily_radar_entry(
         s0 = top_s_list[0]
         top_seller_1d = {
             "name": str(s0.get("broker_name") or "").strip(),
-            "net": int(s0.get("net_shares") or 0),
+            "net": -abs(int(s0.get("net_shares") or 0)),
         }
 
     top_alerts: List[Dict[str, Any]] = []
@@ -162,7 +173,14 @@ def build_daily_radar_entry(
             "tone": str(a.get("tone") or "info"),
         })
 
-    m_sig = classify_margin_5d_signal(margin, has_cb=bool(cb.get("has_active_cb"))) if margin else {}
+    cb_unknown = bool(cb.get("status_code") == "unavailable" or cb.get("cb_available") is False)
+    m_sig = (
+        classify_margin_5d_signal(margin, has_cb=(True if cb_unknown else bool(cb.get("has_active_cb"))))
+        if margin
+        else {}
+    )
+    if cb_unknown and isinstance(m_sig, dict):
+        m_sig["is_spo_arb"] = False
     etf_dist = (ce.get("etf") or {}).get("distortion") or (metrics.get("etf_rebalance_summary") or {}).get("distortion") or {}
     spo_ev = ce.get("spo") or {}
 
@@ -205,6 +223,7 @@ def build_daily_radar_entry(
             "forensics_label": str((sbl.get("deal_forensics") or {}).get("label") or "") if (sbl.get("deal_forensics") or {}).get("available") else "",
             "forensics_tone": str((sbl.get("deal_forensics") or {}).get("tone") or "neutral") if (sbl.get("deal_forensics") or {}).get("available") else "neutral",
             "forensics_line": str((sbl.get("deal_forensics") or {}).get("line_compact_text") or "") if (sbl.get("deal_forensics") or {}).get("available") else "",
+            "close_price": float((sbl.get("deal_forensics") or {}).get("close_price") or 0.0) if (sbl.get("deal_forensics") or {}).get("available") else 0.0,
         },
         "brokers": {
             "top_buyer_1d": top_buyer_1d,
@@ -237,6 +256,7 @@ def build_daily_radar_entry(
             ],
         },
         "whale_intent": _compact_whale_intent(metrics.get("whale_intent")),
+        "ai_meta": dict(metrics.get("ai_meta") or {}),
         "report_href": href,
         "data_fallback": False,
     }
@@ -280,10 +300,23 @@ def save_daily_radar_snapshot(
         clean_ent = {k: v for k, v in ent.items() if k not in ("lots", "cost", "private_note")}
         stocks_map[str(sid).strip()] = clean_ent
 
+    ai_fb_cnt = 0
+    ai_err_sample = ""
+    for ent in stocks_map.values():
+        am = ent.get("ai_meta") or {}
+        if am.get("fallback"):
+            ai_fb_cnt += 1
+            if not ai_err_sample and am.get("error"):
+                ai_err_sample = str(am.get("error"))[:160]
+    ai_all_fallback = bool(stocks_map) and (ai_fb_cnt == len(stocks_map))
+
     payload = {
         "trade_date": effective_date,
         "updated_at": datetime.datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks_map),
+        "ai_fallback_count": ai_fb_cnt,
+        "ai_all_fallback": ai_all_fallback,
+        "ai_error_sample": ai_err_sample,
         "stocks": stocks_map,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -359,7 +392,14 @@ def _build_fallback_snapshot(
         # Fall back to stock latest HTML in portal if available
         rel_href = f"https://histock.tw/stock/{sid}"
 
-    m_sig = classify_margin_5d_signal(margin, has_cb=bool(cb.get("has_active_cb"))) if margin else {}
+    cb_unknown_fb = bool(cb.get("status_code") == "unavailable" or cb.get("cb_available") is False)
+    m_sig = (
+        classify_margin_5d_signal(margin, has_cb=(True if cb_unknown_fb else bool(cb.get("has_active_cb"))))
+        if margin
+        else {}
+    )
+    if cb_unknown_fb and isinstance(m_sig, dict):
+        m_sig["is_spo_arb"] = False
     return {
         "stock_id": sid,
         "stock_name": name,
@@ -448,9 +488,13 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
     etf_removed = bool(ce.get("etf_removed_or_exiting"))
     spo_guard = bool(ce.get("spo_guard"))
     is_spo_arb = bool(margin.get("is_spo_arb"))
+    cb_out_yi = float(cb.get("total_outstanding_yi") or 0.0)
     cb_arb = bool(
         cb.get("has_active_cb")
-        and (cb.get("status_code") == "arbitrage_pressure" or repay_today >= 150 or repay_5d >= 500)
+        and (
+            cb.get("status_code") == "arbitrage_pressure"
+            or (cb_out_yi >= 5.0 and (repay_today >= 150 or repay_5d >= 500))
+        )
     )
     dt_alert = bool(brokers.get("day_trader_alert"))
     cw_tone = str(cw.get("overall_tone") or "neutral")
@@ -467,12 +511,12 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
         reasons.append("現增賣壓/鎖價")
     if cb_arb:
         reasons.append(f"CB券償壓盤({repay_today}/{repay_5d})")
-    if dt_alert:
-        reasons.append("隔日沖重倉")
     if cw_tone == "danger":
         reasons.append("關鍵大戶調節")
     if m_diff >= 700 and inst_total < 0:
         reasons.append("資增+法人賣")
+    if dt_alert:
+        reasons.append("隔日沖重倉")
 
     if reasons:
         level = "red"
@@ -482,13 +526,30 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
         if sbl_f_code == "active_short_raid":
             hint = "高息搶券並實質借券賣出，勿急接刀"
         elif cb_arb:
-            hint = "CB券償壓盤強，勿急接，待單日<100張"
+            if repay_today >= 100:
+                hint = f"CB券償壓盤強(今日{repay_today}張)，待單日<100張"
+            elif repay_5d >= 150:
+                hint = f"CB 5D券償{repay_5d:,}張仍偏高(今日{repay_today}張)，待5D降溫至<150張"
+            else:
+                hint = "CB深價內潛在套利壓盤，留意量縮止穩勿急接"
         elif etf_removed:
             hint = "ETF剔除過渡賣壓，出清完前勿急接"
-        elif etf_distorted or spo_guard or is_spo_arb:
-            hint = "被動換股/現增干擾，撥券前勿追高"
+        elif etf_distorted and (spo_guard or is_spo_arb):
+            hint = "ETF換股失真＋現增鎖價干擾，撥券前勿追高"
+        elif spo_guard or is_spo_arb:
+            hint = "現增折價賣壓／鎖價干擾，撥券前勿追高"
+        elif etf_distorted:
+            hint = "ETF被動換股失真，調整結束前勿追高"
+        elif cw_tone == "danger":
+            top_d = next((a for a in (cw.get("top_alerts") or []) if a.get("tone") == "danger"), None)
+            if top_d and top_d.get("broker_name"):
+                hint = f"關鍵大戶{_short_broker_label(top_d['broker_name'])}調節，控管風險勿追高"
+            else:
+                hint = "關鍵大戶調節，控管風險勿追高"
+        elif m_diff >= 700 and inst_total < 0:
+            hint = "資增＋法人賣壓，控管風險勿急接"
         elif dt_alert:
-            hint = f"隔日沖介入，早盤開高勿追，守 {fmt_price(vwap_5d)} " if vwap_5d > 0 else "隔日沖介入，早盤開高勿追"
+            hint = f"隔日沖介入，早盤開高勿追，守 {fmt_price(vwap_5d)}" if vwap_5d > 0 else "隔日沖介入，早盤開高勿追"
         else:
             hint = f"{reasons[0]}，控管風險勿追高"
     elif sbl_f_code == "high_cost_prep":
@@ -503,18 +564,22 @@ def evaluate_postmarket_stock_signal(snap: Dict[str, Any]) -> Dict[str, Any]:
         badge_bg = "#FEF3C7"
         badge_fg = "#92400E"
         hint = "關鍵分點短打介入，勿追高並留意隔日倒貨"
-    elif (inst_total > 0 and m_diff <= 0) or cw_tone == "bull" or (m_diff <= -500 and inst_total >= 0):
+    elif (inst_total >= 50 and m_diff <= 0) or cw_tone == "bull" or (m_diff <= -500 and inst_total >= 0):
         level = "green"
         label = "🟢 轉強"
         badge_bg = "#DCFCE7"
         badge_fg = "#166534"
         anchor_txt = f"守5D {fmt_price(vwap_5d)}" if vwap_5d > 0 else (f"守月線 {fmt_price(ma20)}" if ma20 > 0 else "順勢續抱")
-        if inst_total > 0 and m_diff <= 0:
+        if inst_total >= 50 and m_diff < 0:
             hint = f"法人買＋資減沉澱，{anchor_txt}"
-        elif m_5d <= -500:
+        elif inst_total >= 50 and m_diff == 0:
+            hint = f"法人買＋融資持平，{anchor_txt}"
+        elif m_diff <= -500:
             hint = f"融資清洗轉安定，{anchor_txt}"
-        else:
+        elif cw_tone == "bull":
             hint = f"關鍵大戶偏多，{anchor_txt}"
+        else:
+            hint = f"籌碼偏多沉澱，{anchor_txt}"
     else:
         level = "amber"
         label = "🟡 觀察"
@@ -634,7 +699,7 @@ def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[st
             broker_line = f"⚠️ 隔日沖：{dt_str}"
         elif tb:
             b_txt = f"主力 {_short_broker_label(tb['name'])}{int(tb['net']):+,}"
-            s_txt = f"｜賣 {_short_broker_label(ts['name'])}{int(ts['net']):+,}" if ts else ""
+            s_txt = f"｜賣 {_short_broker_label(ts['name'])}{-abs(int(ts['net'])):+,}" if ts else ""
             broker_line = f"{b_txt}{s_txt}"
         else:
             broker_line = "分點：今日無大額集中異動"

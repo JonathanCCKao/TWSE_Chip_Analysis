@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-28 00:18 (UTC+8)**（對應主線 `0e44213` + `src/wave_forensics.py` 大波段主力覆盤與月度學習閉環）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-30 00:08 (UTC+8)**（對應主線 `72db52a` + `TWSE t13sa710` 大筆借券透視 + `gemini-2.5-flash` 模型修復 + 紅隊體檢 P0/P1/P2 全量修復與 Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -183,7 +183,7 @@ sequenceDiagram
 
 ---
 
-## 5. 持續維護規則（強制 5-Gate 守門）
+## 5. 持續維護規則（強制 6-Gate 守門，含 Gate 6 語意×事實一致性）
 
 1. 凡新增／移除／調整 `.github/workflows/*.yml`、策略引擎、核心模組（`run_*.py` / `src/*.py` / `scripts/*.py`）、交接檔或籌碼防護規則，**必須於同一次任務同步更新本檔與 [docs/architecture.html](architecture.html)**，並將兩者之 `最後更新：YYYY-MM-DD HH:MM (UTC+8)` 推進為完全一致的精確時間。
 2. 執行 `python scripts/sanity_gate.py --check-arch-diff`（亦已接入 `.github/workflows/ci_gate.yml` 每次 `push` / `PR` 自動執行）會動態比對所有 workflow 與啟用中 runner 的涵蓋率、雙文件時間戳一致性，並在 Git diff 出現架構異動卻未同步兩份文件時直接阻斷失敗。

@@ -293,11 +293,18 @@ def evaluate_cb_context(
     if not cbs:
         return {
             "has_active_cb": False,
+            "cb_available": True,
+            "data_source": cb_meta.get("source", "live"),
+            "data_date": cb_meta.get("date", ""),
             "status_code": "none",
             "tag": "",
             "short_tag": "",
             "tone": "none",
-            "summary_text": "",
+            "summary_text": (
+                f"（CB快取基準 {str(cb_meta.get('date') or '')[5:].replace('-', '/')}）"
+                if cb_meta.get("source") == "cache" and cb_meta.get("date")
+                else ""
+            ),
             "detail_compact": "",
             "cbs": [],
         }

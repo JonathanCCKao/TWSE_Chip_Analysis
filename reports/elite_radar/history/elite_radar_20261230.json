@@ -1,0 +1,81 @@
+{
+  "trade_date": "2026-12-30",
+  "broker_count": 9,
+  "smallcap_buys": [],
+  "strike_1d_buys": [],
+  "sell_warnings": [],
+  "per_broker_summary": {
+    "元大-內湖": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "永豐金-匯立": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "國泰-松江": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "國泰-敦南": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "統一-桃園": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "富邦-基隆": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "富邦-中壢": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "元大-土城永寧": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    },
+    "永豐金-信義": {
+      "cnt_1d": 0,
+      "cnt_10d": 0,
+      "avg_buy_purity_10d": null,
+      "avg_sell_purity_10d": null,
+      "top_1d_buys": [],
+      "top_1d_sells": []
+    }
+  }
+}

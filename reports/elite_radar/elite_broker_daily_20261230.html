@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>策略三：神算分點反向選股日報 (2026-12-30)</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+  <script>
+    if (typeof echarts === 'undefined') {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"><\/script>');
+    }
+  </script>
+  <style>
+    :root { --navy:#162238; --navy2:#1e2f4d; --bg:#f3f5f9; --card:#fff; --border:#e5e7eb; --text:#111827; --muted:#6b7280; --red:#d93025; --green:#059669; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+    header { background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff; padding:18px 16px; }
+    .wrap { max-width:1360px; margin:0 auto; padding:0 12px; }
+    .htop { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+    h1 { margin:0; font-size:1.25rem; }
+    .back { color:#c5d4ec; text-decoration:none; font-size:0.85rem; border:1px solid rgba(255,255,255,.25); padding:4px 10px; border-radius:8px; }
+    .sub { font-size:0.82rem; color:#c5d4ec; margin-top:6px; }
+    .exec { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:14px 0 10px; }
+    .ecard { background:var(--card); border-radius:12px; padding:12px 14px; border-left:4px solid var(--red); box-shadow:0 1px 4px rgba(0,0,0,.06); }
+    .ecard.sell { border-left-color:var(--green); }
+    .ecard .k { font-size:0.78rem; color:var(--muted); font-weight:700; }
+    .ecard .v { font-size:0.95rem; font-weight:700; margin-top:4px; }
+    .filterbar { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:10px 0 12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+    .filterbar .flbl { font-size:0.78rem; font-weight:700; color:#334155; }
+    .fbtn { border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:999px; padding:5px 12px; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all .15s; }
+    .fbtn:hover { background:#eef2ff; border-color:#93c5fd; }
+    .fbtn.active { background:#162238; color:#fff; border-color:#162238; }
+    .fbtn.tdcc-toggle.active { background:#b91c1c; border-color:#b91c1c; color:#fff; }
+    .fcount { margin-left:auto; font-size:0.76rem; color:var(--muted); font-weight:600; }
+    .dq-banner { border-radius:10px; padding:10px 14px; margin:8px 0 10px; font-size:0.82rem; line-height:1.5; }
+    .dq-banner.warn { background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }
+    .dq-banner.info { background:#fffbeb; border:1px solid #fcd34d; color:#92400e; }
+    .dq-banner ul { margin:4px 0 0 18px; padding:0; }
+    section.panel { background:var(--card); border-radius:12px; padding:14px; margin:12px 0; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow-x:auto; }
+    section.panel h2 { margin:0 0 10px; font-size:1.02rem; display:flex; align-items:center; gap:6px; }
+    table { width:100%; border-collapse:collapse; font-size:0.82rem; min-width:1080px; }
+    th, td { padding:8px 6px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+    th { background:#f8fafc; color:#334155; font-size:0.75rem; white-space:nowrap; }
+    td.num { text-align:right; white-space:nowrap; }
+    td.actcol { min-width:142px; }
+    td.tdcccol { min-width:128px; }
+    .subnum { font-size:0.69rem; color:var(--muted); margin-top:2px; line-height:1.3; }
+    .subreason { font-size:0.69rem; color:#475569; margin-top:3px; line-height:1.3; }
+    .pill-act { font-size:0.72rem; padding:2px 7px; }
+    .srctag { font-size:0.64rem; padding:0 4px; border-radius:4px; font-weight:700; }
+    .src-real { background:#e0e7ff; color:#1e3a8a; }
+    .src-est { background:#f1f5f9; color:#64748b; }
+    .captag { font-size:0.64rem; font-weight:700; padding:1px 5px; border-radius:4px; }
+    .cap-sm { background:#fee2e2; color:#b91c1c; }
+    .cap-md { background:#eff6ff; color:#1d4ed8; }
+    .cap-lg { background:#f1f5f9; color:#64748b; }
+    .tdcc-up { color:#d93025; font-weight:700; }
+    .tdcc-dn { color:#059669; font-weight:700; }
+    .chart-btn { margin-top:4px; border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:6px; padding:2px 7px; font-size:0.69rem; font-weight:700; cursor:pointer; }
+    .chart-btn:hover { background:#dbeafe; }
+    .mkt { font-size:0.72rem; color:var(--muted); margin-left:3px; }
+    .stk-link { color:#0f172a; text-decoration:none; border-bottom:1px dashed #94a3b8; }
+    .stk-link:hover { color:#1d4ed8; border-bottom-color:#1d4ed8; }
+    .brokers { font-size:0.77rem; color:#334155; }
+    .pill { display:inline-block; font-size:0.7rem; font-weight:700; padding:1px 6px; border-radius:999px; white-space:nowrap; }
+    .pill-wl { background:#dbeafe; color:#1e40af; margin-left:4px; }
+    .pill-co { background:#fee2e2; color:#b91c1c; margin-left:4px; }
+    .pill-src { background:#fef3c7; color:#92400e; margin-left:4px; border:1px solid #fcd34d; }
+    .pill-role { background:#eef2ff; color:#3730a3; }
+    .regime-banner { border-radius:10px; padding:10px 14px; margin:0 0 10px; font-size:0.84rem; line-height:1.45; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+    .regime-banner.bull { background:#ecfdf5; border:1px solid #6ee7b7; border-left:5px solid #059669; color:#065f46; }
+    .regime-banner.caution { background:#fef2f2; border:1px solid #fca5a5; border-left:5px solid #dc2626; color:#991b1b; }
+    section.panel.champion { border-top:4px solid #f59e0b; background:linear-gradient(180deg,#fffbeb 0%,#ffffff 62px); }
+    .champ-meta { font-size:0.78rem; color:#92400e; margin:-4px 0 10px; }
+    .empty { text-align:center; color:var(--muted); padding:10px; list-style:none; }
+    details.panel { background:var(--card); border-radius:12px; padding:12px 14px; margin:12px 0; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow-x:auto; }
+    details.panel summary { font-weight:700; cursor:pointer; font-size:0.95rem; }
+    .bgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin-top:10px; }
+    .bcard { border:1px solid var(--border); border-radius:10px; padding:10px; background:#fafbfd; }
+    .bhead { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+    .bproof { font-size:0.72rem; color:var(--muted); margin:4px 0 8px; }
+    .blbl { font-size:0.74rem; font-weight:700; color:#334155; margin:6px 0 3px; }
+    .blist { margin:0; padding:0; list-style:none; font-size:0.78rem; }
+    .blist li { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dashed #e5e7eb; gap:6px; }
+    .blist .buy { color:var(--red); font-weight:700; white-space:nowrap; }
+    .blist .sell { color:var(--green); font-weight:700; white-space:nowrap; }
+    footer { text-align:center; color:var(--muted); font-size:0.74rem; padding:18px 0 28px; }
+    /* Modal Styles */
+    .modal-mask { display:none; position:fixed; inset:0; background:rgba(15,23,42,.62); z-index:9999; align-items:center; justify-content:center; padding:14px; }
+    .modal-mask.open { display:flex; }
+    .modal-box { background:#fff; border-radius:16px; width:100%; max-width:980px; max-height:92vh; overflow-y:auto; padding:18px 20px; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+    .modal-head { display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid #e5e7eb; padding-bottom:10px; margin-bottom:12px; }
+    .modal-title { font-size:1.1rem; font-weight:800; color:#0f172a; }
+    .modal-sub { font-size:0.78rem; color:#64748b; margin-top:2px; }
+    .modal-close { border:1px solid #cbd5e1; background:#f8fafc; border-radius:8px; padding:5px 11px; font-weight:700; cursor:pointer; color:#334155; }
+    .disp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-bottom:12px; }
+    .disp-col { border-radius:12px; padding:12px 14px; border:1px solid #e5e7eb; }
+    .disp-col-major { background:#fef2f2; border-color:#fecaca; }
+    .disp-col-retail { background:#f0fdf4; border-color:#bbf7d0; }
+    .disp-col-title { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.86rem; font-weight:800; margin-bottom:8px; flex-wrap:wrap; }
+    .disp-major-title { color:#b91c1c; }
+    .disp-retail-title { color:#15803d; }
+    .disp-metrics-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .disp-m-label { display:block; font-size:0.72rem; color:#64748b; }
+    .disp-m-val { display:block; font-size:1.08rem; font-weight:800; color:#0f172a; margin-top:2px; }
+    .disp-banner { margin-top:10px; border-radius:10px; padding:10px 14px; font-size:0.84rem; display:flex; gap:10px; align-items:flex-start; line-height:1.45; }
+    .disp-banner.warn { background:#fef9c3; border:1px solid #fde047; color:#854d0e; }
+    .disp-banner.bull { background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; }
+    .disp-banner.info { background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; }
+    .disp-banner.neutral { background:#f8fafc; border:1px solid #cbd5e1; color:#334155; }
+    .tier-ctrl { margin:8px 0 6px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; }
+    .tier-seg { display:flex; background:#e2e8f0; border-radius:18px; padding:2px; margin-bottom:7px; max-width:260px; }
+    .tier-seg button { flex:1; border:none; background:transparent; padding:4px 8px; border-radius:16px; font-size:0.78rem; font-weight:700; color:#475569; cursor:pointer; }
+    .tier-seg button.active { background:#0284c7; color:#fff; }
+    .tier-row { display:flex; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap; }
+    .tier-lbl { font-size:0.76rem; font-weight:700; color:#334155; min-width:48px; }
+    .tier-btns { display:flex; flex:1; gap:3px; min-width:200px; }
+    .tier-btns button { flex:1; border:1px solid #e2e8f0; background:#fff; padding:4px 3px; border-radius:6px; font-size:0.76rem; font-weight:600; color:#64748b; cursor:pointer; }
+    .tier-btns button.active { background:#e0f2fe; border-color:#7dd3fc; color:#0284c7; font-weight:800; }
+    .tier-delta-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:5px; margin:6px 0 8px; }
+    .tdelta-cell { border-radius:7px; padding:4px 5px; text-align:center; font-size:0.72rem; }
+    .tier-tbl-wrap { max-height:220px; overflow:auto; margin-top:8px; border:1px solid #e2e8f0; border-radius:8px; }
+    .tier-tbl { width:100%; border-collapse:collapse; font-size:0.76rem; min-width:420px; }
+    .tier-tbl th { position:sticky; top:0; background:#f1f5f9; color:#475569; padding:5px 6px; text-align:right; }
+    .tier-tbl th:first-child, .tier-tbl td:first-child { text-align:left; }
+    .tier-tbl td { padding:4px 6px; border-top:1px solid #f1f5f9; text-align:right; font-variant-numeric:tabular-nums; }
+    @media (max-width:640px) { .tier-delta-grid { grid-template-columns:repeat(3,1fr); } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="htop">
+        <h1>🕵️ 策略三：神算分點反向選股日報（由人找股）</h1>
+        <a class="back" href="../../index.html">← 回戰報總覽</a>
+      </div>
+      <div class="sub">交易基準日：2026-12-30｜監控 9 家認證神算分點｜已排除 ETF｜含股本篩選與 TDCC 大戶/散戶趨勢｜資料品質：✅ 價/CB/集保皆最新｜產出時間：2026-12-30 21:42</div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="exec">
+      <div class="ecard">
+        <div class="k">🔥 3 秒結論：小股本（≤35 億）重押 Top 3（今日無 3C 黃金首選）</div>
+        <div class="v">無符合小股本重押標的</div>
+      </div>
+      <div class="ecard sell">
+        <div class="k">⚠️ 3 秒警示：神算賣頂／調節焦點</div>
+        <div class="v">無明顯大賣警戒</div>
+      </div>
+    </div>
+
+    <div class="regime-banner bull"><strong>🟢 大盤多頭環境｜0050 站上 20MA</strong>：收盤 <b>91.50</b> vs 月線 <b>90.66</b>（乖離 <b>+0.93%</b>）｜可正常依 3C 黃金首選分批布局；賣方仍須確認跌破月線再果斷減碼。</div>
+    
+
+    <div class="filterbar" id="filterBar">
+      <span class="flbl">📏 股本篩選：</span>
+      <button type="button" class="fbtn active" data-capmax="99999" onclick="setCapFilter(this)">全部股本</button>
+      <button type="button" class="fbtn" data-capmax="15" onclick="setCapFilter(this)">🔥 ≤15億（輕股本）</button>
+      <button type="button" class="fbtn" data-capmax="25" onclick="setCapFilter(this)">⭐ ≤25億（精選中小）</button>
+      <button type="button" class="fbtn" data-capmax="35" onclick="setCapFilter(this)">✅ ≤35億</button>
+      <button type="button" class="fbtn tdcc-toggle" id="tdccOnlyBtn" onclick="toggleTdccOnly(this)">🏆 只看鐵板保護／轉折吸籌</button>
+      <span class="fcount" id="filterCount"></span>
+    </div>
+
+    <section class="panel champion">
+      <h2>👑 零、3C 黃金首選（神算買進 × 鐵板保護／轉折吸籌｜1Y回測 T+20勝率 64.8%・PF 3.52）</h2>
+      <div class="champ-meta">已跨榜去重（10D重押＋1D突襲＋大型同步買超），並排除新發深套CB與散戶浮額過重標的｜共 0 檔</div>
+      <table>
+        <thead><tr><th>標的 / 訊號來源</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
+        <tbody><tr><td colspan="10" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>🔥 一、近 10 日「小股本（≤35 億）高純度重押榜」</h2>
+      <table>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點（金額/買純度/均價）</th></tr></thead>
+        <tbody><tr><td colspan="10" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>⚡ 二、今日（2026-12-30）單日突襲買超快訊</h2>
+      <table>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日買均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">單日淨買</th><th>出手神算分點（金額/買純度/均價）</th></tr></thead>
+        <tbody><tr><td colspan="9" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>⚠️ 三、認證神手「高檔大賣避險榜」（近 10 日｜自選股置頂）</h2>
+      <table>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波賣均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨賣</th><th>調節神算分點（金額/賣純度/均價）</th></tr></thead>
+        <tbody><tr><td colspan="9" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>⚡ 四、今日（2026-12-30）單日突襲賣超警戒</h2>
+      <table>
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">當日賣均</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">單日淨賣</th><th>倒貨神算分點（金額/賣純度/均價）</th></tr></thead>
+        <tbody><tr><td colspan="9" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </section>
+
+    <details class="panel">
+      <summary>🏦 五、大型／權值股（&gt;35 億）同步買超動向（共 0 檔，點此展開）</summary>
+      <table style="margin-top:10px;">
+        <thead><tr><th>標的</th><th>操作建議</th><th class="num">股本</th><th class="num">收盤</th><th class="num">神算此波成本</th><th>大戶/散戶趨勢 (集保)</th><th>⚡ 籌碼事件</th><th class="num">合計淨買</th><th class="num">今日(1D)</th><th>參與神算分點</th></tr></thead>
+        <tbody><tr><td colspan="10" class="empty">今日無符合條件標的</td></tr></tbody>
+      </table>
+    </details>
+
+    <section class="panel">
+      <h2>🧩 六、9 大認證神算分點逐家明細</h2>
+      <div class="bgrid"><div class="bcard"><div class="bhead"><strong>元大-內湖</strong><span class="pill pill-role">短打突襲狙擊手</span></div><div class="bproof">9933四人團主攻；高純度單邊突襲（12月淨買純度86.7%～90.6%）</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>永豐金-匯立</strong><span class="pill pill-role">頂級波段純囤主帥</span></div><div class="bproof">3491純度84%勝率86%、2404淨囤+1.3萬張純度83%</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>國泰-松江</strong><span class="pill pill-role">神級波段轉折大師</span></div><div class="bproof">3491賣2,090躲腰斬、抄底1,170/1,260 T+20均+31%</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>國泰-敦南</strong><span class="pill pill-role">頂級箱型波段神手</span></div><div class="bproof">3293 702抄底→814賣頂、6235賣頂T+5跌77%</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>統一-桃園</strong><span class="pill pill-role">認證波段價差神手</span></div><div class="bproof">6782賣勝82%、1Y波段價差+27.6%</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>富邦-基隆</strong><span class="pill pill-role">波段純囤貨實戶</span></div><div class="bproof">9933純度93%、大跌不砍</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>富邦-中壢</strong><span class="pill pill-role">100%認證賣頂神手</span></div><div class="bproof">6782賣勝100%、波段價差+17.9%</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>元大-土城永寧</strong><span class="pill pill-role">暗中鎖碼實戶</span></div><div class="bproof">2301 Q4買3,599只賣214純囤+3,384張</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div><div class="bcard"><div class="bhead"><strong>永豐金-信義</strong><span class="pill pill-role">中小型飆股高純度實戶</span></div><div class="bproof">3491 180D總額13.95億(單日買100張≈1.6億)買T10勝80%/T20勝100%；全市場30D高純度(≥70%)達42.5%(37/87)</div><div class="blbl">⚡ 今日買超 (1D)</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🔴 近 10 日買超</div><ul class="blist"><li class=empty>無大單</li></ul><div class="blbl">🟢 近 10 日賣超</div><ul class="blist"><li class=empty>無大單</li></ul></div></div>
+    </section>
+  </main>
+
+  <!-- TDCC 4-Axis Interactive Modal -->
+  <div class="modal-mask" id="tdccModal" onclick="if(event.target===this) closeTdccModal()">
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="mTitle">大戶／散戶籌碼趨勢</div>
+          <div class="modal-sub" id="mSub"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeTdccModal()">✕ 關閉</button>
+      </div>
+      <div class="disp-grid">
+        <div class="disp-col disp-col-major">
+          <div class="disp-col-title">
+            <span class="disp-major-title" id="mBigTitle">🔴 【主力大戶 (&gt;200張)】 高度鎖碼看板</span>
+            <span id="mO200Diff" style="font-size:0.8rem;"></span>
+          </div>
+          <div class="disp-metrics-row">
+            <div><span class="disp-m-label" id="mBigMetricLbl">持股比例</span><span class="disp-m-val" id="mO200Pct">—</span></div>
+            <div><span class="disp-m-label">大戶人數 (週增減)</span><span class="disp-m-val" id="mO200Cnt">—</span></div>
+            <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mO200W4">—</span></div>
+          </div>
+        </div>
+        <div class="disp-col disp-col-retail">
+          <div class="disp-col-title">
+            <span class="disp-retail-title" id="mSmallTitle">🟢 【散戶 (&lt;200張)】 浮額清洗看板</span>
+            <span id="mU10Diff" style="font-size:0.8rem;"></span>
+          </div>
+          <div class="disp-metrics-row">
+            <div><span class="disp-m-label" id="mSmallMetricLbl">持股比例</span><span class="disp-m-val" id="mU10Pct">—</span></div>
+            <div><span class="disp-m-label">散戶人數 (週增減)</span><span class="disp-m-val" id="mU10Cnt">—</span></div>
+            <div><span class="disp-m-label">近 4 週變化</span><span class="disp-m-val" id="mU10W4">—</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tier-ctrl">
+        <div class="tier-seg">
+          <button type="button" id="mModePct" class="active" onclick="setModalTierMode('pct')">持股比例</button>
+          <button type="button" id="mModeCnt" onclick="setModalTierMode('cnt')">持股人數</button>
+        </div>
+        <div class="tier-row">
+          <span class="tier-lbl">大戶 &gt;</span>
+          <div class="tier-btns" id="mBigBtns">
+            <button type="button" data-val="50" onclick="setModalBig(50)">50</button>
+            <button type="button" data-val="100" onclick="setModalBig(100)">100</button>
+            <button type="button" data-val="200" class="active" onclick="setModalBig(200)">200</button>
+            <button type="button" data-val="400" onclick="setModalBig(400)">400</button>
+            <button type="button" data-val="600" onclick="setModalBig(600)">600</button>
+            <button type="button" data-val="800" onclick="setModalBig(800)">800</button>
+            <button type="button" data-val="1000" onclick="setModalBig(1000)">1000</button>
+          </div>
+        </div>
+        <div class="tier-row" style="margin-bottom:0;">
+          <span class="tier-lbl">散戶 &lt;</span>
+          <div class="tier-btns" id="mSmallBtns">
+            <button type="button" data-val="10" onclick="setModalSmall(10)">10</button>
+            <button type="button" data-val="50" onclick="setModalSmall(50)">50</button>
+            <button type="button" data-val="100" onclick="setModalSmall(100)">100</button>
+            <button type="button" data-val="200" class="active" onclick="setModalSmall(200)">200</button>
+            <button type="button" data-val="400" onclick="setModalSmall(400)">400</button>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:0.74rem;font-weight:700;color:#475569;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
+      <div class="tier-delta-grid" id="mTierDeltas"></div>
+      <div id="tdccChartCanvas" style="width:100%;height:340px;"></div>
+      <div class="tier-tbl-wrap">
+        <table class="tier-tbl">
+          <thead><tr><th>日期</th><th id="mtBig">大戶(%)</th><th id="mtBigD">大戶增減</th><th id="mtSmall">散戶(%)</th><th id="mtSmallD">散戶增減</th><th>收盤價</th></tr></thead>
+          <tbody id="mTierTbody"></tbody>
+        </table>
+      </div>
+      <div id="mEstNote" style="display:none;margin-top:6px;font-size:0.72rem;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;">⚠️ 標示「估」之歷史週次人數係依集保總人數與級距比例推估；切換「持股比例」為全期精確值。</div>
+      <div id="mBanner" class="disp-banner neutral"></div>
+    </div>
+  </div>
+
+  <footer>資料來源：Fubon zgb0 券商反向明細＋TDCC 集保股權分散（近 26 週）＋TWSE/TPEx 官方股本與 CB OpenAPI｜規則依據：twse-chip-forensics v1.3</footer>
+
+  <script>
+    const TDCC_DATA = {};
+    let activeCapMax = 99999;
+    let tdccOnly = false;
+    let tdccChartInstance = null;
+
+    function applyFilters() {
+      const rows = document.querySelectorAll('tr.filter-row');
+      let shown = 0;
+      rows.forEach(function(tr) {
+        const cap = parseFloat(tr.dataset.cap || '0');
+        const tdcc = tr.dataset.tdcc || 'unknown';
+        const capOk = (activeCapMax >= 99999) || (cap > 0 && cap <= activeCapMax);
+        const tdccOk = (!tdccOnly) || (tdcc === 'solid' || tdcc === 'turning');
+        const ok = capOk && tdccOk;
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      });
+      const cntEl = document.getElementById('filterCount');
+      if (cntEl) cntEl.textContent = '符合條件：' + shown + ' / ' + rows.length + ' 筆';
+    }
+
+    function setCapFilter(btn) {
+      document.querySelectorAll('#filterBar .fbtn[data-capmax]').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeCapMax = parseFloat(btn.dataset.capmax || '99999');
+      applyFilters();
+    }
+
+    function toggleTdccOnly(btn) {
+      tdccOnly = !tdccOnly;
+      btn.classList.toggle('active', tdccOnly);
+      applyFilters();
+    }
+
+    function fmtSigned(v, suffix) {
+      if (v === null || v === undefined || isNaN(v)) return '—';
+      const s = v > 0 ? '+' : '';
+      return s + v.toFixed(2) + (suffix || '');
+    }
+
+    const BIG_START = { 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
+    const SMALL_END = { 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 };
+    let modalSid = '';
+    let modalMode = 'pct';
+    let modalBig = 200;
+    let modalSmall = 200;
+
+    function calcTierRow(item, mode, bigK, smallK) {
+      const bs = BIG_START[bigK] || 10;
+      const se = SMALL_END[smallK] || 10;
+      const pct = item.pct || [];
+      const cnt = item.cnt || [];
+      let bigV = 0, smallV = 0, bigEst = false, smallEst = false;
+      if (mode === 'pct') {
+        for (let i = bs; i < 15; i++) bigV += (pct[i] || 0);
+        for (let i = 0; i < se; i++) smallV += (pct[i] || 0);
+        bigV = Math.round(bigV * 100) / 100;
+        smallV = Math.round(smallV * 100) / 100;
+      } else {
+        if (cnt.length === 15) {
+          for (let i = bs; i < 15; i++) bigV += (cnt[i] || 0);
+          for (let i = 0; i < se; i++) smallV += (cnt[i] || 0);
+        } else {
+          if (bigK === 200 && item.o200c > 0) { bigV = item.o200c; bigEst = Boolean(item.est); }
+          else if (bigK === 400 && item.o400c > 0) { bigV = item.o400c; }
+          else if (bigK < 200 && item.o200c > 0) {
+            let ps = 0, p2 = 0;
+            for (let i = bs; i < 15; i++) ps += (pct[i] || 0);
+            for (let i = 10; i < 15; i++) p2 += (pct[i] || 0);
+            bigV = p2 > 0 ? Math.round(item.o200c * (ps / p2)) : item.o200c;
+            bigEst = true;
+          } else {
+            let ps = 0, p4 = 0;
+            for (let i = bs; i < 15; i++) ps += (pct[i] || 0);
+            for (let i = 11; i < 15; i++) p4 += (pct[i] || 0);
+            bigV = (item.o400c > 0 && p4 > 0) ? Math.round(item.o400c * (ps / p4)) : 0;
+            bigEst = true;
+          }
+          if (smallK === 10 && item.u10c > 0) { smallV = item.u10c; smallEst = Boolean(item.est); }
+          else {
+            const th = item.th || 0;
+            const nonBig = Math.max(0, th - (item.o200c || 0));
+            smallV = th > 0 ? Math.round(nonBig * (0.94 + (se / 11) * 0.06)) : 0;
+            smallEst = true;
+          }
+        }
+      }
+      return { d: item.d, p: item.p, big: bigV, small: smallV, bigEst, smallEst };
+    }
+
+    function syncModalCtrlButtons() {
+      document.getElementById('mModePct').classList.toggle('active', modalMode === 'pct');
+      document.getElementById('mModeCnt').classList.toggle('active', modalMode === 'cnt');
+      document.querySelectorAll('#mBigBtns button').forEach(b => b.classList.toggle('active', Number(b.dataset.val) === modalBig));
+      document.querySelectorAll('#mSmallBtns button').forEach(b => b.classList.toggle('active', Number(b.dataset.val) === modalSmall));
+    }
+
+    function setModalTierMode(m) { modalMode = m; syncModalCtrlButtons(); renderModalTierView(); }
+    function setModalBig(v) { modalBig = v; syncModalCtrlButtons(); renderModalTierView(); }
+    function setModalSmall(v) { modalSmall = v; syncModalCtrlButtons(); renderModalTierView(); }
+
+    function renderModalTierView() {
+      const d = TDCC_DATA[modalSid];
+      if (!d) return;
+      const tiers = d.tiers || [];
+      const rowsPct = tiers.map(t => calcTierRow(t, 'pct', modalBig, modalSmall));
+      const rowsCnt = tiers.map(t => calcTierRow(t, 'cnt', modalBig, modalSmall));
+      const activeRows = modalMode === 'pct' ? rowsPct : rowsCnt;
+
+      // Update KPI cards dynamically for selected tier
+      document.getElementById('mBigTitle').textContent = '🔴 【主力大戶 (>' + modalBig + '張)】 鎖碼看板';
+      document.getElementById('mSmallTitle').textContent = '🟢 【散戶 (<' + modalSmall + '張)】 浮額看板';
+      document.getElementById('mBigMetricLbl').textContent = modalMode === 'pct' ? '持股比例' : '目前人數';
+      document.getElementById('mSmallMetricLbl').textContent = modalMode === 'pct' ? '持股比例' : '目前人數';
+
+      if (rowsPct.length) {
+        const lastP = rowsPct[rowsPct.length - 1];
+        const prevP = rowsPct.length >= 2 ? rowsPct[rowsPct.length - 2] : lastP;
+        const w4P = rowsPct.length >= 5 ? rowsPct[rowsPct.length - 5] : rowsPct[0];
+        const lastC = rowsCnt[rowsCnt.length - 1];
+        const prevC = rowsCnt.length >= 2 ? rowsCnt[rowsCnt.length - 2] : lastC;
+        const w4C = rowsCnt.length >= 5 ? rowsCnt[rowsCnt.length - 5] : rowsCnt[0];
+
+        const b1 = modalMode === 'pct' ? (lastP.big - prevP.big) : (lastC.big - prevC.big);
+        const s1 = modalMode === 'pct' ? (lastP.small - prevP.small) : (lastC.small - prevC.small);
+        const b4 = modalMode === 'pct' ? (lastP.big - w4P.big) : (lastC.big - w4C.big);
+        const s4 = modalMode === 'pct' ? (lastP.small - w4P.small) : (lastC.small - w4C.small);
+        const unit = modalMode === 'pct' ? '%' : '人';
+        const fNum = v => modalMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + ' 人';
+        const fDiff = v => (v > 0 ? '+' : '') + (modalMode === 'pct' ? v.toFixed(2) + '%' : Math.round(v).toLocaleString() + unit);
+
+        document.getElementById('mO200Diff').innerHTML = '週增減 <b style="color:' + (b1 >= 0 ? '#d93025' : '#059669') + '">' + fDiff(b1) + '</b>';
+        document.getElementById('mO200Pct').textContent = fNum(modalMode === 'pct' ? lastP.big : lastC.big);
+        document.getElementById('mO200Cnt').innerHTML = lastC.big.toLocaleString() + ' <small style="font-size:0.74rem;color:' + ((lastC.big - prevC.big) >= 0 ? '#2563eb' : '#d93025') + '">(' + ((lastC.big - prevC.big) >= 0 ? '+' : '') + (lastC.big - prevC.big).toLocaleString() + ')</small>';
+        document.getElementById('mO200W4').innerHTML = '<span style="color:' + (b4 >= 0 ? '#d93025' : '#059669') + '">' + fDiff(b4) + '</span>';
+
+        document.getElementById('mU10Diff').innerHTML = '週增減 <b style="color:' + (s1 <= 0 ? '#059669' : '#d93025') + '">' + fDiff(s1) + '</b>';
+        document.getElementById('mU10Pct').textContent = fNum(modalMode === 'pct' ? lastP.small : lastC.small);
+        document.getElementById('mU10Cnt').innerHTML = lastC.small.toLocaleString() + ' <small style="font-size:0.74rem;color:' + ((lastC.small - prevC.small) > 0 ? '#d93025' : '#059669') + '">(' + ((lastC.small - prevC.small) >= 0 ? '+' : '') + (lastC.small - prevC.small).toLocaleString() + ')</small>';
+        document.getElementById('mU10W4').innerHTML = '<span style="color:' + (s4 <= 0 ? '#059669' : '#d93025') + '">' + fDiff(s4) + '</span>';
+      }
+
+      // Render 6-bucket 4W tier deltas
+      const dBox = document.getElementById('mTierDeltas');
+      const deltas = d.tier_deltas_4w || [];
+      if (dBox) {
+        if (deltas.length) {
+          dBox.innerHTML = deltas.map(it => {
+            const c = it.delta_4w > 0 ? '#dc2626' : (it.delta_4w < 0 ? '#16a34a' : '#64748b');
+            const bg = it.delta_4w > 0 ? '#fef2f2' : (it.delta_4w < 0 ? '#ecfdf5' : '#f1f5f9');
+            return '<div class="tdelta-cell" style="background:' + bg + ';"><div style="color:#475569;font-weight:600;">' + it.label + '</div><div style="font-weight:800;color:' + c + ';">' + (it.delta_4w > 0 ? '+' : '') + it.delta_4w.toFixed(2) + '%</div><div style="font-size:0.65rem;color:#64748b;">現 ' + it.now_pct.toFixed(1) + '%</div></div>';
+          }).join('');
+        } else {
+          dBox.innerHTML = '<div style="grid-column:1/-1;font-size:0.74rem;color:#94a3b8;">暫無 15 級距明細資料</div>';
+        }
+      }
+
+      // Render 12-week breakdown table (newest first)
+      const uLbl = modalMode === 'pct' ? '(%)' : '(人)';
+      document.getElementById('mtBig').textContent = '大戶>' + modalBig + uLbl;
+      document.getElementById('mtBigD').textContent = '大戶增減' + uLbl;
+      document.getElementById('mtSmall').textContent = '散戶<' + modalSmall + uLbl;
+      document.getElementById('mtSmallD').textContent = '散戶增減' + uLbl;
+      const estTag = '<sup style="color:#d97706;font-weight:700;margin-left:2px;">估</sup>';
+      let hasEst = false;
+      const tb = document.getElementById('mTierTbody');
+      if (tb) {
+        const startIdx = Math.max(0, activeRows.length - 12);
+        let h = '';
+        for (let i = activeRows.length - 1; i >= startIdx; i--) {
+          const cur = activeRows[i];
+          const prev = i > 0 ? activeRows[i - 1] : cur;
+          const bd = cur.big - prev.big;
+          const sd = cur.small - prev.small;
+          if (modalMode === 'cnt' && (cur.bigEst || cur.smallEst)) hasEst = true;
+          const fV = v => modalMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString();
+          const fD = v => (v > 0 ? '+' : '') + (modalMode === 'pct' ? v.toFixed(2) : Math.round(v).toLocaleString());
+          h += '<tr><td>' + cur.d.slice(5) + '</td><td><b>' + fV(cur.big) + '</b>' + (modalMode === 'cnt' && cur.bigEst ? estTag : '') + '</td><td style="color:' + (bd > 0 ? '#dc2626' : (bd < 0 ? '#16a34a' : '#64748b')) + '">' + (i === 0 ? '—' : fD(bd)) + '</td><td><b>' + fV(cur.small) + '</b>' + (modalMode === 'cnt' && cur.smallEst ? estTag : '') + '</td><td style="color:' + (sd > 0 ? '#dc2626' : (sd < 0 ? '#16a34a' : '#64748b')) + '">' + (i === 0 ? '—' : fD(sd)) + '</td><td>' + (cur.p ? cur.p : '—') + '</td></tr>';
+        }
+        tb.innerHTML = h;
+      }
+      const estEl = document.getElementById('mEstNote');
+      if (estEl) estEl.style.display = hasEst ? 'block' : 'none';
+
+      // Render ECharts chart
+      const dom = document.getElementById('tdccChartCanvas');
+      if (!dom || typeof echarts === 'undefined') {
+        if (dom) dom.innerHTML = '<div style="padding:40px;text-align:center;color:#64748b;">⚠️ ECharts 圖表元件未載入，請確認網路連線。</div>';
+        return;
+      }
+      if (tdccChartInstance) tdccChartInstance.dispose();
+      tdccChartInstance = echarts.init(dom);
+      const dates = activeRows.map(r => r.d);
+      const bArr = activeRows.map(r => r.big);
+      const sArr = activeRows.map(r => r.small);
+      const pArr = activeRows.map(r => r.p);
+      const bName = '>' + modalBig + '張大戶' + (modalMode === 'pct' ? '(%)' : '(人)');
+      const sName = '<' + modalSmall + '張散戶' + (modalMode === 'pct' ? '(%)' : '(人)');
+      tdccChartInstance.setOption({
+        backgroundColor: 'transparent',
+        animationDuration: 350,
+        tooltip: { trigger: 'axis', backgroundColor: 'rgba(15,23,42,0.94)', borderColor: '#334155', textStyle: { color: '#f8fafc', fontSize: 12 } },
+        legend: { data: [bName, sName, '週收盤價'], top: 0, textStyle: { color: '#475569', fontSize: 11.5 } },
+        grid: { left: '5%', right: '5%', bottom: '6%', top: '16%', containLabel: true },
+        xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#cbd5e1' } }, axisLabel: { color: '#64748b', fontSize: 10.5 } },
+        yAxis: [
+          { type: 'value', name: modalMode === 'pct' ? '大戶(%)' : '大戶(人)', scale: true, position: 'left', axisLabel: { color: '#dc2626', fontSize: 10.5 }, axisLine: { show: true, lineStyle: { color: '#dc2626' } }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+          { type: 'value', name: modalMode === 'pct' ? '散戶(%)' : '散戶(人)', scale: true, position: 'right', axisLabel: { color: '#16a34a', fontSize: 10.5 }, axisLine: { show: true, lineStyle: { color: '#16a34a' } }, splitLine: { show: false } },
+          { type: 'value', name: '收盤價', scale: true, show: false }
+        ],
+        series: [
+          { name: bName, type: 'line', yAxisIndex: 0, smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { width: 2.6, color: '#dc2626' }, itemStyle: { color: '#dc2626' }, data: bArr },
+          { name: sName, type: 'line', yAxisIndex: 1, smooth: true, symbol: 'rect', symbolSize: 5, lineStyle: { width: 2.2, color: '#16a34a', type: 'dashed' }, itemStyle: { color: '#16a34a' }, data: sArr },
+          { name: '週收盤價', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'none', lineStyle: { width: 2, color: '#2563eb', type: 'dashed' }, itemStyle: { color: '#2563eb' }, data: pArr }
+        ]
+      });
+      tdccChartInstance.resize();
+    }
+
+    function openTdccModal(sid) {
+      const d = TDCC_DATA[sid];
+      if (!d) return;
+      modalSid = sid;
+      modalMode = 'pct';
+      modalBig = Number(d.major_threshold || 200);
+      modalSmall = Number(d.retail_threshold || 200);
+      syncModalCtrlButtons();
+
+      const mTitleEl = document.getElementById('mTitle');
+      mTitleEl.textContent = '';
+      const mLink = document.createElement('a');
+      mLink.className = 'stk-link';
+      mLink.href = 'https://histock.tw/stock/' + encodeURIComponent(d.sid);
+      mLink.target = '_blank';
+      mLink.rel = 'noopener noreferrer';
+      mLink.textContent = d.sid + ' ' + d.name + ' ↗';
+      mTitleEl.appendChild(mLink);
+      mTitleEl.appendChild(document.createTextNode('｜大戶 ✕ 散戶等市值級距分析'));
+      const costTxt = d.avg_cost ? ('｜神算均價 ' + d.avg_cost.toFixed(1) + '元') : '';
+      const bandTxt = d.price_band_label ? ('｜⚡' + d.price_band_label + '（預設 >' + modalBig + '/<' + modalSmall + '張）') : '';
+      document.getElementById('mSub').textContent = '股本 ' + d.cap_yi.toFixed(1) + '億｜基準週 ' + d.week_date + '｜收盤 ' + d.price.toFixed(1) + '元' + costTxt + bandTxt;
+
+      const banner = document.getElementById('mBanner');
+      banner.className = 'disp-banner ' + (d.banner_cls || 'neutral');
+      banner.innerHTML = '<span>' + d.banner_icon + '</span><div><strong>' + d.banner_title + '</strong>：' + d.banner_desc + '</div>';
+
+      document.getElementById('tdccModal').classList.add('open');
+      setTimeout(renderModalTierView, 40);
+    }
+
+    function closeTdccModal() {
+      document.getElementById('tdccModal').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeTdccModal(); });
+    window.addEventListener('resize', function() { if (tdccChartInstance) tdccChartInstance.resize(); });
+    applyFilters();
+  </script>
+</body>
+</html>

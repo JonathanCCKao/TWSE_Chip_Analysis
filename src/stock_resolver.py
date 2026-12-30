@@ -167,11 +167,11 @@ class StockResolver:
         return added
 
     def _probe_moneydj_name(self, code: str) -> Optional[str]:
-        """若為新掛牌或興櫃個股，直接從 MoneyDJ 分點頁面解析股名"""
-        url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_{code}_1.djhtm"
+        """若為新掛牌或興櫃個股，直接從 MoneyDJ 多鏡像分點頁面解析股名"""
         try:
-            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
-            if r.status_code == 200:
+            from src.collector import fetch_moneydj_get
+            r = fetch_moneydj_get(f"/z/zc/zco/zco_{code}_1.djhtm", headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+            if r is not None and r.status_code == 200:
                 html = r.content.decode("big5", errors="ignore")
                 m = re.search(rf"{re.escape(code)}\s*((?:(?!主力進出)[^\s<>()\"'\r\n])+)", html)
                 if m:

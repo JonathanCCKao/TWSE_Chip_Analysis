@@ -4,7 +4,7 @@ import time
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Callable, Dict, Any, List, Optional, Tuple
 
 _TW_TZ = timezone(timedelta(hours=8))
 import requests
@@ -38,9 +38,29 @@ def _clean_number(val_str: str) -> float:
 
 _BLOCKED_HOSTS: set = set()
 
+# MoneyDJ / Sysjust 同源券商分點多鏡像池（均實測支援 zco/zco0/zcl/zcn/zch/zgb0）
+# 注意：jdata.yuanta.com.tw 在 zcl/zcn/zch/zgb0 回傳 404，不得放入共享鏡像池。
+MONEYDJ_MIRRORS: Tuple[str, ...] = (
+    "djinfo.cathaysec.com.tw",
+    "5850web.moneydj.com",
+    "kgieworld.moneydj.com",
+    "concords.moneydj.com",
+    "pscnetinvest.moneydj.com",
+    "newjust.masterlink.com.tw",
+)
+_PREFERRED_MONEYDJ_MIRROR: Optional[str] = None
+_DEAD_MONEYDJ_MIRRORS: set = set()
+
+
+def reset_moneydj_mirror_state() -> None:
+    """重置 MoneyDJ 多鏡像偏好與熔斷狀態（供單元測試隔離使用）"""
+    global _PREFERRED_MONEYDJ_MIRROR
+    _PREFERRED_MONEYDJ_MIRROR = None
+    _DEAD_MONEYDJ_MIRRORS.clear()
+
 
 def _safe_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 15, retries: int = 2) -> Optional[requests.Response]:
-    """具備自動重試與 DNS 熔斷機制的 HTTP GET"""
+    """具備自動重試與 DNS/410 熔斷機制的 HTTP GET"""
     from urllib.parse import urlparse
     host = urlparse(url).netloc
     if host in _BLOCKED_HOSTS:
@@ -54,6 +74,10 @@ def _safe_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int =
             resp = requests.get(url, headers=headers, timeout=timeout)
             if resp.status_code == 200:
                 return resp
+            if resp.status_code == 410:
+                _BLOCKED_HOSTS.add(host)
+                logger.warning(f"🌐 [410 熔斷] {host} 已永久下線 (HTTP 410)，本次執行不再重試")
+                return None
             logger.warning(f"請求 {url} 回傳狀態碼: {resp.status_code} (嘗試 {attempt + 1}/{retries + 1})")
         except Exception as e:
             if "NameResolutionError" in str(e) or "Failed to resolve" in str(e):
@@ -64,6 +88,72 @@ def _safe_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int =
                 logger.error(f"請求 {url} 失敗: {e}")
                 return None
             time.sleep(1)
+    return None
+
+
+def fetch_moneydj_get(
+    path_and_query: str,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: int = 15,
+    retries_per_host: int = 1,
+    validator: Optional[Callable[[requests.Response], bool]] = None,
+) -> Optional[requests.Response]:
+    """
+    對 MoneyDJ / Sysjust 同源鏡像池發送 GET，具備偏好鏡像記憶與自動熔斷容錯。
+    - 遇 HTTP 410/403 或 DNS 解析失敗：立即標記熔斷並切換下一鏡像（不浪費時間重試）。
+    - 遇 5xx、逾時、空頁或 validator 驗證失敗：最多重試 retries_per_host 次後切換下一鏡像。
+    """
+    global _PREFERRED_MONEYDJ_MIRROR
+    if not path_and_query.startswith("/"):
+        path_and_query = "/" + path_and_query
+    if headers is None:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        }
+
+    candidates: List[str] = []
+    if (
+        _PREFERRED_MONEYDJ_MIRROR
+        and _PREFERRED_MONEYDJ_MIRROR not in _DEAD_MONEYDJ_MIRRORS
+        and _PREFERRED_MONEYDJ_MIRROR not in _BLOCKED_HOSTS
+    ):
+        candidates.append(_PREFERRED_MONEYDJ_MIRROR)
+    for host in MONEYDJ_MIRRORS:
+        if host not in candidates and host not in _DEAD_MONEYDJ_MIRRORS and host not in _BLOCKED_HOSTS:
+            candidates.append(host)
+    if not candidates:
+        candidates = list(MONEYDJ_MIRRORS)
+
+    for host in candidates:
+        url = f"https://{host}{path_and_query}"
+        for attempt in range(retries_per_host + 1):
+            try:
+                resp = requests.get(url, headers=headers, timeout=timeout)
+                if resp.status_code == 200 and len(resp.content) > 200:
+                    if validator is None or validator(resp):
+                        if _PREFERRED_MONEYDJ_MIRROR != host:
+                            if _PREFERRED_MONEYDJ_MIRROR is not None:
+                                logger.info(f"🔄 MoneyDJ 鏡像切換：{_PREFERRED_MONEYDJ_MIRROR} -> {host}")
+                            _PREFERRED_MONEYDJ_MIRROR = host
+                        return resp
+                    logger.warning(f"MoneyDJ 鏡像 {host} 內容驗證未通過 ({path_and_query}, 嘗試 {attempt + 1}/{retries_per_host + 1})")
+                elif resp.status_code in (410, 403):
+                    _DEAD_MONEYDJ_MIRRORS.add(host)
+                    logger.warning(f"🌐 [鏡像熔斷] {host} 回傳 HTTP {resp.status_code}，切換下一個 MoneyDJ 鏡像")
+                    break
+                else:
+                    logger.warning(f"MoneyDJ 鏡像 {host} 回傳 HTTP {resp.status_code} (len={len(resp.content)}, 嘗試 {attempt + 1}/{retries_per_host + 1})")
+            except Exception as e:
+                err_s = str(e)
+                if "NameResolutionError" in err_s or "Failed to resolve" in err_s:
+                    _BLOCKED_HOSTS.add(host)
+                    _DEAD_MONEYDJ_MIRRORS.add(host)
+                    logger.warning(f"🌐 [DNS 熔斷] 無法解析 {host}，切換下一個 MoneyDJ 鏡像")
+                    break
+                logger.warning(f"MoneyDJ 鏡像 {host} 請求異常 ({attempt + 1}/{retries_per_host + 1}): {e}")
+            if attempt < retries_per_host:
+                time.sleep(0.5)
+    logger.error(f"所有 MoneyDJ 鏡像皆無法取得：{path_and_query}")
     return None
 
 
@@ -181,8 +271,7 @@ def fetch_official_daily_quote(stock_id: str, target_date: Optional[str] = None)
 
 def fetch_latest_trade_date(stock_id: str = "2301") -> Optional[str]:
     """以 MoneyDJ 1 日分點頁面的資料日期作為最新交易日 (YYYY-MM-DD)"""
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_{stock_id}_1.djhtm"
-    r = _safe_get(url, timeout=15, retries=2)
+    r = fetch_moneydj_get(f"/z/zc/zco/zco_{stock_id}_1.djhtm", timeout=15)
     if r is None:
         return None
     html = r.content.decode("big5", errors="ignore")
@@ -197,13 +286,12 @@ def fetch_period_chip_data(stock_id: str, window: int) -> Optional[Dict[str, Any
         logger.error(f"不支援的週期天數: {window} 日")
         return None
 
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_{stock_id}_{code}.djhtm"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 
     try:
-        resp = _safe_get(url, headers=headers, timeout=15, retries=2)
+        resp = fetch_moneydj_get(f"/z/zc/zco/zco_{stock_id}_{code}.djhtm", headers=headers, timeout=15)
         if not resp or resp.status_code != 200:
             logger.error(f"抓取 {stock_id} 【{window}日】 失敗")
             return None
@@ -300,12 +388,11 @@ def fetch_historical_range_brokers(stock_id: str, start_date: str, end_date: str
     查詢過去任意歷史日期區間 (start_date ~ end_date) 的買賣超前 15 名分點與代碼
     用於反查歷史每次波段高點 (Swing High) 是誰在賣頂、波段低點 (Swing Low) 是誰在抄底
     """
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm?a={stock_id}&e={start_date}&f={end_date}"
     headers = {"User-Agent": "Mozilla/5.0"}
     buyers: List[Dict[str, Any]] = []
     sellers: List[Dict[str, Any]] = []
     try:
-        resp = _safe_get(url, headers=headers, timeout=12, retries=2)
+        resp = fetch_moneydj_get(f"/z/zc/zco/zco.djhtm?a={stock_id}&e={start_date}&f={end_date}", headers=headers, timeout=12)
         if not resp or resp.status_code != 200:
             return {"top_buyers": buyers, "top_sellers": sellers}
         html = resp.content.decode("big5", errors="ignore")
@@ -351,14 +438,14 @@ def fetch_broker_daily_ledger(
     """
     if not bhid or not b_code:
         return []
-    url = (
-        f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco0/zco0.djhtm"
-        f"?A={stock_id}&BHID={bhid}&b={b_code}&C=1&D={start_date}&E={end_date}&ver=V3"
-    )
     headers = {"User-Agent": "Mozilla/5.0"}
     trades: List[Dict[str, Any]] = []
     try:
-        resp = _safe_get(url, headers=headers, timeout=12, retries=2)
+        resp = fetch_moneydj_get(
+            f"/z/zc/zco/zco0/zco0.djhtm?A={stock_id}&BHID={bhid}&b={b_code}&C=1&D={start_date}&E={end_date}&ver=V3",
+            headers=headers,
+            timeout=12,
+        )
         if not resp or resp.status_code != 200:
             return trades
         html = resp.content.decode("big5", errors="ignore")
@@ -395,9 +482,8 @@ def _calc_streak(values: List[int]) -> int:
 
 def fetch_institutional_investors(stock_id: str) -> Optional[Dict[str, Any]]:
     """抓取最新三大法人買賣超動態，並解析近 20 日連買賣天數與 5D/20D 累計"""
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcl/zcl.djhtm?a={stock_id}"
     try:
-        r = _safe_get(url, timeout=15, retries=2)
+        r = fetch_moneydj_get(f"/z/zc/zcl/zcl.djhtm?a={stock_id}", timeout=15)
         if not r or r.status_code != 200:
             return None
         r.encoding = "big5"
@@ -450,9 +536,8 @@ def fetch_institutional_investors(stock_id: str) -> Optional[Dict[str, Any]]:
 
 def fetch_margin_trading(stock_id: str) -> Optional[Dict[str, Any]]:
     """抓取最新融資融券動態（含近5日現券償還 / 券買統計供 CB 套利檢測）"""
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcn/zcn.djhtm?a={stock_id}"
     try:
-        r = _safe_get(url, timeout=15, retries=2)
+        r = fetch_moneydj_get(f"/z/zc/zcn/zcn.djhtm?a={stock_id}", timeout=15)
         if not r or r.status_code != 200:
             return None
         r.encoding = "big5"
@@ -983,9 +1068,8 @@ def fetch_day_trading_ratio(stock_id: str, trade_date: Optional[str] = None) -> 
 
 def fetch_monthly_revenue(stock_id: str) -> Optional[Dict[str, Any]]:
     """抓取個股最新月營收、月增率 (MoM)、年增率 (YoY) 與累計營收年增率"""
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zch/zch.djhtm?a={stock_id}"
     try:
-        r = _safe_get(url, timeout=12, retries=2)
+        r = fetch_moneydj_get(f"/z/zc/zch/zch.djhtm?a={stock_id}", timeout=12)
         if not r or r.status_code != 200:
             return None
         r.encoding = "big5"
@@ -1555,7 +1639,7 @@ def fetch_volume_profile_and_fundamentals(stock_id: str, anchor_date: Optional[s
 def _normalize_news_source(raw_source: str, title: str = "", link: str = "") -> str:
     """標準化權威財經媒體名稱"""
     combined = f"{raw_source} {title} {link}".lower()
-    if "moneydj" in combined or "嘉實" in combined or "fubon-ebrokerdj" in combined:
+    if "moneydj" in combined or "嘉實" in combined or "fubon-ebrokerdj" in combined or "djinfo.cathaysec" in combined or "ebrokerdj" in combined:
         return "MoneyDJ 理財網"
     if "cnyes" in combined or "鉅亨" in combined:
         return "鉅亨網 Anue"

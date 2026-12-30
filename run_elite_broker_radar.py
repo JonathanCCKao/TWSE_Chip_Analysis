@@ -2,7 +2,7 @@
 Strategy 3 Daily Report — Elite Broker Reverse Radar (由人找股日報)
 ==================================================================
 Scans our empirically certified elite broker branches across the entire TWSE/TPEx
-market via Fubon `zgb0.djhtm` (amount mode `c=B`, in thousands NTD), cross-checks
+market via MoneyDJ multi-mirror `zgb0.djhtm` (amount mode `c=B`, in thousands NTD), cross-checks
 paid-in capital, latest price/volume, and active CB overhang (`bond_ISSBD5_data`),
 and generates a UX-first mobile-friendly HTML report + summary JSON.
 """
@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from src.collector import classify_margin_5d_signal, fetch_institutional_investors, fetch_latest_trade_date, fetch_margin_trading
+from src.collector import classify_margin_5d_signal, fetch_institutional_investors, fetch_latest_trade_date, fetch_margin_trading, fetch_moneydj_get
 from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
 from src.etf_pool import compute_etf_constituent_diffs, refresh_rebalance_etf_snapshots
 from src.chip_events import (
@@ -300,21 +300,19 @@ def classify_cb_badge(info: Dict[str, Any]) -> Tuple[str, str]:
 
 
 def _fetch_zgb0_page(bhid: str, b_code: str, c_mode: str, start_date: str, end_date: str) -> str:
-    url = (
-        f"https://fubon-ebrokerdj.fbs.com.tw/z/zg/zgb/zgb0.djhtm"
+    path_and_query = (
+        f"/z/zg/zgb/zgb0.djhtm"
         f"?a={bhid}&b={b_code}&c={c_mode}&e={start_date}&f={end_date}"
     )
-    last_exc: Optional[Exception] = None
-    for attempt in range(2):
-        try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            raw = urllib.request.urlopen(req, timeout=20).read()
-            return raw.decode("big5", errors="ignore")
-        except Exception as exc:
-            last_exc = exc
-            if attempt == 0:
-                time.sleep(0.5)
-    raise last_exc if last_exc else RuntimeError("zgb0 fetch failed")
+    resp = fetch_moneydj_get(
+        path_and_query,
+        headers=HEADERS,
+        timeout=20,
+        validator=lambda r: len(r.content) > 1000,
+    )
+    if resp is None:
+        raise RuntimeError("zgb0 fetch failed across all MoneyDJ mirrors")
+    return resp.content.decode("big5", errors="ignore")
 
 
 def fetch_zgb0(
@@ -326,7 +324,7 @@ def fetch_zgb0(
     raise_on_error: bool = False,
 ) -> List[Dict[str, Any]]:
     """
-    Reverse-query Fubon `zgb0.djhtm` (amount mode `c=B`, raw units = thousands NTD).
+    Reverse-query MoneyDJ multi-mirror `zgb0.djhtm` (amount mode `c=B`, raw units = thousands NTD).
     Filters strictly to regular 4-digit TWSE/TPEx stocks in `master` (excludes ETFs/warrants).
     """
     rows: List[Dict[str, Any]] = []
@@ -371,7 +369,7 @@ def fetch_zgb0(
 
 def fetch_zgb0_lots(bhid: str, b_code: str, start_date: str, end_date: str, master: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
     """
-    Reverse-query Fubon `zgb0.djhtm` (volume mode `c=E`, raw units = lots / 張).
+    Reverse-query MoneyDJ multi-mirror `zgb0.djhtm` (volume mode `c=E`, raw units = lots / 張).
     Returns `{sid: {"buy_lots": float, "sell_lots": float, "net_lots": float}}`.
     """
     out: Dict[str, Dict[str, float]] = {}

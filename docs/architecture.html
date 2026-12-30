@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-30 00:08 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-30 23:25 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -451,8 +451,8 @@
                 <div class="node-desc">收盤價 / MI_INDEX / 0050 大盤濾網 / SBL 借券賣出</div>
               </button>
               <button type="button" class="node-card src" data-id="fubon">
-                <div class="node-title">富邦 e點通 / MoneyDJ <span class="node-tag">分點</span></div>
-                <div class="node-desc">券商分點 zgb0、三大法人、融資融券與當沖比</div>
+                <div class="node-title">MoneyDJ 多鏡像容錯池 <span class="node-tag">分點</span></div>
+                <div class="node-desc">6 站自動切換：券商分點 zco/zgb0、三大法人、資券與月營收</div>
               </button>
               <button type="button" class="node-card src" data-id="tdcc">
                 <div class="node-title">TDCC / 神秘金字塔 <span class="node-tag">週集保</span></div>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-30 00:08 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-30 23:25 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -787,14 +787,14 @@
           out: "策略一／二／三之價格、乖離與大盤濾網基準。"
         },
         fubon: {
-          kicker: "LAYER 1 ・ 券商分點",
-          title: "富邦 e點通 / MoneyDJ",
-          summary: "取得券商分點進出排行、三大法人連買賣與融資融券餘額／券資比。",
-          code: "src/collector.py / run_elite_broker_radar.py",
+          kicker: "LAYER 1 ・ 券商分點（6 鏡像自動容錯）",
+          title: "MoneyDJ 多鏡像容錯池",
+          summary: "以 6 個同源 MoneyDJ/Sysjust 鏡像站（國泰/統一/凱基/康和/群益/元富）自動輪替取得券商分點、三大法人、資券與月營收；遇 HTTP 410/403 或 DNS 失敗即時熔斷切換，並記住當次健康偏好鏡像。",
+          code: "src/collector.py (fetch_moneydj_get) / run_elite_broker_radar.py",
           when: "平日 21:45 盤後與週報精選驗證階段",
-          in: "zgb0.djhtm（金額／張數模式）、三大法人、融資融券",
-          rule: "內建排行雜訊過濾、買賣純度計算、隔日沖標記與 5D 資券訊號分類。",
-          out: "策略一分點雷達與策略三神算反向選股。"
+          in: "zco / zco0 / zcl / zcn / zch / zgb0（排除不支援全端點之站點）",
+          rule: "遇 410/403 立即熔斷切換；遇逾時或內容驗證失敗重試後切換下一鏡像，避免單一券商站點下線導致全盤斷線。",
+          out: "策略一分點雷達、策略三神算反向選股與中鼎盤後資券雷達。"
         },
         tdcc: {
           kicker: "LAYER 1 ・ 週度集保",

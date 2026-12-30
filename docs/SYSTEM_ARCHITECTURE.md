@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-30 00:08 (UTC+8)**（對應主線 `72db52a` + `TWSE t13sa710` 大筆借券透視 + `gemini-2.5-flash` 模型修復 + 紅隊體檢 P0/P1/P2 全量修復與 Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-30 23:25 (UTC+8)**（對應主線 `8a0324c` + MoneyDJ 6 鏡像自動容錯池取代永久下線之富邦 `410` 站點 + `TWSE t13sa710` 大筆借券透視 + `gemini-2.5-flash` 模型修復 + Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -12,7 +12,7 @@
 flowchart TD
     subgraph L1["第一層：外部資料來源與私密持倉"]
         S1["TWSE / TPEx 官方API (收盤/MI_INDEX/0050/SBL)"]
-        S2["富邦 e點通 / MoneyDJ (券商分點 zgb0/法人/資券)"]
+        S2["MoneyDJ 多鏡像容錯池 (6站自動切換：分點 zco/zgb0、法人、資券)"]
         S3["TDCC 集保 / 神秘金字塔 (股權分散15級距)"]
         S4["證交所 publicForm API (上市櫃現增 SPO)"]
         S5["etfinfo.tw 成分股快照 (21檔 ETF 雙軌比對)"]

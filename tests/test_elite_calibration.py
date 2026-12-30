@@ -1097,12 +1097,12 @@ class TestEliteCalibration(unittest.TestCase):
                     raise RuntimeError("TPEx down")
                 r = MagicMock(status_code=200)
                 if "3529" in url:
-                    r.content = "<div>3529 力旺主力進出</div>".encode("big5")
+                    r.content = ("<div>3529 力旺主力進出</div>" + (" " * 220)).encode("big5")
                 else:
-                    r.content = "<div>6770 力積電主力進出</div>".encode("big5")
+                    r.content = ("<div>6770 力積電主力進出</div>" + (" " * 220)).encode("big5")
                 return r
 
-            with patch("src.stock_resolver.requests.get", side_effect=_fake_get):
+            with patch("src.stock_resolver.requests.get", side_effect=_fake_get), patch("src.collector.requests.get", side_effect=_fake_get):
                 sr.refresh_from_official()
                 self.assertEqual(sr.code_to_name.get("3293"), "鈊象")
                 self.assertEqual(sr._probe_moneydj_name("3529"), "力旺")
@@ -3411,6 +3411,57 @@ class TestEliteCalibration(unittest.TestCase):
         self.assertIn("合計賣超 500 張", fb_md)
         html_out = rep.build_dashboard_html(fb_m, fb_md, mode="daily", ai_source_label="local")
         self.assertIn("合計 <b>483 張</b>", html_out)
+
+    def test_moneydj_multi_mirror_failover_and_circuit_breaker(self) -> None:
+        """驗證 MoneyDJ 6 鏡像池遇 410 熔斷、連線異常自動切換並記憶偏好鏡像，且 5 支程式碼無硬編碼已下線網址。"""
+        from unittest.mock import MagicMock, patch
+        import requests as _req
+        import src.collector as _col
+
+        called_urls = []
+
+        def fake_get(url, headers=None, timeout=15):
+            called_urls.append(url)
+            if _col.MONEYDJ_MIRRORS[0] in url:
+                m = MagicMock()
+                m.status_code = 410
+                m.content = b""
+                return m
+            if _col.MONEYDJ_MIRRORS[1] in url:
+                raise _req.ConnectionError("mock mirror timeout/reset")
+            m = MagicMock()
+            m.status_code = 200
+            m.content = b"<html>" + (b"x" * 300) + b"</html>"
+            return m
+
+        _col.reset_moneydj_mirror_state()
+        try:
+            with patch("src.collector.requests.get", side_effect=fake_get), patch("src.collector.time.sleep"):
+                r1 = _col.fetch_moneydj_get("/z/zc/zco/zco_9933_1.djhtm")
+                self.assertIsNotNone(r1)
+                self.assertEqual(r1.status_code, 200)
+                self.assertIn(_col.MONEYDJ_MIRRORS[0], _col._DEAD_MONEYDJ_MIRRORS)
+                self.assertEqual(_col._PREFERRED_MONEYDJ_MIRROR, _col.MONEYDJ_MIRRORS[2])
+
+                called_urls.clear()
+                r2 = _col.fetch_moneydj_get("/z/zc/zcl/zcl.djhtm?a=9933")
+                self.assertIsNotNone(r2)
+                self.assertEqual(r2.status_code, 200)
+                self.assertEqual(len(called_urls), 1)
+                self.assertIn(_col.MONEYDJ_MIRRORS[2], called_urls[0])
+        finally:
+            _col.reset_moneydj_mirror_state()
+
+        # Verify no retired hardcoded fubon-ebrokerdj URL remains in the 5 upgraded files
+        for rel in (
+            "src/collector.py",
+            "run_elite_broker_radar.py",
+            "run_ctci_postmarket_radar.py",
+            "src/stock_resolver.py",
+            "src/reporter.py",
+        ):
+            src_txt = Path(rel).read_text(encoding="utf-8")
+            self.assertNotIn("https://fubon-ebrokerdj.fbs.com.tw", src_txt, f"Hardcoded retired URL found in {rel}")
 
 
 if __name__ == "__main__":

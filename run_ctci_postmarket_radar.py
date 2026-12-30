@@ -26,7 +26,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from src.cb_tracker import evaluate_cb_context
-from src.collector import _clean_number, fetch_historical_range_brokers, roc_to_iso
+from src.collector import _clean_number, fetch_historical_range_brokers, fetch_moneydj_get, roc_to_iso
 from src.line_notifier import send_line_flex, send_line_push
 
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
@@ -152,9 +152,9 @@ def fetch_ctci_price_snapshot() -> Dict[str, Any]:
 
 def fetch_ctci_margin_5d() -> Dict[str, Any]:
     """Fetch latest 5 trading days of margin/short-repay (`券償`) data for 9933."""
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcn/zcn.djhtm?a={STOCK_ID}"
-    r = requests.get(url, headers=HEADERS, timeout=15)
-    r.raise_for_status()
+    r = fetch_moneydj_get(f"/z/zc/zcn/zcn.djhtm?a={STOCK_ID}", headers=HEADERS, timeout=15)
+    if r is None:
+        raise RuntimeError("無法取得 9933 資券表（所有 MoneyDJ 鏡像站皆失敗）")
     r.encoding = "big5"
     soup = BeautifulSoup(r.text, "html.parser")
 

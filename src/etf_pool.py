@@ -52,6 +52,12 @@ FALLBACK_MEGA_CAP_IDS = [
     "2330", "2454", "2317", "2308", "3711", "1303", "2891", "2881", "2303", "3037",
     "2882", "3017", "2887", "2345", "2885", "2382", "2412", "2884", "2327", "2886",
 ]
+FALLBACK_MEGA_CAP_NAMES: Dict[str, str] = {
+    "2330": "台積電", "2454": "聯發科", "2317": "鴻海", "2308": "台達電", "3711": "日月光投控",
+    "1303": "南亞", "2891": "中信金", "2881": "富邦金", "2303": "聯電", "3037": "欣興",
+    "2882": "國泰金", "3017": "奇鋐", "2887": "台新金", "2345": "智邦", "2885": "元大金",
+    "2382": "廣達", "2412": "中華電", "2884": "玉山金", "2327": "國巨", "2886": "兆豐金",
+}
 _STOCK_CODE_RE = re.compile(r"^[1-9]\d{3}$")
 _TW_TZ = timezone(timedelta(hours=8))
 
@@ -178,6 +184,50 @@ def load_mega_cap_exclusions(
         return set(FALLBACK_MEGA_CAP_IDS[:top_n])
     ranked = sorted(items, key=lambda x: float(x.get("weight", 0.0)), reverse=True)
     return {str(it["stock_id"]).strip() for it in ranked[:top_n]}
+
+
+def load_mega_cap_stocks(
+    db: ChipDatabase,
+    top_n: int = 20,
+    force_refresh: bool = False,
+) -> Dict[str, Dict[str, Any]]:
+    """載入台灣 50 前 top_n 大權值股供 52 週集保生命週期雷達獨立掃描（不汙染小股本 B1 嚴選與回測池）。"""
+    if top_n <= 0:
+        return {}
+    now_tw = datetime.now(_TW_TZ)
+    month_str = now_tw.strftime("%Y-%m")
+    items = None if force_refresh else db.get_etf_constituents_cache("0050", month_str)
+    if items is None:
+        items = _fetch_etf_from_etfinfo("0050")
+        if items and len(items) >= 40 and not any(str(it.get("stock_id") or "").strip() == "0050" for it in items):
+            db.save_etf_constituents_cache("0050", month_str, items, snapshot_date=now_tw.strftime("%Y-%m-%d"))
+        else:
+            prev_m = _prev_month_str(now_tw)
+            items = db.get_etf_constituents_cache("0050", prev_m)
+    out: Dict[str, Dict[str, Any]] = {}
+    if not items:
+        for sid in FALLBACK_MEGA_CAP_IDS[:top_n]:
+            out[sid] = {
+                "stock_id": sid,
+                "stock_name": FALLBACK_MEGA_CAP_NAMES.get(sid, sid),
+                "etfs": [{"code": "0050", "name": "台灣50權值", "weight": 0.0}],
+                "total_etf_weight": 0.0,
+                "is_mega_cap": True,
+            }
+        return out
+    ranked = sorted(items, key=lambda x: float(x.get("weight", 0.0)), reverse=True)
+    for it in ranked[:top_n]:
+        sid = str(it["stock_id"]).strip()
+        w = round(float(it.get("weight", 0.0) or 0.0), 2)
+        name = str(it.get("stock_name") or FALLBACK_MEGA_CAP_NAMES.get(sid, sid)).strip()
+        out[sid] = {
+            "stock_id": sid,
+            "stock_name": name,
+            "etfs": [{"code": "0050", "name": "台灣50權值", "weight": w}],
+            "total_etf_weight": w,
+            "is_mega_cap": True,
+        }
+    return out
 
 
 def load_etf_universe(

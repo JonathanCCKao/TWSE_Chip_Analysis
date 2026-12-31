@@ -498,7 +498,7 @@ def check_radar_and_html_semantic_truth(
         vis = _html_mod.unescape(re.sub(r"<[^>]+>", " ", raw_html[:body_end] if body_end > 0 else raw_html))
         if re.search(r"(\+-|-\+)\d", vis):
             errs.append(f"[Gate 6] {sid} HTML 出現雙重正負號（+- / -+）")
-        if re.search(r"賣超\s+-\d", vis):
+        if re.search(r"(?<!買)賣超\s+-\d", vis):
             errs.append(f"[Gate 6] {sid} HTML 出現雙重負號「賣超 -」")
         if re.search(r"再度連賣[^。！\n]{0,30}今日\s*\+[1-9]", vis):
             errs.append(f"[Gate 6] {sid} HTML 出現「再度連賣」與「今日 +」矛盾")

@@ -3588,6 +3588,204 @@ class TestEliteCalibration(unittest.TestCase):
         blk = _build_stock_block({"stock_id": "2618", "name": "長榮航", "is_range": True}, snap, evaluate_postmarket_stock_signal(snap))
         self.assertIn("🔁箱型 42.00~48.50(位階92%)｜🔴上緣獲利區", json.dumps(blk, ensure_ascii=False))
 
+    def test_tdcc_52w_lifecycle_all_stages_and_db_isolation(self) -> None:
+        from src.db import ChipDatabase
+        from src.tdcc_protection import evaluate_tdcc_52w_lifecycle
+
+        def _mk_dates(n: int = 52):
+            base = datetime.date(2025, 12, 26)
+            return [(base + datetime.timedelta(days=7 * i)).isoformat() for i in range(n)]
+
+        dates = _mk_dates(52)
+
+        # 1) stealth_accumulation (modeled on 1303 2026-04: >400 high & rising, holders falling, price flat/low-mid of 52W range)
+        h_acc = []
+        for i, d in enumerate(dates):
+            o4 = 74.0 + i * 0.08 if i < 40 else 77.2 + (i - 40) * 0.22
+            hd = 180000 - i * 300 if i < 40 else 168000 - (i - 40) * 900
+            if i < 10:
+                pr = 96.0 - i * 1.0  # earlier 52W high at 96 so current ~88 sits mid-range
+            elif i < 40:
+                pr = 82.0 + (i % 6) * 0.6
+            else:
+                pr = 84.0 + (i - 40) * 0.4
+            h_acc.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_acc = evaluate_tdcc_52w_lifecycle(h_acc)
+        self.assertTrue(r_acc["available"])
+        self.assertEqual(r_acc["lifecycle_code"], "stealth_accumulation")
+        self.assertFalse(r_acc["is_top_divergence"])
+
+        # 2) locked_markup (price surging >+20%, >400 holds near peak, holders flat)
+        h_mark = []
+        for i, d in enumerate(dates):
+            o4 = 72.0 + i * 0.15 if i < 40 else 78.0 + (i - 40) * 0.05
+            hd = 160000 - i * 100
+            pr = 90.0 if i < 40 else 90.0 + (i - 40) * 3.2
+            h_mark.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_mark = evaluate_tdcc_52w_lifecycle(h_mark)
+        self.assertEqual(r_mark["lifecycle_code"], "locked_markup")
+
+        # 3) top_divergence (modeled on 2308 2026-05: price high, >400 dropping, holders exploding)
+        h_div = []
+        for i, d in enumerate(dates):
+            o4 = 83.0 - (0.0 if i < 40 else (i - 40) * 0.25)
+            hd = 100000 if i < 40 else 100000 + (i - 40) * 3500
+            pr = 1200.0 + i * 18.0
+            h_div.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_div = evaluate_tdcc_52w_lifecycle(h_div)
+        self.assertEqual(r_div["lifecycle_code"], "top_divergence")
+        self.assertTrue(r_div["is_top_divergence"])
+        self.assertIn("52W高檔背離", r_div["line_alert_text"])
+
+        # 4) bear_distribution (>400 stuck low, holders elevated/rising)
+        h_bear = []
+        for i, d in enumerate(dates):
+            o4 = 84.0 - i * 0.2
+            hd = 90000 + i * 1200
+            pr = 1500.0 - i * 12.0
+            h_bear.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_bear = evaluate_tdcc_52w_lifecycle(h_bear)
+        self.assertEqual(r_bear["lifecycle_code"], "bear_distribution")
+
+        # 5) neutral with o400_4w_softening (modeled on 6782: 12W positive, 4W <= -0.8%, NO false top_divergence)
+        h_soft = []
+        for i, d in enumerate(dates):
+            if i < 40:
+                o4 = 60.0
+            elif i < 48:
+                o4 = 60.0 + (i - 39) * 0.45  # peaks +3.6%
+            else:
+                o4 = 63.6 - (i - 47) * 0.28  # 4W pulls back -1.12%, 12W still +2.48%
+            hd = 50000 - i * 10
+            pr = 300.0 + i * 0.8
+            h_soft.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_soft = evaluate_tdcc_52w_lifecycle(h_soft)
+        self.assertEqual(r_soft["lifecycle_code"], "neutral")
+        self.assertFalse(r_soft["is_top_divergence"])
+        self.assertTrue(r_soft["o400_4w_softening"])
+        self.assertIn("鬆動", r_soft["early_warning"])
+
+        # 6) DB 52W isolation: 26 older price_table-only + 26 full 15-tier rows
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            db = ChipDatabase(str(Path(td) / "test.db"))
+            recs = []
+            for i, d in enumerate(dates):
+                if i < 26:
+                    recs.append({
+                        "stock_id": "1303", "week_date": d,
+                        "over_200_ratio": 0.0, "under_10_ratio": 0.0,
+                        "over_400_ratio": 75.0 + i * 0.05, "over_1000_ratio": 60.0,
+                        "total_holders": 180000 - i * 100, "over_400_count": 420,
+                        "close_price": 85.0 + i * 0.2, "tiers_json": "",
+                    })
+                else:
+                    recs.append({
+                        "stock_id": "1303", "week_date": d,
+                        "over_200_ratio": 85.0, "under_10_ratio": 9.5,
+                        "over_400_ratio": 78.0 + (i - 26) * 0.05, "over_1000_ratio": 62.0,
+                        "total_holders": 170000 - (i - 26) * 200, "over_400_count": 430,
+                        "close_price": 95.0 + (i - 26) * 0.5,
+                        "tiers_json": json.dumps({"pct": [3.0] * 10 + [7.0] + [12.0] * 4}),
+                    })
+            db.save_tdcc_weekly_batch(recs)
+            def_rows = db.get_tdcc_weekly_history("1303", limit=56)
+            all_rows = db.get_tdcc_weekly_history("1303", limit=56, include_52w_only=True)
+            self.assertEqual(len(def_rows), 26)
+            self.assertTrue(all(float(r["over_200_ratio"]) > 0 for r in def_rows))
+            self.assertEqual(len(all_rows), 52)
+
+    def test_tdcc_52w_dual_view_html_line_and_wave_pre_pattern(self) -> None:
+        from src.reporter import ChipReporter
+        from src.stock_detail_page import generate_fubon_style_detail_page
+        from src.wave_forensics import _analyze_pre_wave_tdcc, save_wave_forensics_report, summarize_monthly_wave_learnings
+        from run_postmarket_radar import _build_stock_block, _validate_flex_no_empty_text, evaluate_postmarket_stock_signal
+
+        base = datetime.date(2025, 12, 26)
+        dates = [(base + datetime.timedelta(days=7 * i)).isoformat() for i in range(40)]
+        o4s = [75.0 + i * 0.1 for i in range(40)]
+        ths = [150000 - i * 400 for i in range(40)]
+        prs = [100.0 + i * 0.3 for i in range(40)]
+
+        # 1) Reporter dual-view HTML
+        disp = {
+            "date": dates[-1],
+            "over_200_ratio": 85.0, "over_200_diff": 0.4, "over_200_count": 500, "over_200_count_diff": 2,
+            "under_10_ratio": 9.0, "under_10_diff": -0.3, "under_10_count": 10000, "under_10_count_diff": -50,
+            "trend_chart": {
+                "dates": dates[-26:], "over_200_pct": [85.0] * 26, "under_10_pct": [9.0] * 26,
+                "prices": prs[-26:], "over_200_cnt": [500] * 26, "under_10_cnt": [10000] * 26,
+                "tiers_pct": [[0.9] * 10 + [6.0, 5.0, 5.0, 5.0, 70.0]] * 26,
+                "total_holders": ths[-26:], "over_400_cnt": [300] * 26, "count_is_estimated": [False] * 26,
+            },
+            "trend_chart_52w": {
+                "dates": dates, "over_400_pct": o4s, "over_1000_pct": [60.0] * 40,
+                "total_holders": ths, "over_400_cnt": [300] * 40, "prices": prs,
+            },
+        }
+        rep = ChipReporter(key_path="", ai_policy="local")
+        sec = rep._build_dispersion_section("1303", disp)
+        self.assertIn("52 週全景", sec)
+        self.assertIn("近 26 週 15 級距細檢", sec)
+        self.assertIn("52 週集保生命週期", sec)
+
+        # 2) Detail page dual-view HTML
+        hist_52 = [
+            {"week_date": dates[i], "over_400_ratio": o4s[i], "total_holders": ths[i], "close_price": prs[i]}
+            for i in range(40)
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            p = generate_fubon_style_detail_page(
+                "1303", "南亞", [], hist_52[-12:], pd.DataFrame(), Path(td), "weekly.html", hist_52w=hist_52
+            )
+            txt = p.read_text(encoding="utf-8")
+            self.assertIn("view-52w", txt)
+            self.assertIn("view-26w", txt)
+            self.assertIn("RAW52", txt)
+
+        # 3) Postmarket LINE red alert ONLY when is_top_divergence=True
+        snap_ok = {"stock_id": "2308", "stock_name": "台達電", "close": 1100.0, "pct": 1.0,
+                   "tdcc_lifecycle": {"is_top_divergence": False, "line_alert_text": ""}}
+        blk_ok = _build_stock_block({"stock_id": "2308", "name": "台達電"}, snap_ok, evaluate_postmarket_stock_signal(snap_ok))
+        self.assertNotIn("52W高檔背離", json.dumps(blk_ok, ensure_ascii=False))
+        self.assertEqual(_validate_flex_no_empty_text(blk_ok), [])
+
+        snap_div = {"stock_id": "2308", "stock_name": "台達電", "close": 2100.0, "pct": -2.5,
+                    "tdcc_lifecycle": {"is_top_divergence": True, "line_alert_text": "🚨 52W高檔背離：>400張12W -1.6%・股東數+31%，防主力倒貨"}}
+        blk_div = _build_stock_block({"stock_id": "2308", "name": "台達電"}, snap_div, evaluate_postmarket_stock_signal(snap_div))
+        self.assertIn("52W高檔背離", json.dumps(blk_div, ensure_ascii=False))
+        self.assertEqual(_validate_flex_no_empty_text(blk_div), [])
+
+        # 4) Wave forensics zero-lookahead pre-wave TDCC & monthly pillar precision stats
+        hist_wave = []
+        for i, d in enumerate(dates):
+            if i < 25:
+                o4, hd, pr = 70.0 + i * 0.16, 160000 - i * 800, 100.0 + (i % 4) * 0.5
+            else:
+                # Future after wave_start_date: intentionally flipped to top divergence to prove zero lookahead!
+                o4, hd, pr = 74.0 - (i - 24) * 0.4, 140000 + (i - 24) * 4000, 100.0 + (i - 24) * 10.0
+            hist_wave.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+
+        pre_res = _analyze_pre_wave_tdcc(hist_wave, dates[24], "rally")
+        self.assertTrue(pre_res["available"])
+        self.assertEqual(pre_res["pre_week_date"], dates[24])
+        self.assertEqual(pre_res["pre_stage_code"], "stealth_accumulation")
+        self.assertTrue(pre_res["hit_expected"])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf_rep = {
+                "generated_at": "2027-01-01 00:55",
+                "ref_date": dates[30],
+                "rallies": [{"stock_id": "1303", "stock_name": "南亞", "driver_tags": ["🐟潛伏吸籌"], "tdcc_pre_wave": pre_res}],
+                "selloffs": [],
+                "broker_proposals": [],
+            }
+            save_wave_forensics_report(wf_rep, "20270101", out_dir=root / "reports" / "wave_forensics")
+            pillar = summarize_monthly_wave_learnings(root=root)
+            self.assertEqual(pillar["tdcc_pattern_stats"]["rally_eval"], 1)
+            self.assertEqual(pillar["tdcc_pattern_stats"]["rally_hits"], 1)
+            self.assertEqual(pillar["tdcc_pattern_stats"]["rally_hit_rate_pct"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

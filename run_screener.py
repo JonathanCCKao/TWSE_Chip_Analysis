@@ -14,7 +14,7 @@ if sys.platform == "win32":
             _stream.reconfigure(encoding="utf-8")
 
 from src.db import ChipDatabase
-from src.etf_pool import load_etf_universe
+from src.etf_pool import load_etf_universe, load_mega_cap_stocks
 from src.screener import (
     sync_tdcc_history,
     fetch_batch_ohlcv,
@@ -22,6 +22,7 @@ from src.screener import (
     screen_potential_stocks,
     screen_floor_rebound_alerts,
     screen_overheated_pullback_watch,
+    screen_52w_tdcc_lifecycle,
     select_steady_low_price_picks,
     enrich_top_candidates_with_brokers,
     summarize_hot_industries,
@@ -364,7 +365,7 @@ def _render_wave_forensics_section(wave_forensics: Dict[str, Any] = None) -> str
 
     def _render_rows(items: List[Dict[str, Any]], is_rally: bool) -> str:
         if not items:
-            return '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:12px;">本週無符合門檻之標的</td></tr>'
+            return '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:12px;">本週無符合門檻之標的</td></tr>'
         ret_col = "#dc2626" if is_rally else "#16a34a"
         rows = []
         for it in items:
@@ -378,11 +379,22 @@ def _render_wave_forensics_section(wave_forensics: Dict[str, Any] = None) -> str
                 f'<span style="color:#0f766e;font-weight:700;">💡 建議追蹤 {len(props)} 家</span>'
                 if props else '<span style="color:#94a3b8;">—</span>'
             )
+            tpw = it.get("tdcc_pre_wave") or {}
+            if tpw.get("available"):
+                t_tag = html.escape(str(tpw.get("lead_tag") or "—"))
+                o12 = tpw.get("pre_o400_12w")
+                h12 = tpw.get("pre_holders_12w_pct")
+                t_col = "#0f766e" if (is_rally and tpw.get("hit_expected")) else ("#b91c1c" if (not is_rally and tpw.get("hit_expected")) else "#64748b")
+                sub_t = f"起波前 >400張12W {o12:+.2f}% / 股東{h12:+.1f}%" if (o12 is not None and h12 is not None) else ""
+                tdcc_cell = f'<td style="font-size:0.78rem;"><div style="font-weight:700;color:{t_col};">{t_tag}</div><div style="font-size:0.71rem;color:#64748b;">{sub_t}</div></td>'
+            else:
+                tdcc_cell = '<td style="font-size:0.78rem;color:#94a3b8;">—</td>'
             rows.append(
                 f"<tr>"
                 f"<td>{_stock_link(sid, sname)}<div style='font-size:0.75rem;color:#64748b;'>{it.get('wave_start_date','')}~{it.get('wave_end_date','')}</div></td>"
                 f"<td style='text-align:right;font-weight:800;color:{ret_col};'>{ret:+.1f}%<div style='font-size:0.74rem;color:#64748b;'>{w_days}日波段</div></td>"
                 f"<td><div style='font-size:0.8rem;font-weight:700;color:#1e293b;'>{pat}</div><div style='font-size:0.74rem;margin-top:2px;'>{prop_txt}</div></td>"
+                f"{tdcc_cell}"
                 f"<td style='font-size:0.78rem;'>{_fmt_brokers(it.get('pioneer_brokers') or [])}</td>"
                 f"<td style='font-size:0.78rem;'>{_fmt_brokers(it.get('persistent_brokers') or [])}</td>"
                 f"</tr>"
@@ -391,22 +403,95 @@ def _render_wave_forensics_section(wave_forensics: Dict[str, Any] = None) -> str
 
     return f"""
     <div class="card" style="border-color:#c7d2fe;background:#f8faff;">
-        <div class="card-title" style="color:#312e81;">📚 本週大波段主力覆盤（大漲 Top 3 ✕ 大跌 Top 3｜學習大戶操作模式）</div>
+        <div class="card-title" style="color:#312e81;">📚 本週大波段主力覆盤（大漲 Top 3 ✕ 大跌 Top 3｜學習大戶操作模式與集保前兆）</div>
         <div style="font-size:0.82rem;color:#64748b;margin:-6px 0 12px 0;">
-            自動抓取本週 20D/10D/5D 持續大漲與大跌標的，回溯「發動前先知分點（⭐）✕ 波段中持續操盤主力（純度≥65%）」；提案將於每月全專案健檢匯總供審核（<strong>不會自動改寫追蹤清單</strong>）。
+            自動抓取本週 20D/10D/5D 持續大漲與大跌標的（含前 20 大權值股），零未來函數回溯「<strong>起波前集保前兆（>400張%×股東數×位階）</strong> ✕ 發動前先知分點（⭐）✕ 波段持續主力（純度≥65%）」；提案將於每月全專案健檢第 6 柱匯總高預測率模式與候選分點供審核（<strong>不會自動改寫追蹤清單</strong>）。
         </div>
-        <div style="font-weight:800;color:#b91c1c;font-size:0.9rem;margin:8px 0 6px;">🔴 持續大漲 Top {len(rallies)}（拆解誰在拉抬）</div>
+        <div style="font-weight:800;color:#b91c1c;font-size:0.9rem;margin:8px 0 6px;">🔴 持續大漲 Top {len(rallies)}（拆解誰在拉抬與起漲前兆）</div>
         <div class="table-wrap" style="margin-bottom:14px;">
             <table>
-                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段漲幅</th><th>驅動模式歸因</th><th>起漲前先知</th><th>波段持續主力</th></tr></thead>
+                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段漲幅</th><th>驅動模式歸因</th><th>起漲前集保前兆</th><th>起漲前先知</th><th>波段持續主力</th></tr></thead>
                 <tbody>{_render_rows(rallies, True)}</tbody>
             </table>
         </div>
-        <div style="font-weight:800;color:#15803d;font-size:0.9rem;margin:8px 0 6px;">🟢 持續大跌 Top {len(selloffs)}（拆解誰在倒貨）</div>
+        <div style="font-weight:800;color:#15803d;font-size:0.9rem;margin:8px 0 6px;">🟢 持續大跌 Top {len(selloffs)}（拆解誰在倒貨與起跌前兆）</div>
         <div class="table-wrap">
             <table>
-                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段跌幅</th><th>驅動模式歸因</th><th>起跌前先跑</th><th>波段持續賣方</th></tr></thead>
+                <thead><tr><th>標的 / 波段區間</th><th style="text-align:right;">波段跌幅</th><th>驅動模式歸因</th><th>起跌前集保前兆</th><th>起跌前先跑</th><th>波段持續賣方</th></tr></thead>
                 <tbody>{_render_rows(selloffs, False)}</tbody>
+            </table>
+        </div>
+    </div>
+    """
+
+
+def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
+    """Render the dedicated '🔭 52 週集保生命週期雙榜（潛伏吸籌剪刀差 × 高檔背離逃命警戒）' card."""
+    lc = lifecycle_scan or {}
+    acc_list = lc.get("accumulation_list") or []
+    div_list = lc.get("divergence_list") or []
+    sc = lc.get("stage_counts") or {}
+    if not lc and not acc_list and not div_list:
+        return ""
+
+    def _rows(items: List[Dict[str, Any]], is_acc: bool) -> str:
+        if not items:
+            empty_msg = "本週無完全符合 52W 潛伏吸籌剪刀差之標的" if is_acc else "本週無觸發 52W 高檔背離派發警戒之標的"
+            return f'<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">{empty_msg}</td></tr>'
+        out = ""
+        for idx, it in enumerate(items, 1):
+            mega_pill = (
+                ' <span class="etf-pill" style="background:#ede9fe;color:#6d28d9;border-color:#c4b5fd;">🏛️權值</span>'
+                if it.get("is_mega_cap") else ""
+            )
+            ind_pill = (
+                f' <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">{it["industry"]}</span>'
+                if it.get("industry") else ""
+            )
+            o_cls = "val-red" if float(it.get("o400_12w") or 0) >= 0 else "val-green"
+            h_cls = "val-green" if float(it.get("holders_12w_pct") or 0) <= 0 else "val-red"
+            p_cls = "val-red" if float(it.get("price_12w_pct") or 0) >= 0 else "val-green"
+            pill_bg = "#0f766e" if is_acc else "#b91c1c"
+            cap_val = float(it.get("cap_yi") or 0.0)
+            cap_txt = f"{cap_val:.1f}億" if cap_val > 0 else "—"
+            out += f"""
+            <tr>
+                <td><strong>#{idx}</strong></td>
+                <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{mega_pill}{ind_pill}<br><small style="color:#64748b;">股本 {cap_txt} ｜ {int(it.get('weeks_count') or 0)}W 真實資料</small></td>
+                <td style="text-align:right;"><strong>{it['price']}</strong><br><small class="{p_cls}">12W {float(it.get('price_12w_pct') or 0):+.1f}% ｜ 位階 {float(it.get('price_pos_52w') or 0):.0f}%</small></td>
+                <td style="text-align:right;" class="{o_cls}"><strong>{float(it.get('o400_now') or 0):.2f}%</strong><br><small style="color:#64748b;">12W {float(it.get('o400_12w') or 0):+.2f}% / 4W {float(it.get('o400_4w') or 0):+.2f}%</small></td>
+                <td style="text-align:right;"><strong>{float(it.get('o400_pos_52w') or 0):.0f}%</strong></td>
+                <td style="text-align:right;" class="{h_cls}"><strong>{int(it.get('holders_now') or 0):,}</strong><br><small style="color:#64748b;">12W {float(it.get('holders_12w_pct') or 0):+.1f}% / 4W {float(it.get('holders_4w_pct') or 0):+.1f}%</small></td>
+                <td style="text-align:center;"><span class="score-pill" style="background:{pill_bg};">{float(it.get('signal_score') or 0):.0f}</span></td>
+            </tr>
+            """
+        return out
+
+    return f"""
+    <div class="card" style="border-color:#93c5fd;background:#f8fbff;">
+        <div class="card-title" style="color:#1e3a8a;">🔭 52 週集保生命週期雙榜（🐟 潛伏吸籌剪刀差 × 🚨 高檔背離逃命警戒｜含台灣50前20大權值股）</div>
+        <div style="font-size:0.82rem;color:#475569;margin:-6px 0 10px 0;">
+            獨立掃描 <strong>{int(lc.get('scanned_count') or 0)} / {int(lc.get('total_universe') or 0)} 檔</strong>（ETF 成分股池＋前 20 大權值股，<strong>不汙染上方小股本 B1 嚴選與回測</strong>）；嚴格採真實 <strong>52 週 &gt;400張大戶% × 總股東人數 × 週收盤價</strong>（零估算斷層）。
+            <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;font-size:0.78rem;">
+                <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#6ee7b7;">🐟 潛伏吸籌 {sc.get('stealth_accumulation', 0)}</span>
+                <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🚀 高檔鎖碼 {sc.get('locked_markup', 0)}</span>
+                <span class="etf-pill" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;">🚨 高檔背離 {sc.get('top_divergence', 0)}</span>
+                <span class="etf-pill" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;">🧊 空頭派發 {sc.get('bear_distribution', 0)}</span>
+                <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">⚪ 中性整理 {sc.get('neutral', 0)}</span>
+            </div>
+        </div>
+        <div style="font-weight:800;color:#0f766e;font-size:0.9rem;margin:8px 0 6px;">🐟 潛伏吸籌剪刀差榜（Top {len(acc_list)} / 共 {int(lc.get('accumulation_total') or len(acc_list))} 檔）— &gt;400張站52W高位 × 人數續降 × 股價未過熱</div>
+        <div class="table-wrap" style="margin-bottom:14px;">
+            <table>
+                <thead><tr><th>名次</th><th>標的 / 屬性</th><th style="text-align:right;">現價 / 12W位階</th><th style="text-align:right;">&gt;400張大戶%</th><th style="text-align:right;">52W分位</th><th style="text-align:right;">總股東人數</th><th style="text-align:center;">訊號強度</th></tr></thead>
+                <tbody>{_rows(acc_list, True)}</tbody>
+            </table>
+        </div>
+        <div style="font-weight:800;color:#b91c1c;font-size:0.9rem;margin:8px 0 6px;">🚨 高檔背離逃命警戒榜（Top {len(div_list)} / 共 {int(lc.get('divergence_total') or len(div_list))} 檔）— 股價相對高檔 × 大戶倒貨 × 散戶暴增</div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>名次</th><th>標的 / 屬性</th><th style="text-align:right;">現價 / 12W位階</th><th style="text-align:right;">&gt;400張大戶%</th><th style="text-align:right;">52W分位</th><th style="text-align:right;">總股東人數</th><th style="text-align:center;">警戒強度</th></tr></thead>
+                <tbody>{_rows(div_list, False)}</tbody>
             </table>
         </div>
     </div>
@@ -427,6 +512,7 @@ def generate_screener_html(
     overheated_list: List[Dict[str, Any]] = None,
     wave_forensics: Dict[str, Any] = None,
     steady_list: List[Dict[str, Any]] = None,
+    lifecycle_scan: Dict[str, Any] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr.get("available") is False:
@@ -737,6 +823,8 @@ def generate_screener_html(
         </div>
     </div>
 
+    {_render_52w_lifecycle_section(lifecycle_scan)}
+
     {_render_wave_forensics_section(wave_forensics)}
 
     <div class="card">
@@ -765,7 +853,7 @@ def generate_screener_html(
                 <a href="https://www.etfinfo.tw/etf/00981A" target="_blank">00981A 主動統一台股增長</a>
             </li>
             <li><strong>集保股權分散表（最新週大戶／散戶比例）</strong>：<a href="https://www.tdcc.com.tw/portal/zh/smWeb/qryStock" target="_blank">臺灣集中保管結算所 (TDCC) 集保戶股權分散表</a> 暨 <a href="https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5" target="_blank">TDCC 開放資料 CSV</a></li>
-            <li><strong>近 26 週歷史集保趨勢（策略回測用）</strong>：<a href="https://norway.twsthr.info/StockHolders.aspx" target="_blank">台灣股市資訊網（神秘金字塔）集保股權分散歷程</a></li>
+            <li><strong>近 26 週 15 級距 ＆ 52 週全景集保趨勢（生命週期雷達與策略回測用）</strong>：<a href="https://norway.twsthr.info/StockHolders.aspx" target="_blank">台灣股市資訊網（神秘金字塔）集保股權分散歷程</a>（52 週全景嚴格採用 <code>&gt;400張% × 總股東人數 × 週收盤價</code> 真實歷史，零估算斷層）</li>
             <li><strong>當日沖銷交易統計（真實當沖比）</strong>：<a href="https://www.twse.com.tw/zh/trading/day-trade/twtb4u.html" target="_blank">臺灣證券交易所 TWTB4U</a> 暨 <a href="https://finmindtrade.com/" target="_blank">FinMind 台股開放資料 (TaiwanStockDayTrading)</a></li>
             <li><strong>日線歷史股價與成交量</strong>：<a href="https://finance.yahoo.com/" target="_blank">Yahoo Finance</a></li>
         </ul>
@@ -817,10 +905,13 @@ def main():
 
     db = ChipDatabase("data/chips.db")
     universe_info = load_etf_universe(db, force_refresh=args.refresh_etf)
+    mega_cap_stocks = load_mega_cap_stocks(db, top_n=20, force_refresh=args.refresh_etf)
     stock_ids = sorted(universe_info["stocks"].keys())
+    lifecycle_universe = {**universe_info["stocks"], **mega_cap_stocks}
+    all_sync_ids = sorted(lifecycle_universe.keys())
 
-    tdcc_week = sync_tdcc_history(db, stock_ids)
-    ohlcv_map = fetch_batch_ohlcv(list(dict.fromkeys(stock_ids + ["0050"])))
+    tdcc_week = sync_tdcc_history(db, all_sync_ids, min_weeks=40)
+    ohlcv_map = fetch_batch_ohlcv(list(dict.fromkeys(all_sync_ids + ["0050"])))
     rev_map = fetch_batch_monthly_revenue()
     cap_map = fetch_paid_in_capital_map()
     ref_trade_date = fetch_latest_trade_date()
@@ -860,7 +951,14 @@ def main():
     floor_alerts = screen_floor_rebound_alerts(
         db, universe_info["stocks"], ohlcv_map, ref_trade_date=ref_trade_date
     )
-    wave_movers = select_big_wave_movers(universe_info["stocks"], ohlcv_map, top_k=3)
+    lifecycle_scan = screen_52w_tdcc_lifecycle(
+        db, lifecycle_universe, ohlcv_map, cap_map=cap_map, rev_map=rev_map, top_n=15
+    )
+    logger.info(
+        f"🔭 [52W Lifecycle] 已掃描 {lifecycle_scan['scanned_count']}/{lifecycle_scan['total_universe']} 檔（含前20大權值）"
+        f" | 🐟潛伏吸籌={lifecycle_scan['accumulation_total']} 檔 | 🚨高檔背離={lifecycle_scan['divergence_total']} 檔"
+    )
+    wave_movers = select_big_wave_movers(lifecycle_universe, ohlcv_map, top_k=3)
     wave_forensics = analyze_wave_movers(db, wave_movers, ref_date=tdcc_week or ref_trade_date or "")
     hot_industries = summarize_hot_industries(strict_list + watch_list[:20], top_k=4)
     history_health = update_and_check_screener_history(
@@ -885,6 +983,8 @@ def main():
         + steady_low_price_list[:8]
         + overheated_list[:10]
         + floor_alerts[:10]
+        + lifecycle_scan.get("accumulation_list", [])
+        + lifecycle_scan.get("divergence_list", [])
         + wave_forensics.get("rallies", [])
         + wave_forensics.get("selloffs", [])
     ):
@@ -902,6 +1002,7 @@ def main():
     ensure_15tier_detail(db, list(detail_stocks.keys()))
     for sid, dmeta in detail_stocks.items():
         hist_full = db.get_tdcc_weekly_history(sid, limit=30)
+        hist_52w = db.get_tdcc_weekly_history(sid, limit=56, include_52w_only=True)
         generate_fubon_style_detail_page(
             stock_id=sid,
             stock_name=dmeta["name"],
@@ -910,6 +1011,7 @@ def main():
             df_price=ohlcv_map.get(sid),
             out_dir=out_path.parent,
             back_report_name=out_path.name,
+            hist_52w=hist_52w,
         )
     logger.info(f"📱 [Detail Pages] 已產出 {len(detail_stocks)} 檔富邦風格大戶籌碼互動詳情頁")
 
@@ -927,6 +1029,7 @@ def main():
         overheated_list=overheated_list,
         wave_forensics=wave_forensics,
         steady_list=steady_low_price_list,
+        lifecycle_scan=lifecycle_scan,
     )
     picks_json = save_latest_screener_picks(
         tdcc_week or "最新",

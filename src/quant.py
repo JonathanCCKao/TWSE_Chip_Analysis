@@ -764,9 +764,14 @@ class QuantEngine:
             )
 
         if net_5d <= -10 or net_1d <= -10:
+            sell_detail = (
+                f"再度密集賣超 {abs(net_5d):,}張 (今日 {net_1d:+,}張)"
+                if net_5d < 0
+                else f"今日轉賣超 {abs(net_1d):,}張 (近5日累計 {net_5d:+,}張)"
+            )
             current_action_str = (
                 f"<span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日({r5_range})於 {p_range_str} "
-                f"再度密集賣超 {net_5d:+,}張 (今日 {net_1d:+,}張)，重現歷史高勝率賣頂訊號！</span>"
+                f"{sell_detail}，重現歷史高勝率賣頂訊號！</span>"
             )
         elif net_5d >= 10 or net_1d >= 10:
             current_action_str = (
@@ -2074,7 +2079,7 @@ class QuantEngine:
 
         # 7.75 大戶意圖與搭便車偵測（主力借資鎖倉 / 趁賣壓吃貨 / 高純度鎖碼）
         try:
-            from src.tdcc_protection import evaluate_tdcc_protection
+            from src.tdcc_protection import evaluate_tdcc_52w_lifecycle, evaluate_tdcc_protection
             from src.whale_intent import detect_whale_intent
 
             wm = analysis_result.get("windows_metrics", {}) or {}
@@ -2107,6 +2112,32 @@ class QuantEngine:
 
             tdcc_26w = self.db.get_tdcc_weekly_history(stock_id, limit=28) if hasattr(self.db, "get_tdcc_weekly_history") else []
             tdcc_diag = evaluate_tdcc_protection(tdcc_26w, ref_price=ref_price) if tdcc_26w else {}
+
+            # 52 週集保生命週期雷達（優先採 dispersion_data.trend_chart_52w 真實歷史，備援 SQLite 52W）
+            tc52_q = (dispersion_data or {}).get("trend_chart_52w") or {}
+            rows_52w_q: List[Dict[str, Any]] = []
+            d52_q = tc52_q.get("dates") or []
+            if d52_q:
+                o4_q = tc52_q.get("over_400_pct") or []
+                o1k_q = tc52_q.get("over_1000_pct") or []
+                th_q = tc52_q.get("total_holders") or []
+                o4c_q = tc52_q.get("over_400_cnt") or []
+                p_q = tc52_q.get("prices") or []
+                for idx52, dt52 in enumerate(d52_q):
+                    rows_52w_q.append({
+                        "week_date": str(dt52),
+                        "over_400_ratio": float(o4_q[idx52]) if idx52 < len(o4_q) and o4_q[idx52] is not None else 0.0,
+                        "over_1000_ratio": float(o1k_q[idx52]) if idx52 < len(o1k_q) and o1k_q[idx52] is not None else 0.0,
+                        "total_holders": int(th_q[idx52]) if idx52 < len(th_q) and th_q[idx52] else 0,
+                        "over_400_count": int(o4c_q[idx52]) if idx52 < len(o4c_q) and o4c_q[idx52] else 0,
+                        "close_price": float(p_q[idx52]) if idx52 < len(p_q) and p_q[idx52] else 0.0,
+                    })
+            elif hasattr(self.db, "get_tdcc_weekly_history"):
+                rows_52w_q = self.db.get_tdcc_weekly_history(stock_id, limit=56, include_52w_only=True)
+            tdcc_lc = evaluate_tdcc_52w_lifecycle(rows_52w_q, current_price=ref_price)
+            analysis_result["tdcc_52w_lifecycle"] = tdcc_lc
+            if tdcc_lc.get("is_top_divergence") and tdcc_lc.get("line_alert_text"):
+                analysis_result["macro_signals"].append(tdcc_lc["line_alert_text"])
             dt_tags = list((self.broker_tags or {}).get("day_traders") or [])
             wi_res = detect_whale_intent(
                 stock_id=stock_id,
@@ -2221,7 +2252,7 @@ class QuantEngine:
         inst_net = (analysis_result.get("institutional_summary") or {}).get("institutional_total_net", 0)
 
         if bull_news_cnt > 0 and (cert_selling or inst_net <= -500):
-            sellers_txt = f"1年認證賣頂高手（{'、'.join(cert_selling[:2])}）" if cert_selling else f"三大法人（淨賣超 {inst_net:+,} 張）"
+            sellers_txt = f"1年認證賣頂高手（{'、'.join(cert_selling[:2])}）" if cert_selling else f"三大法人（淨賣超 {abs(inst_net):,} 張）"
             return {
                 "tone": "warn",
                 "label": "⚠️ 利多出盡／主力逢高調節警訊",

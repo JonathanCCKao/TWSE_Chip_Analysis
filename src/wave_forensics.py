@@ -29,7 +29,7 @@ from src.collector import (
 from src.etf_pool import compute_etf_constituent_diffs
 from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
 from src.geo_broker import get_company_city, is_geo_broker
-from src.tdcc_protection import evaluate_tdcc_protection
+from src.tdcc_protection import evaluate_tdcc_52w_lifecycle, evaluate_tdcc_protection
 from src.whale_intent import detect_whale_intent
 
 TW_TZ = timezone(timedelta(hours=8))
@@ -215,6 +215,93 @@ def _classify_wave_pattern(
     return tags, " · ".join(tags[:3])
 
 
+def _analyze_pre_wave_tdcc(
+    hist_52w: List[Dict[str, Any]],
+    wave_start_date: str,
+    direction: str,
+) -> Dict[str, Any]:
+    """
+    Zero-lookahead pre-wave TDCC major-vs-retail-vs-price pattern detector.
+    Strictly slices `week_date <= wave_start_date` before running `evaluate_tdcc_52w_lifecycle`.
+    """
+    empty: Dict[str, Any] = {
+        "available": False,
+        "wave_start_date": str(wave_start_date or ""),
+        "pre_week_date": "",
+        "pre_stage_code": "unknown",
+        "pre_stage_badge": "—",
+        "pre_o400_4w": None,
+        "pre_o400_12w": None,
+        "pre_o400_pos_52w": None,
+        "pre_holders_4w_pct": None,
+        "pre_holders_12w_pct": None,
+        "pre_price_12w_pct": None,
+        "pre_price_pos_52w": None,
+        "now_stage_code": "unknown",
+        "now_stage_badge": "—",
+        "lead_tag": "—",
+        "hit_expected": False,
+    }
+    if not hist_52w:
+        return empty
+
+    now_lc = evaluate_tdcc_52w_lifecycle(hist_52w)
+    cutoff = str(wave_start_date or "").strip()
+    pre_hist = (
+        [h for h in hist_52w if str(h.get("week_date") or h.get("date") or "") <= cutoff]
+        if cutoff
+        else list(hist_52w)
+    )
+    pre_lc = evaluate_tdcc_52w_lifecycle(pre_hist)
+    if not pre_lc.get("available"):
+        out = dict(empty)
+        out["now_stage_code"] = str(now_lc.get("lifecycle_code") or "unknown")
+        out["now_stage_badge"] = str(now_lc.get("lifecycle_badge") or "—")
+        return out
+
+    code = str(pre_lc.get("lifecycle_code") or "neutral")
+    o4_4w = float(pre_lc.get("o400_4w") or 0.0)
+    h_4w = float(pre_lc.get("holders_4w_pct") or 0.0)
+
+    if direction == "rally":
+        if code == "stealth_accumulation":
+            lead_tag, hit_expected = "🐟 潛伏吸籌前兆命中", True
+        elif code == "locked_markup":
+            lead_tag, hit_expected = "🚀 鎖碼續攻型", True
+        elif o4_4w >= 0.5 and h_4w <= -1.0:
+            lead_tag, hit_expected = "📈 4W大戶先偷買", True
+        else:
+            lead_tag, hit_expected = "⚡ 無集保前兆（突發／題材驅動）", False
+    else:
+        if code == "top_divergence":
+            lead_tag, hit_expected = "🚨 高檔背離逃命前兆命中", True
+        elif code == "bear_distribution":
+            lead_tag, hit_expected = "🧊 空頭派發延續型", True
+        elif o4_4w <= -0.5 and h_4w >= 2.0:
+            lead_tag, hit_expected = "📉 4W大戶先鬆動", True
+        else:
+            lead_tag, hit_expected = "⚡ 無集保前兆（突發／消息面殺盤）", False
+
+    return {
+        "available": True,
+        "wave_start_date": cutoff,
+        "pre_week_date": str(pre_lc.get("week_date") or ""),
+        "pre_stage_code": code,
+        "pre_stage_badge": str(pre_lc.get("lifecycle_badge") or "—"),
+        "pre_o400_4w": pre_lc.get("o400_4w"),
+        "pre_o400_12w": pre_lc.get("o400_12w"),
+        "pre_o400_pos_52w": pre_lc.get("o400_pos_52w"),
+        "pre_holders_4w_pct": pre_lc.get("holders_4w_pct"),
+        "pre_holders_12w_pct": pre_lc.get("holders_12w_pct"),
+        "pre_price_12w_pct": pre_lc.get("price_12w_pct"),
+        "pre_price_pos_52w": pre_lc.get("price_pos_52w"),
+        "now_stage_code": str(now_lc.get("lifecycle_code") or "unknown"),
+        "now_stage_badge": str(now_lc.get("lifecycle_badge") or "—"),
+        "lead_tag": lead_tag,
+        "hit_expected": hit_expected,
+    }
+
+
 def analyze_wave_movers(
     db: Any,
     movers: Dict[str, List[Dict[str, Any]]],
@@ -277,6 +364,13 @@ def analyze_wave_movers(
                 pass
 
             tdcc_hist = db.get_tdcc_weekly_history(sid, limit=28) if (db is not None and hasattr(db, "get_tdcc_weekly_history")) else []
+            tdcc_52w_hist: List[Dict[str, Any]] = []
+            if db is not None and hasattr(db, "get_tdcc_weekly_history"):
+                try:
+                    tdcc_52w_hist = db.get_tdcc_weekly_history(sid, limit=56, include_52w_only=True)
+                except TypeError:
+                    tdcc_52w_hist = db.get_tdcc_weekly_history(sid, limit=56)
+            tdcc_pre_wave = _analyze_pre_wave_tdcc(tdcc_52w_hist, mv["wave_start_date"], direction)
             tdcc_diag = evaluate_tdcc_protection(tdcc_hist, ref_price=price) if tdcc_hist else {}
             has_cb = sid in (cb_map or {})
             cb_ctx = {}
@@ -387,6 +481,7 @@ def analyze_wave_movers(
                 "persistent_brokers": persistent,
                 "counter_brokers": counters,
                 "broker_proposals": stock_props,
+                "tdcc_pre_wave": tdcc_pre_wave,
             })
 
     return {
@@ -454,6 +549,11 @@ def summarize_monthly_wave_learnings(root: Path = Path("."), lookback_days: int 
     pattern_counts: Dict[str, int] = {}
     agg: Dict[Tuple[str, str], Dict[str, Any]] = {}
     total_cases = 0
+    rally_eval = 0
+    rally_hits = 0
+    selloff_eval = 0
+    selloff_hits = 0
+    stage_dir_counts: Dict[str, Dict[str, int]] = {}
 
     for fp in recent_files:
         try:
@@ -465,6 +565,20 @@ def summarize_monthly_wave_learnings(root: Path = Path("."), lookback_days: int 
                 total_cases += 1
                 for tg in item.get("driver_tags") or []:
                     pattern_counts[tg] = pattern_counts.get(tg, 0) + 1
+                tpw = item.get("tdcc_pre_wave") or {}
+                if tpw.get("available"):
+                    scode = str(tpw.get("pre_stage_code") or "neutral")
+                    sd = stage_dir_counts.setdefault(scode, {"rallies": 0, "selloffs": 0})
+                    if side_k == "rallies":
+                        rally_eval += 1
+                        sd["rallies"] += 1
+                        if tpw.get("hit_expected"):
+                            rally_hits += 1
+                    else:
+                        selloff_eval += 1
+                        sd["selloffs"] += 1
+                        if tpw.get("hit_expected"):
+                            selloff_hits += 1
         for prop in data.get("broker_proposals") or []:
             key = (str(prop.get("stock_id") or ""), str(prop.get("broker_name") or ""))
             if not key[0] or not key[1] or key in registered:
@@ -507,8 +621,40 @@ def summarize_monthly_wave_learnings(root: Path = Path("."), lookback_days: int 
         key=lambda x: (x["appearances"], x["pioneer_hits"], x["avg_purity_pct"], x["total_lots"]),
         reverse=True,
     )
+    by_stage_stats: Dict[str, Dict[str, Any]] = {}
+    for scode, counts in stage_dir_counts.items():
+        tot_s = counts["rallies"] + counts["selloffs"]
+        by_stage_stats[scode] = {
+            "rallies": counts["rallies"],
+            "selloffs": counts["selloffs"],
+            "total": tot_s,
+            "rally_precision_pct": round(counts["rallies"] / tot_s * 100.0, 1) if tot_s > 0 else 0.0,
+            "selloff_precision_pct": round(counts["selloffs"] / tot_s * 100.0, 1) if tot_s > 0 else 0.0,
+        }
+    tdcc_pattern_stats: Dict[str, Any] = {
+        "rally_eval": rally_eval,
+        "rally_hits": rally_hits,
+        "rally_hit_rate_pct": round(rally_hits / rally_eval * 100.0, 1) if rally_eval > 0 else 0.0,
+        "selloff_eval": selloff_eval,
+        "selloff_hits": selloff_hits,
+        "selloff_hit_rate_pct": round(selloff_hits / selloff_eval * 100.0, 1) if selloff_eval > 0 else 0.0,
+        "by_stage": by_stage_stats,
+    }
+
     top_patterns = sorted(pattern_counts.items(), key=lambda x: x[1], reverse=True)[:5]
     details: List[str] = [f"累計覆盤 {len(recent_files)} 期 / {total_cases} 檔次大波段案例"]
+    if rally_eval or selloff_eval:
+        details.append(
+            f"集保前兆命中率：大漲 {rally_hits}/{rally_eval} ({tdcc_pattern_stats['rally_hit_rate_pct']:.1f}%)｜"
+            f"大跌 {selloff_hits}/{selloff_eval} ({tdcc_pattern_stats['selloff_hit_rate_pct']:.1f}%)"
+        )
+    if by_stage_stats:
+        top_st = sorted(by_stage_stats.items(), key=lambda kv: kv[1]["total"], reverse=True)[:4]
+        details.append(
+            "高預測率階段分布：" + "、".join(
+                f"{k}(漲{v['rallies']}/跌{v['selloffs']})" for k, v in top_st
+            )
+        )
     if top_patterns:
         details.append("高頻驅動模式：" + "、".join(f"{k}({v}次)" for k, v in top_patterns))
     for pr in ranked_props[:6]:
@@ -526,4 +672,5 @@ def summarize_monthly_wave_learnings(root: Path = Path("."), lookback_days: int 
         "summary": f"覆盤 {len(recent_files)} 期 / {total_cases} 案例｜待審核新分點提案 {len(ranked_props)} 筆",
         "details": details,
         "candidate_proposals": ranked_props[:10],
+        "tdcc_pattern_stats": tdcc_pattern_stats,
     }

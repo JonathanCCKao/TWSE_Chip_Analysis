@@ -302,7 +302,7 @@ class BrokerKnowledgeBase:
             if sig_type == "SELL":
                 pct_20d = float(ev.get("max_pct_20d", merged.iloc[idx]["pct_20d"]))
                 hyp = (
-                    f"波段({ev['start_date'][5:]}~{ev['end_date'][5:]})累計賣超 {ev['total_net']:,}張 "
+                    f"波段({ev['start_date'][5:]}~{ev['end_date'][5:]})累計賣超 {abs(ev['total_net']):,}張 "
                     f"(均價 {fmt_price(ev['vwap'])}元)，判讀：高檔調節見頂警訊"
                 )
             else:

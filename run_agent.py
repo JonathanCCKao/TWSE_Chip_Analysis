@@ -215,6 +215,32 @@ def run(
                 rev_yoy=(revenue_data or {}).get("rev_yoy"),
             )
             disp_data = fetch_shareholding_dispersion(stock_id, db=db, force_refresh=force_refresh)
+            if disp_data and (disp_data.get("trend_chart_52w") or {}).get("dates"):
+                try:
+                    tc52 = disp_data["trend_chart_52w"]
+                    d52 = tc52.get("dates") or []
+                    o4_52 = tc52.get("over_400_pct") or []
+                    o1k_52 = tc52.get("over_1000_pct") or []
+                    th_52 = tc52.get("total_holders") or []
+                    o4c_52 = tc52.get("over_400_cnt") or []
+                    p_52 = tc52.get("prices") or []
+                    batch_52 = [
+                        {
+                            "stock_id": stock_id,
+                            "week_date": str(d52[i]),
+                            "over_400_ratio": float(o4_52[i]) if i < len(o4_52) and o4_52[i] is not None else 0.0,
+                            "over_1000_ratio": float(o1k_52[i]) if i < len(o1k_52) and o1k_52[i] is not None else 0.0,
+                            "total_holders": int(th_52[i]) if i < len(th_52) and th_52[i] else 0,
+                            "over_400_count": int(o4c_52[i]) if i < len(o4c_52) and o4c_52[i] else 0,
+                            "close_price": float(p_52[i]) if i < len(p_52) and p_52[i] else 0.0,
+                        }
+                        for i in range(len(d52))
+                        if d52[i]
+                    ]
+                    if batch_52:
+                        db.save_tdcc_weekly_batch(batch_52)
+                except Exception as _e52:
+                    logger.debug(f"寫入 {stock_id} 52W 集保歷史失敗: {_e52}")
             profile_data = fetch_volume_profile_and_fundamentals(stock_id, anchor_date=anchor_date)
 
             # 2.2.1 資料完整性自動檢核與單次補抓 (Data Completeness Guard)

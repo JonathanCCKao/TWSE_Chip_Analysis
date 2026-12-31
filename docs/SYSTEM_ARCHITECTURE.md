@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-31 16:15 (UTC+8)**（新增 `src/range_swing.py` 長榮航型「🛡️低價穩健波段 × 🔁60D箱型區間」雙軌推薦與 `@range` 常駐觀察；對應主線 `4ea1645` MoneyDJ 6 鏡像自動容錯池 + `TWSE t13sa710` + Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2027-01-01 00:55 (UTC+8)**（新增「🔭 52 週集保生命週期雷達」全線升級：`evaluate_tdcc_52w_lifecycle` 零額外請求解析 `norway.twsthr.info` 52W `>400張% × 總股東人數 × 週收盤價`、週報獨立雙榜含台灣50前20大權值股、日報/詳情頁 52W/26W 雙視角切換、盤後 LINE 高檔背離紅字警示、大波段覆盤零未來函數集保前兆命中率追蹤 `tdcc_pattern_stats`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -13,7 +13,7 @@ flowchart TD
     subgraph L1["第一層：外部資料來源與私密持倉"]
         S1["TWSE / TPEx 官方API (收盤/MI_INDEX/0050/SBL)"]
         S2["MoneyDJ 多鏡像容錯池 (6站自動切換：分點 zco/zgb0、法人、資券)"]
-        S3["TDCC 集保 / 神秘金字塔 (股權分散15級距)"]
+        S3["TDCC 集保 / 神秘金字塔 (26W 15級距 + 52W全景零額外請求)"]
         S4["證交所 publicForm API (上市櫃現增 SPO)"]
         S5["etfinfo.tw 成分股快照 (21檔 ETF 雙軌比對)"]
         S6["Gmail 富邦成交信 (trade_mail_sync -> 私密 Drive)"]
@@ -33,6 +33,7 @@ flowchart TD
         G5["CI 品質閘門 (ci_gate.yml + sanity_gate.py)"]
         G6["大戶意圖偵測 (src/whale_intent.py: 借資鎖倉/吃貨/純吸)"]
         G7["低價穩健與60D箱型 (src/range_swing.py: <=100元/低振幅/四燈號)"]
+        G8["52W集保生命週期雷達 (src/tdcc_protection.py: 吸籌剪刀差/鎖碼/高檔背離/空頭)"]
     end
 
     subgraph L4["第四層：統一 4 區段單一事實來源樞紐"]
@@ -50,7 +51,7 @@ flowchart TD
         OUT4["4 區段盤後雷達 (run_postmarket_radar.py)"]
         OUT5["GitHub Pages 總覽入口 (index.html + portal_builder.py)"]
         OUT6["按需法說兩季對照 (scripts/earnings_call_diff.py)"]
-        OUT7["大波段主力覆盤引擎 (src/wave_forensics.py -> 月健檢第6柱)"]
+        OUT7["大波段主力覆盤引擎 (src/wave_forensics.py: 分點 + 52W集保前兆 -> 月健檢第6柱)"]
     end
 
     S1 --> STR2

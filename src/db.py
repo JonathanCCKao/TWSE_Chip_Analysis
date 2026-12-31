@@ -236,6 +236,9 @@ class ChipDatabase:
                 under_10_ratio    REAL DEFAULT 0.0,
                 over_200_count    INTEGER DEFAULT 0,
                 under_10_count    INTEGER DEFAULT 0,
+                total_holders     INTEGER DEFAULT 0,
+                over_400_count    INTEGER DEFAULT 0,
+                close_price       REAL DEFAULT 0.0,
                 tiers_json        TEXT DEFAULT '',
                 PRIMARY KEY (stock_id, week_date)
             );
@@ -244,6 +247,12 @@ class ChipDatabase:
             tdcc_cols = {row["name"] for row in cursor.fetchall()}
             if "tiers_json" not in tdcc_cols:
                 cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN tiers_json TEXT DEFAULT '';")
+            if "total_holders" not in tdcc_cols:
+                cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN total_holders INTEGER DEFAULT 0;")
+            if "over_400_count" not in tdcc_cols:
+                cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN over_400_count INTEGER DEFAULT 0;")
+            if "close_price" not in tdcc_cols:
+                cursor.execute("ALTER TABLE tdcc_weekly_history ADD COLUMN close_price REAL DEFAULT 0.0;")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tdcc_hist_stock_date ON tdcc_weekly_history (stock_id, week_date DESC);")
 
             # 13. 季財報毛利率／營益率／EPS 快取表 (FinMind 免費 API，30 天快取)
@@ -1133,21 +1142,25 @@ class ChipDatabase:
         return None
 
     def save_tdcc_weekly_batch(self, records: List[Dict[str, Any]]):
-        """批次寫入集保週歷史紀錄 (支援快速增量更新與初始化)"""
+        """批次寫入集保週歷史紀錄 (支援快速增量更新、26W 15級距與 52W 全景併存而不互覆 0 值)"""
         if not records:
             return
         sql = """
         INSERT INTO tdcc_weekly_history (
             stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
-            under_10_ratio, over_200_count, under_10_count, tiers_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            under_10_ratio, over_200_count, under_10_count,
+            total_holders, over_400_count, close_price, tiers_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(stock_id, week_date) DO UPDATE SET
-            over_200_ratio = excluded.over_200_ratio,
-            over_400_ratio = excluded.over_400_ratio,
-            over_1000_ratio = excluded.over_1000_ratio,
-            under_10_ratio = excluded.under_10_ratio,
+            over_200_ratio = CASE WHEN excluded.over_200_ratio > 0 THEN excluded.over_200_ratio ELSE tdcc_weekly_history.over_200_ratio END,
+            over_400_ratio = CASE WHEN excluded.over_400_ratio > 0 THEN excluded.over_400_ratio ELSE tdcc_weekly_history.over_400_ratio END,
+            over_1000_ratio = CASE WHEN excluded.over_1000_ratio > 0 THEN excluded.over_1000_ratio ELSE tdcc_weekly_history.over_1000_ratio END,
+            under_10_ratio = CASE WHEN excluded.under_10_ratio > 0 THEN excluded.under_10_ratio ELSE tdcc_weekly_history.under_10_ratio END,
             over_200_count = CASE WHEN excluded.over_200_count > 0 THEN excluded.over_200_count ELSE tdcc_weekly_history.over_200_count END,
             under_10_count = CASE WHEN excluded.under_10_count > 0 THEN excluded.under_10_count ELSE tdcc_weekly_history.under_10_count END,
+            total_holders = CASE WHEN excluded.total_holders > 0 THEN excluded.total_holders ELSE tdcc_weekly_history.total_holders END,
+            over_400_count = CASE WHEN excluded.over_400_count > 0 THEN excluded.over_400_count ELSE tdcc_weekly_history.over_400_count END,
+            close_price = CASE WHEN excluded.close_price > 0 THEN excluded.close_price ELSE tdcc_weekly_history.close_price END,
             tiers_json = CASE
                 WHEN excluded.tiers_json LIKE '%"cnt":%' THEN excluded.tiers_json
                 WHEN tdcc_weekly_history.tiers_json LIKE '%"cnt":%' THEN tdcc_weekly_history.tiers_json
@@ -1158,12 +1171,15 @@ class ChipDatabase:
         params = [
             (
                 str(r["stock_id"]), str(r["week_date"]),
-                float(r.get("over_200_ratio", 0.0)),
-                float(r.get("over_400_ratio", 0.0)),
-                float(r.get("over_1000_ratio", 0.0)),
-                float(r.get("under_10_ratio", 0.0)),
-                int(r.get("over_200_count", 0)),
-                int(r.get("under_10_count", 0)),
+                float(r.get("over_200_ratio", 0.0) or 0.0),
+                float(r.get("over_400_ratio", 0.0) or 0.0),
+                float(r.get("over_1000_ratio", 0.0) or 0.0),
+                float(r.get("under_10_ratio", 0.0) or 0.0),
+                int(r.get("over_200_count", 0) or 0),
+                int(r.get("under_10_count", 0) or 0),
+                int(r.get("total_holders", 0) or 0),
+                int(r.get("over_400_count", r.get("over_400_cnt", 0)) or 0),
+                float(r.get("close_price", r.get("price", 0.0)) or 0.0),
                 str(r.get("tiers_json", "")),
             )
             for r in records
@@ -1172,15 +1188,26 @@ class ChipDatabase:
             conn.executemany(sql, params)
             conn.commit()
 
-    def get_tdcc_weekly_history(self, stock_id: str, limit: int = 30) -> List[Dict[str, Any]]:
-        """讀取單一股票歷週集保分散表 (由舊到新排序)"""
+    def get_tdcc_weekly_history(
+        self,
+        stock_id: str,
+        limit: int = 30,
+        include_52w_only: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """讀取單一股票歷週集保分散表 (由舊到新排序；預設排除僅含 price_table 之 27~52 週列以保護既有 26W/回測契約)"""
+        where_extra = (
+            ""
+            if include_52w_only
+            else " AND (over_200_ratio > 0 OR under_10_ratio > 0 OR tiers_json LIKE '%\"pct\":%')"
+        )
         with self.get_connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT stock_id, week_date, over_200_ratio, over_400_ratio, over_1000_ratio,
-                       under_10_ratio, over_200_count, under_10_count, tiers_json
+                       under_10_ratio, over_200_count, under_10_count,
+                       total_holders, over_400_count, close_price, tiers_json
                 FROM tdcc_weekly_history
-                WHERE stock_id = ?
+                WHERE stock_id = ?{where_extra}
                 ORDER BY week_date DESC
                 LIMIT ?
                 """,

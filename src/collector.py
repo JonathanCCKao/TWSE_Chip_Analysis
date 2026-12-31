@@ -1136,11 +1136,13 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                         try:
                             tot_s = float(sub[1].replace(",", ""))
                             tot_h = int(sub[2].replace(",", ""))
+                            o400_pct = float(sub[5].replace(",", ""))
                             o400_h = int(sub[6].replace(",", ""))
                             p_val = float(sub[12].replace(",", ""))
                             price_map[d_str] = {
                                 "price": p_val,
                                 "total_holders": tot_h,
+                                "over_400_pct": o400_pct,
                                 "over_400_cnt": o400_h,
                                 "total_shares": tot_s,
                                 "major_1000_pct": float(sub[11].replace(",", ""))
@@ -1299,6 +1301,17 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
         avg_shares_o200 = round(o200_shares / o200_count_latest, 1) if o200_count_latest > 0 else 0.0
         avg_shares_u10 = round(u10_shares / u10_count_latest, 2) if u10_count_latest > 0 else 0.0
 
+        dates_52w = sorted(price_map.keys(), reverse=True)[:52]
+        dates_52w.reverse()
+        trend_chart_52w = {
+            "dates": dates_52w,
+            "over_400_pct": [price_map[d].get("over_400_pct", 0.0) for d in dates_52w],
+            "over_1000_pct": [price_map[d].get("major_1000_pct", 0.0) for d in dates_52w],
+            "total_holders": [price_map[d].get("total_holders", 0) for d in dates_52w],
+            "over_400_cnt": [price_map[d].get("over_400_cnt", 0) for d in dates_52w],
+            "prices": [price_map[d].get("price", 0.0) for d in dates_52w],
+        }
+
         return {
             "date": latest_w.get("date", ""),
             "over_200_ratio": o200_ratio,
@@ -1330,7 +1343,9 @@ def _fetch_dispersion_norway(stock_id: str) -> Optional[Dict[str, Any]]:
                 "total_holders": [w.get("total_holders", 0) for w in history_asc],
                 "over_400_cnt": [w.get("over_400_cnt", 0) for w in history_asc],
                 "count_is_estimated": [bool(w.get("count_is_estimated", True)) for w in history_asc],
-            }
+            },
+            # 52 週全景真實數據序列 (>400張% × 總股東人數 × 週收盤價，零額外 HTTP 請求)
+            "trend_chart_52w": trend_chart_52w,
         }
     except Exception as e:
         logger.warning(f"解析 {stock_id} 完整集保歷程失敗: {e}，將嘗試 fallback 至 HiStock")
@@ -1349,7 +1364,7 @@ def fetch_shareholding_dispersion(
     if db is not None and not force_refresh:
         try:
             is_valid, cached = db.is_dispersion_cache_valid(stock_id)
-            if is_valid and cached and cached.get("trend_chart"):
+            if is_valid and cached and cached.get("trend_chart") and cached.get("trend_chart_52w"):
                 logger.info(
                     f"⚡ [Dispersion Cache Hit] {stock_id} 命中集保週快取 (基準週: {cached.get('date')})，0 網路請求秒讀"
                 )

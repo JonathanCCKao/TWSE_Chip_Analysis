@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-31 16:15 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2027-01-01 00:55 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-31 16:15 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2027-01-01 00:55 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -797,14 +797,14 @@
           out: "策略一分點雷達、策略三神算反向選股與中鼎盤後資券雷達。"
         },
         tdcc: {
-          kicker: "LAYER 1 ・ 週度集保",
-          title: "TDCC 集保 / 神秘金字塔",
-          summary: "追蹤 15 級距大戶與散戶持股比例及人數，支援高低價股動態切檔。",
-          code: "src/tdcc_protection.py / src/db.py",
-          when: "每週集保公布後自動增量更新並回填 26 週歷史",
-          in: "TDCC OpenData / 神秘金字塔（norway.twsthr.info）",
-          rule: "比對應發布週 expected_latest_week，陳舊時自動改走神秘金字塔解凍回補。",
-          out: "chips.db tdcc_weekly_history 與 4 軸互動趨勢圖。"
+          kicker: "LAYER 1 ・ 週度集保 / 52W 生命週期",
+          title: "TDCC 集保 / 神秘金字塔（52W 全景 × 26W 15級距）",
+          summary: "零額外請求併抓 52 週 >400張% × 總股東人數 × 週收盤價，與近 26 週 15 級距動態切檔雙視角無縫切換。",
+          code: "src/tdcc_protection.py (evaluate_tdcc_52w_lifecycle) / src/db.py",
+          when: "每週集保公布後自動增量更新並回填 52 週全景與 26 週 15 級距",
+          in: "TDCC OpenData / 神秘金字塔（norway.twsthr.info price_table + detail_table）",
+          rule: "db.get_tdcc_weekly_history 預設排除 27~52 週僅含 price_table 列以保護 B1 回測；週報獨立雙榜含台灣 50 前 20 大權值股；盤後 LINE 僅於「🚨高檔背離派發」加印 1 行紅字警示。",
+          out: "chips.db tdcc_weekly_history、週報「52W 集保生命週期雙榜」、雙視角互動圖表與 LINE 背離告警。"
         },
         spo_etf: {
           kicker: "LAYER 1 ・ 事件快照",
@@ -948,12 +948,12 @@
         },
         wave_forensics: {
           kicker: "LAYER 5 ・ 持續學習閉環",
-          title: "大波段主力覆盤引擎（方案 A）",
-          summary: "每週六自動拆解大漲／大跌 Top 3 標的的前中波段籌碼與驅動原因，累積學習大戶操作模式。",
+          title: "大波段主力覆盤引擎（分點 × 52W 集保前兆）",
+          summary: "每週六自動拆解 ETF 池與前 20 大權值股之大漲／大跌 Top 3 標的，零未來函數回溯起波前集保生命週期前兆與關鍵分點。",
           code: "src/wave_forensics.py",
           when: "每週六 10:00（run_screener.py）＋每月 1~7 日（run_monthly_health_check.py Pillar 6）",
-          in: "ETF 池 OHLCV、波段前後區間分點、資券/法人/CB/ETF失真/現增事件",
-          rule: "只產出 pending_user_approval 候選分點提案，絕不自動改寫 custom_key_brokers.json。",
+          in: "ETF 池＋前 20 大權值股 OHLCV、52W 集保（week_date <= wave_start_date）、波段前後分點與籌碼事件",
+          rule: "統計高預測率集保前兆命中率（tdcc_pattern_stats），且只產出 pending_user_approval 候選提案，絕不自動改寫 custom_key_brokers.json。",
           out: "週報「📚 大波段主力覆盤」卡片、reports/wave_forensics/*.json 與月度健檢第 6 柱。"
         },
         mailer: {

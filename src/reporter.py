@@ -16,6 +16,7 @@ from src.signals import fmt_price, derive_signals, merge_thresholds
 from src.tdcc_protection import (
     build_15tier_weekly_row,
     compute_ref_price_from_series,
+    evaluate_tdcc_52w_lifecycle,
     evaluate_tdcc_protection,
 )
 
@@ -1364,7 +1365,8 @@ class ChipReporter:
                 text
             )
 
-            # 2. 正負張數 (例如: +281 張, -15 張)
+            # 2. 正負張數 (例如: +281 張, -15 張)；先消除「賣超 -123張」雙重負號（排除「買賣超 -29張」）
+            text = re.sub(r'(?<!買)(賣超)\s*-(?=\d)', r'\1 ', text)
             text = re.sub(r'(\+\d+[\d,]*\s*張)', r'<span class="val-pos">\1</span>', text)
             text = re.sub(r'(-\d+[\d,]*\s*張)', r'<span class="val-neg">\1</span>', text)
 
@@ -1773,17 +1775,80 @@ class ChipReporter:
         tier_rows_json = json.dumps(tier_rows, ensure_ascii=False).replace("</", "<\\/")
         deltas_json = json.dumps(tdcc_v2.get("tier_deltas_4w", []), ensure_ascii=False).replace("</", "<\\/")
 
+        # 52 週全景真實數據序列 (>400張% × 總股東人數 × 週收盤價，零估算斷層)
+        tc52 = dispersion_data.get("trend_chart_52w") or {}
+        d52_list = tc52.get("dates") or []
+        o4_52_list = tc52.get("over_400_pct") or []
+        o1k_52_list = tc52.get("over_1000_pct") or []
+        th_52_list = tc52.get("total_holders") or []
+        o4c_52_list = tc52.get("over_400_cnt") or []
+        p_52_list = tc52.get("prices") or []
+        rows_52w: List[Dict[str, Any]] = []
+        for idx52, d52 in enumerate(d52_list):
+            o4_v = float(o4_52_list[idx52]) if idx52 < len(o4_52_list) and o4_52_list[idx52] is not None else 0.0
+            if o4_v <= 0:
+                continue
+            rows_52w.append({
+                "week_date": str(d52),
+                "over_400_ratio": round(o4_v, 2),
+                "over_1000_ratio": round(float(o1k_52_list[idx52]), 2) if idx52 < len(o1k_52_list) and o1k_52_list[idx52] is not None else 0.0,
+                "total_holders": int(th_52_list[idx52]) if idx52 < len(th_52_list) and th_52_list[idx52] else 0,
+                "over_400_count": int(o4c_52_list[idx52]) if idx52 < len(o4c_52_list) and o4c_52_list[idx52] else 0,
+                "close_price": round(float(p_52_list[idx52]), 2) if idx52 < len(p_52_list) and p_52_list[idx52] else 0.0,
+            })
+        rows_52w.sort(key=lambda x: x["week_date"])
+        rows_52w = rows_52w[-52:]
+        lc_52w = evaluate_tdcc_52w_lifecycle(rows_52w, current_price=ref_price) if len(rows_52w) >= 13 else {"available": False}
+        has_52w = len(rows_52w) >= 13
+        default_view = "52w" if len(rows_52w) >= 30 else "26w"
+        rows_52w_js = [
+            {
+                "d": r["week_date"],
+                "o400": r["over_400_ratio"],
+                "th": r["total_holders"],
+                "p": r["close_price"] if r["close_price"] > 0 else None,
+            }
+            for r in rows_52w
+        ]
+        rows_52w_json = json.dumps(rows_52w_js, ensure_ascii=False).replace("</", "<\\/")
+
+        lc_banner_html = ""
+        if lc_52w.get("available"):
+            lc_tone = str(lc_52w.get("lifecycle_tone") or "neutral")
+            lc_style_map = {
+                "bull": "background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;",
+                "danger": "background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;",
+                "warn": "background:#fffbeb;border:1px solid #fcd34d;color:#92400e;",
+                "neutral": "background:#f8fafc;border:1px solid #cbd5e1;color:#334155;",
+            }
+            lc_banner_html = (
+                f'<div style="margin:6px 0 10px;padding:8px 12px;border-radius:10px;font-size:0.83rem;line-height:1.5;{lc_style_map.get(lc_tone, lc_style_map["neutral"])}">'
+                f'<strong>🔭 52 週集保生命週期：{lc_52w["lifecycle_badge"]}</strong>（{lc_52w["weeks_count"]}W 真實序列）— {lc_52w["summary_desc"]}'
+                f'</div>'
+            )
+
+        view_toggle_html = (
+            f'<div style="display:flex;gap:6px;margin:8px 0 6px;flex-wrap:wrap;align-items:center;">'
+            f'<span style="font-size:0.78rem;font-weight:700;color:#475569;">視角切換：</span>'
+            f'<button type="button" id="dv_52w_{safe_id}" {"" if has_52w else "disabled "}style="border:1px solid {"#0284c7" if default_view == "52w" else "#cbd5e1"};background:{"#0284c7" if default_view == "52w" else "#fff"};color:{"#fff" if default_view == "52w" else "#334155"};padding:4px 10px;border-radius:16px;font-size:0.78rem;font-weight:700;cursor:{"pointer" if has_52w else "not-allowed"};opacity:{"1" if has_52w else "0.5"};">🔭 52 週全景（&gt;400張% × 總股東人數）</button>'
+            f'<button type="button" id="dv_26w_{safe_id}" style="border:1px solid {"#0284c7" if default_view == "26w" else "#cbd5e1"};background:{"#0284c7" if default_view == "26w" else "#fff"};color:{"#fff" if default_view == "26w" else "#334155"};padding:4px 10px;border-radius:16px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔍 近 26 週 15 級距細檢</button>'
+            f'</div>'
+        )
+
         return f"""
         <div class="disp-card" id="disp_card_{safe_id}">
             <div class="disp-header">
                 <div class="disp-title">
                     <span>🏛️</span>
-                    <span>集保股權巨細動態：主力大戶(&gt;{init_big}張) ✕ 散戶(&lt;{init_small}張) 6個月趨勢戰情室</span>
+                    <span>集保股權巨細動態：主力大戶(&gt;{init_big}張) ✕ 散戶(&lt;{init_small}張) 趨勢戰情室（52W 全景／26W 15級距）</span>
                 </div>
                 <div style="font-size:0.84rem; color:var(--text-muted);">
                     基準週：<strong>{disp_date}</strong> ｜ ⚡ 等市值自動門檻：<strong>{band_label}</strong> ｜ 每週五盤後更新
                 </div>
             </div>
+
+            {lc_banner_html}
+            {view_toggle_html}
 
             <!-- 1. 雙欄巨細數據對照卡 (隨級距切換即時更新) -->
             <div class="disp-grid">
@@ -1831,6 +1896,7 @@ class ChipReporter:
             </div>
 
             <!-- 1.5 富邦風格 15 級距互動切換器 + 近 4 週各級距持股變化 -->
+            <div id="d26_panel_{safe_id}">
             <div style="margin:10px 0 6px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
                 <div style="display:flex; background:#e2e8f0; border-radius:18px; padding:2px; margin-bottom:7px; max-width:260px;">
                     <button type="button" id="dm_pct_{safe_id}" style="flex:1;border:none;background:#0284c7;color:#fff;padding:4px 8px;border-radius:16px;font-size:0.78rem;font-weight:700;cursor:pointer;">持股比例</button>
@@ -1851,8 +1917,9 @@ class ChipReporter:
             </div>
             <div style="font-size:0.75rem;font-weight:700;color:#475569;margin:6px 0 4px;">🔍 近 4 週各級距持股變化（快速看出增減落在哪一區間）</div>
             <div id="ddelta_{safe_id}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:8px;"></div>
+            </div>
 
-            <!-- 2. 6 個月互動趨勢圖 -->
+            <!-- 2. 趨勢圖 (52W 全景 / 26W 15級距雙視角) -->
             <div id="{chart_id}" style="width: 100%; height: 360px;"></div>
 
             <details style="margin-top:8px;">
@@ -1884,10 +1951,11 @@ class ChipReporter:
             var chartDom = document.getElementById('{chart_id}');
             if (!chartDom) return;
             var ROWS = {tier_rows_json};
+            var ROWS52 = {rows_52w_json};
             var DELTAS = {deltas_json};
             var BIG_START = {{ 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 }};
             var SMALL_END = {{ 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 }};
-            var curMode = 'pct', curBig = {init_big}, curSmall = {init_small}, myChart = null;
+            var viewMode = '{default_view}', curMode = 'pct', curBig = {init_big}, curSmall = {init_small}, myChart = null;
 
             function calcRow(item, mode, bigK, smallK) {{
                 var bs = BIG_START[bigK] || 10, se = SMALL_END[smallK] || 10;
@@ -1943,6 +2011,16 @@ class ChipReporter:
             }}
 
             function syncBtns() {{
+                var v52 = document.getElementById('dv_52w_{safe_id}');
+                var v26 = document.getElementById('dv_26w_{safe_id}');
+                if (v52 && v26) {{
+                    v52.style.background = viewMode === '52w' ? '#0284c7' : '#fff';
+                    v52.style.borderColor = viewMode === '52w' ? '#0284c7' : '#cbd5e1';
+                    v52.style.color = viewMode === '52w' ? '#fff' : '#334155';
+                    v26.style.background = viewMode === '26w' ? '#0284c7' : '#fff';
+                    v26.style.borderColor = viewMode === '26w' ? '#0284c7' : '#cbd5e1';
+                    v26.style.color = viewMode === '26w' ? '#fff' : '#334155';
+                }}
                 var bPct = document.getElementById('dm_pct_{safe_id}');
                 var bCnt = document.getElementById('dm_cnt_{safe_id}');
                 if (bPct && bCnt) {{
@@ -1968,6 +2046,57 @@ class ChipReporter:
             }}
 
             function renderAll() {{
+                var p26 = document.getElementById('d26_panel_{safe_id}');
+                if (viewMode === '52w' && ROWS52.length >= 13) {{
+                    if (p26) p26.style.display = 'none';
+                    document.getElementById('dth_b_{safe_id}').textContent = '>400張(%)';
+                    document.getElementById('dth_bd_{safe_id}').textContent = '週增減(%)';
+                    document.getElementById('dth_s_{safe_id}').textContent = '總股東人數';
+                    document.getElementById('dth_sd_{safe_id}').textContent = '人數增減';
+                    var s52 = Math.max(0, ROWS52.length - 12), th52 = '';
+                    for (var m = ROWS52.length - 1; m >= s52; m--) {{
+                        var rC = ROWS52[m], rP = m > 0 ? ROWS52[m - 1] : rC;
+                        var bd5 = rC.o400 - rP.o400, hd5 = (rC.th || 0) - (rP.th || 0);
+                        th52 += '<tr style="border-top:1px solid #f1f5f9;">'
+                            + '<td style="padding:5px 6px;">' + rC.d.slice(2).replace(/-/g, '/') + '</td>'
+                            + '<td style="padding:5px 6px;text-align:right;"><b>' + rC.o400.toFixed(2) + '</b></td>'
+                            + '<td style="padding:5px 6px;text-align:right;color:' + (bd5 > 0 ? '#dc2626' : (bd5 < 0 ? '#16a34a' : '#64748b')) + '">' + (m === 0 ? '—' : (bd5 > 0 ? '+' : '') + bd5.toFixed(2)) + '</td>'
+                            + '<td style="padding:5px 6px;text-align:right;"><b>' + (rC.th || 0).toLocaleString() + '</b></td>'
+                            + '<td style="padding:5px 6px;text-align:right;color:' + (hd5 > 0 ? '#dc2626' : (hd5 < 0 ? '#16a34a' : '#64748b')) + '">' + (m === 0 ? '—' : (hd5 > 0 ? '+' : '') + hd5.toLocaleString()) + '</td>'
+                            + '<td style="padding:5px 6px;text-align:right;">' + (rC.p ? rC.p : '—') + '</td></tr>';
+                    }}
+                    document.getElementById('dtbody_{safe_id}').innerHTML = th52;
+                    if (typeof echarts === 'undefined') {{
+                        if ((retryCount || 0) < 15) {{
+                            setTimeout(function() {{ initDispersion_{safe_id}((retryCount || 0) + 1); }}, 200);
+                        }}
+                        return;
+                    }}
+                    if (!myChart) {{
+                        myChart = echarts.init(chartDom);
+                        window.addEventListener('resize', function() {{ myChart && myChart.resize(); }});
+                    }}
+                    myChart.setOption({{
+                        backgroundColor: 'transparent',
+                        animationDuration: 350,
+                        tooltip: {{ trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.94)', borderColor: '#334155', textStyle: {{ color: '#f8fafc', fontSize: 12 }} }},
+                        legend: {{ data: ['>400張大戶(%)', '總股東人數(人)', '週收盤價'], top: 0, textStyle: {{ color: '#475569', fontSize: 12 }} }},
+                        grid: {{ left: '5%', right: '6%', bottom: '6%', top: '16%', containLabel: true }},
+                        xAxis: {{ type: 'category', data: ROWS52.map(function(r) {{ return r.d.slice(2).replace(/-/g, '/'); }}), axisLine: {{ lineStyle: {{ color: '#cbd5e1' }} }}, axisLabel: {{ color: '#64748b', fontSize: 10 }} }},
+                        yAxis: [
+                            {{ type: 'value', name: '>400張(%)', scale: true, position: 'left', axisLabel: {{ color: '#dc2626' }}, axisLine: {{ show: true, lineStyle: {{ color: '#dc2626' }} }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
+                            {{ type: 'value', name: '總股東數', scale: true, position: 'right', axisLabel: {{ color: '#0284c7' }}, axisLine: {{ show: true, lineStyle: {{ color: '#0284c7' }} }}, splitLine: {{ show: false }} }},
+                            {{ type: 'value', name: '收盤價', scale: true, show: false }}
+                        ],
+                        series: [
+                            {{ name: '>400張大戶(%)', type: 'line', yAxisIndex: 0, smooth: true, symbol: 'none', lineStyle: {{ width: 2.6, color: '#dc2626' }}, itemStyle: {{ color: '#dc2626' }}, data: ROWS52.map(function(r) {{ return r.o400; }}) }},
+                            {{ name: '總股東人數(人)', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', lineStyle: {{ width: 2.2, color: '#0284c7', type: 'dashed' }}, itemStyle: {{ color: '#0284c7' }}, data: ROWS52.map(function(r) {{ return r.th || null; }}) }},
+                            {{ name: '週收盤價', type: 'line', yAxisIndex: 2, smooth: true, symbol: 'none', lineStyle: {{ width: 2, color: '#475569', type: 'dotted' }}, itemStyle: {{ color: '#475569' }}, data: ROWS52.map(function(r) {{ return r.p; }}) }}
+                        ]
+                    }}, true);
+                    return;
+                }}
+                if (p26) p26.style.display = '';
                 var rowsPct = ROWS.map(function(r) {{ return calcRow(r, 'pct', curBig, curSmall); }});
                 var rowsCnt = ROWS.map(function(r) {{ return calcRow(r, 'cnt', curBig, curSmall); }});
                 var active = curMode === 'pct' ? rowsPct : rowsCnt;
@@ -2056,6 +2185,10 @@ class ChipReporter:
                 }}, true);
             }}
 
+            var _b52 = document.getElementById('dv_52w_{safe_id}');
+            var _b26 = document.getElementById('dv_26w_{safe_id}');
+            if (_b52) _b52.onclick = function() {{ if (ROWS52.length < 13) return; viewMode = '52w'; syncBtns(); renderAll(); }};
+            if (_b26) _b26.onclick = function() {{ viewMode = '26w'; syncBtns(); renderAll(); }};
             document.getElementById('dm_pct_{safe_id}').onclick = function() {{ curMode = 'pct'; syncBtns(); renderAll(); }};
             document.getElementById('dm_cnt_{safe_id}').onclick = function() {{ curMode = 'cnt'; syncBtns(); renderAll(); }};
             document.querySelectorAll('#dbig_btns_{safe_id} button').forEach(function(b) {{

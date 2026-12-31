@@ -2,12 +2,12 @@ import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 import pandas as pd
 
 from src.db import ChipDatabase
 from src.screener import _fetch_norway_tdcc_history
-from src.tdcc_protection import resolve_price_adaptive_tiers
+from src.tdcc_protection import evaluate_tdcc_52w_lifecycle, resolve_price_adaptive_tiers
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,7 @@ def generate_fubon_style_detail_page(
     df_price: pd.DataFrame,
     out_dir: Path,
     back_report_name: str,
+    hist_52w: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
     """產出 100% 仿富邦證券 App「大戶籌碼」風格的純靜態互動詳情頁"""
     closes = df_price["Close"].astype(float) if df_price is not None and not df_price.empty else None
@@ -107,6 +108,78 @@ def generate_fubon_style_detail_page(
             "base_cnt_est": base_cnt_est,
         })
 
+    # 52 週全景真實數據序列 (>400張% × 總股東人數 × 週收盤價，零估算斷層)
+    source_52w = hist_52w if hist_52w else hist
+    prices_by_date_52w: Dict[str, float] = {}
+    weekly_52w_payload: List[Dict[str, Any]] = []
+    for h5 in (source_52w or []):
+        wd = str(h5.get("week_date") or "").strip()
+        if not wd:
+            continue
+        t5 = {}
+        if h5.get("tiers_json"):
+            try:
+                t5 = json.loads(h5["tiers_json"]) if isinstance(h5["tiers_json"], str) else dict(h5["tiers_json"])
+            except Exception:
+                t5 = {}
+        pct5 = t5.get("pct") or []
+        cnt5 = t5.get("cnt") or []
+        o400_r = float(h5.get("over_400_ratio") or 0.0)
+        if o400_r <= 0 and isinstance(pct5, list) and len(pct5) >= 15:
+            o400_r = round(sum(float(x or 0.0) for x in pct5[11:15]), 2)
+        if o400_r <= 0:
+            continue
+        o1000_r = float(h5.get("over_1000_ratio") or 0.0)
+        if o1000_r <= 0 and isinstance(pct5, list) and len(pct5) >= 15:
+            o1000_r = round(float(pct5[14] or 0.0), 2)
+        tot_h5 = int(
+            h5.get("total_holders")
+            or t5.get("total_holders")
+            or (sum(int(x or 0) for x in cnt5) if isinstance(cnt5, list) and len(cnt5) == 15 else 0)
+            or 0
+        )
+        o400_c5 = int(h5.get("over_400_count") or t5.get("over_400_cnt") or 0)
+        wp5 = float(h5.get("close_price") or h5.get("price") or 0.0)
+        if wp5 <= 0 and closes is not None and len(closes) > 0:
+            pos5 = closes.index.searchsorted(pd.to_datetime(wd), side="right") - 1
+            if 0 <= pos5 < len(closes):
+                wp5 = round(float(closes.iloc[pos5]), 2)
+                prices_by_date_52w[wd] = wp5
+        weekly_52w_payload.append({
+            "date": wd,
+            "price": round(wp5, 2) if wp5 > 0 else 0.0,
+            "o400": round(o400_r, 2),
+            "o1000": round(o1000_r, 2),
+            "tot_h": tot_h5,
+            "o400_c": o400_c5,
+        })
+    weekly_52w_payload.sort(key=lambda x: x["date"])
+    weekly_52w_payload = weekly_52w_payload[-52:]
+
+    lifecycle = evaluate_tdcc_52w_lifecycle(
+        source_52w or [],
+        prices_by_date=prices_by_date_52w,
+        current_price=latest_price if latest_price > 0 else None,
+    )
+    default_view = "52w" if len(weekly_52w_payload) >= 30 else "26w"
+    has_52w = len(weekly_52w_payload) >= 13
+
+    lc_banner_html = ""
+    if lifecycle.get("available"):
+        lc_tone = str(lifecycle.get("lifecycle_tone") or "neutral")
+        lc_style_map = {
+            "bull": "background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;",
+            "danger": "background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;",
+            "warn": "background:#fffbeb;border:1px solid #fcd34d;color:#92400e;",
+            "neutral": "background:#f8fafc;border:1px solid #cbd5e1;color:#334155;",
+        }
+        lc_st = lc_style_map.get(lc_tone, lc_style_map["neutral"])
+        lc_banner_html = (
+            f'<div style="margin:8px 16px 0;padding:8px 12px;border-radius:10px;font-size:0.8rem;line-height:1.45;{lc_st}">'
+            f'<strong>{lifecycle["lifecycle_badge"]}</strong>（{lifecycle["weeks_count"]}W 真實序列）：{lifecycle["summary_desc"]}'
+            f'</div>'
+        )
+
     etf_pills = " ".join(
         f'<span class="etf-tag">{e["code"]} ({e["weight"]:.1f}%)</span>' for e in etfs
     )
@@ -114,6 +187,7 @@ def generate_fubon_style_detail_page(
     chg_sign = "+" if chg > 0 else ""
 
     payload_json = json.dumps(weekly_payload, ensure_ascii=False)
+    payload_52w_json = json.dumps(weekly_52w_payload, ensure_ascii=False)
     html = f"""<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
@@ -180,14 +254,23 @@ def generate_fubon_style_detail_page(
         </div>
     </div>
 
-    <div class="seg-wrap">
+    {lc_banner_html}
+
+    <div class="seg-wrap" style="padding-bottom:4px;">
+        <div class="seg-control" style="background:#e2e8f0;">
+            <button type="button" class="seg-btn{" active" if default_view == "52w" else ""}" id="view-52w" onclick="setView('52w')" {"" if has_52w else "disabled style='opacity:0.45;cursor:not-allowed;'"}>🔭 52 週全景（&gt;400張% × 總人數）</button>
+            <button type="button" class="seg-btn{" active" if default_view == "26w" else ""}" id="view-26w" onclick="setView('26w')">🔍 近 26 週 15 級距細檢</button>
+        </div>
+    </div>
+
+    <div class="seg-wrap" id="seg-mode-wrap">
         <div class="seg-control">
             <button class="seg-btn active" id="mode-pct" onclick="setMode('pct')">持股比例</button>
             <button class="seg-btn" id="mode-cnt" onclick="setMode('cnt')">持股人數</button>
         </div>
     </div>
 
-    <div class="filter-rows">
+    <div class="filter-rows" id="filter-rows-wrap">
         <div class="filter-row">
             <span class="filter-lbl">大戶 &gt;</span>
             <div class="tier-group" id="big-group">
@@ -235,6 +318,8 @@ def generate_fubon_style_detail_page(
 
 <script>
 const RAW = {payload_json};
+const RAW52 = {payload_52w_json};
+let curView = '{default_view}';
 let curMode = 'pct';
 let curBig = {init_big};
 let curSmall = {init_small};
@@ -322,7 +407,85 @@ function renderTierDeltas() {{
     box.innerHTML = html;
 }}
 
+function render52w() {{
+    const segMode = document.getElementById('seg-mode-wrap');
+    const fRows = document.getElementById('filter-rows-wrap');
+    const dBox = document.getElementById('tier-delta-box');
+    const estNotice = document.getElementById('est-notice');
+    if (segMode) segMode.style.display = 'none';
+    if (fRows) fRows.style.display = 'none';
+    if (dBox) dBox.style.display = 'none';
+    if (estNotice) estNotice.style.display = 'none';
+
+    document.getElementById('th-big').textContent = '>400張(%)';
+    document.getElementById('th-big-diff').textContent = '週增減(%)';
+    document.getElementById('th-small').textContent = '總股東人數';
+    document.getElementById('th-small-diff').textContent = '人數增減';
+
+    let tbodyHtml = '';
+    for (let i = RAW52.length - 1; i >= 0; i--) {{
+        const cur = RAW52[i];
+        const prev = i > 0 ? RAW52[i - 1] : cur;
+        const bDiff = (cur.o400 - prev.o400).toFixed(2);
+        const hDiff = (cur.tot_h || 0) - (prev.tot_h || 0);
+        const bCls = Number(bDiff) > 0 ? 'val-up' : (Number(bDiff) < 0 ? 'val-down' : '');
+        const hCls = hDiff > 0 ? 'val-up' : (hDiff < 0 ? 'val-down' : '');
+        tbodyHtml += `<tr>
+            <td>${{cur.date.slice(2).replace(/-/g, '/')}}</td>
+            <td><strong>${{cur.o400.toFixed(2)}}</strong></td>
+            <td class="${{bCls}}">${{i === 0 ? '—' : (Number(bDiff) > 0 ? '+' : '') + bDiff}}</td>
+            <td><strong>${{(cur.tot_h || 0).toLocaleString()}}</strong></td>
+            <td class="${{hCls}}">${{i === 0 ? '—' : (hDiff > 0 ? '+' : '') + hDiff.toLocaleString()}}</td>
+            <td>${{cur.price > 0 ? cur.price : '—'}}</td>
+        </tr>`;
+    }}
+    document.getElementById('detail-tbody').innerHTML = tbodyHtml;
+
+    const noteBar = document.getElementById('note-bar');
+    if (noteBar) noteBar.textContent = '52 週全景模式：真實 >400張大戶% × 總股東人數 × 週收盤價（神秘金字塔 / TDCC，零估算斷層）';
+
+    if (typeof echarts === 'undefined') return;
+    if (!chartInstance) {{
+        chartInstance = echarts.init(document.getElementById('fubon_chart'));
+        window.addEventListener('resize', () => chartInstance && chartInstance.resize());
+    }}
+    const dates = RAW52.map(s => s.date.slice(2).replace(/-/g, '/'));
+    chartInstance.setOption({{
+        animation: false,
+        tooltip: {{ trigger: 'axis' }},
+        legend: {{ data: ['>400張(%)', '總股東人數', '收盤價'], top: 0, textStyle: {{ fontSize: 12 }} }},
+        grid: {{ left: 48, right: 56, top: 32, bottom: 26 }},
+        xAxis: {{ type: 'category', data: dates, axisLabel: {{ fontSize: 10, color: '#64748b' }} }},
+        yAxis: [
+            {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#ea580c' }}, splitLine: {{ lineStyle: {{ color: '#f1f5f9' }} }} }},
+            {{ type: 'value', scale: true, axisLabel: {{ fontSize: 10, color: '#06b6d4' }}, splitLine: {{ show: false }} }},
+            {{ type: 'value', scale: true, show: false }}
+        ],
+        series: [
+            {{ name: '>400張(%)', type: 'line', data: RAW52.map(s => s.o400), itemStyle: {{ color: '#ea580c' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
+            {{ name: '總股東人數', type: 'line', yAxisIndex: 1, data: RAW52.map(s => s.tot_h || null), itemStyle: {{ color: '#06b6d4' }}, lineStyle: {{ width: 2.5 }}, symbol: 'none' }},
+            {{ name: '收盤價', type: 'line', yAxisIndex: 2, data: RAW52.map(s => s.price > 0 ? s.price : null), itemStyle: {{ color: '#2563eb' }}, lineStyle: {{ width: 2, type: 'dashed', color: '#2563eb' }}, symbol: 'none' }}
+        ]
+    }}, true);
+}}
+
 function renderAll() {{
+    const btn52 = document.getElementById('view-52w');
+    const btn26 = document.getElementById('view-26w');
+    if (btn52) btn52.classList.toggle('active', curView === '52w');
+    if (btn26) btn26.classList.toggle('active', curView === '26w');
+    if (curView === '52w' && RAW52.length >= 13) {{
+        render52w();
+        return;
+    }}
+    const segMode = document.getElementById('seg-mode-wrap');
+    const fRows = document.getElementById('filter-rows-wrap');
+    const dBox = document.getElementById('tier-delta-box');
+    if (segMode) segMode.style.display = '';
+    if (fRows) fRows.style.display = '';
+    if (dBox) dBox.style.display = '';
+    const noteBar = document.getElementById('note-bar');
+    if (noteBar) noteBar.textContent = '資料來源：臺灣集保結算所 (TDCC) 15 級距股權分散表 ✕ Yahoo Finance 收盤價';
     renderTierDeltas();
     const series = RAW.map(calcRow);
     const dates = series.map(s => s.date.slice(2).replace('-', '/'));
@@ -392,6 +555,11 @@ function renderAll() {{
     }}, true);
 }}
 
+function setView(v) {{
+    if (v === '52w' && RAW52.length < 13) return;
+    curView = v;
+    renderAll();
+}}
 function setMode(m) {{
     curMode = m;
     document.getElementById('mode-pct').classList.toggle('active', m === 'pct');

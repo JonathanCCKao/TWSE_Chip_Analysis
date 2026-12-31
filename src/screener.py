@@ -35,6 +35,7 @@ from src.etf_rebalance_guard import evaluate_etf_rebalance_distortion
 from src.geo_broker import get_company_city, is_geo_broker
 from src.cb_tracker import evaluate_cb_context, fetch_active_cb_map, fetch_active_cb_map_with_status
 from src.tdcc_protection import (
+    evaluate_tdcc_52w_lifecycle,
     evaluate_tdcc_protection,
     extract_tdcc_tier_metrics,
     extract_tdcc_under_200,
@@ -105,6 +106,8 @@ def _fetch_latest_tdcc_opendata(target_ids: set) -> List[Dict[str, Any]]:
         for rec in agg.values():
             pcts = rec.pop("_pcts")
             cnts = rec.pop("_cnts")
+            rec["total_holders"] = sum(cnts)
+            rec["over_400_count"] = sum(cnts[11:15])
             rec["tiers_json"] = json.dumps({"pct": pcts, "cnt": cnts})
             out.append(rec)
         return out
@@ -114,7 +117,7 @@ def _fetch_latest_tdcc_opendata(target_ids: set) -> List[Dict[str, Any]]:
 
 
 def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
-    """從神秘金字塔 (_fetch_dispersion_norway) 免費取得近 26 週集保分散歷程"""
+    """從神秘金字塔 (_fetch_dispersion_norway) 免費取得近 26 週 15 級距 ＋ 52 週全景 (>400張%/總人數/收盤價) 歷程"""
     try:
         res = _fetch_dispersion_norway(stock_id)
         if not res:
@@ -128,28 +131,81 @@ def _fetch_norway_tdcc_history(stock_id: str) -> List[Dict[str, Any]]:
         tiers_pct_list = tc.get("tiers_pct") or []
         tot_h_list = tc.get("total_holders") or []
         o400_cnt_list = tc.get("over_400_cnt") or []
+        prices_list = tc.get("prices") or []
         est_list = tc.get("count_is_estimated") or []
-        out: List[Dict[str, Any]] = []
+
+        by_date: Dict[str, Dict[str, Any]] = {}
         for i, d in enumerate(dates):
             if not d:
                 continue
+            ds = str(d)
             tp = tiers_pct_list[i] if i < len(tiers_pct_list) else []
-            th = tot_h_list[i] if i < len(tot_h_list) else 0
-            o4c = o400_cnt_list[i] if i < len(o400_cnt_list) else 0
+            th = int(tot_h_list[i]) if i < len(tot_h_list) and tot_h_list[i] else 0
+            o4c = int(o400_cnt_list[i]) if i < len(o400_cnt_list) and o400_cnt_list[i] else 0
+            cp = float(prices_list[i]) if i < len(prices_list) and prices_list[i] else 0.0
             is_est = bool(est_list[i]) if i < len(est_list) else True
             tj = json.dumps({"pct": tp, "total_holders": th, "over_400_cnt": o4c, "est": is_est}) if tp else ""
-            out.append({
+            by_date[ds] = {
                 "stock_id": stock_id,
-                "week_date": str(d),
+                "week_date": ds,
                 "over_200_ratio": float(o200[i]) if i < len(o200) and o200[i] is not None else 0.0,
                 "over_400_ratio": round(sum(tp[11:15]), 2) if len(tp) >= 15 else 0.0,
                 "over_1000_ratio": round(tp[14], 2) if len(tp) >= 15 else 0.0,
                 "under_10_ratio": float(u10[i]) if i < len(u10) and u10[i] is not None else 0.0,
                 "over_200_count": int(o200_cnt[i]) if i < len(o200_cnt) and o200_cnt[i] is not None else 0,
                 "under_10_count": int(u10_cnt[i]) if i < len(u10_cnt) and u10_cnt[i] is not None else 0,
+                "total_holders": th,
+                "over_400_count": o4c,
+                "close_price": cp,
                 "tiers_json": tj,
-            })
-        return out
+            }
+
+        # 合併 52 週全景真實欄位 (>400張%/總人數/收盤價)，不汙染 26W 欄位 (27~52 週維持 over_200_ratio=0)
+        tc52 = res.get("trend_chart_52w") or {}
+        d52 = tc52.get("dates") or []
+        o4_52 = tc52.get("over_400_pct") or []
+        o1k_52 = tc52.get("over_1000_pct") or []
+        th_52 = tc52.get("total_holders") or []
+        o4c_52 = tc52.get("over_400_cnt") or []
+        p_52 = tc52.get("prices") or []
+        for i, d in enumerate(d52):
+            if not d:
+                continue
+            ds = str(d)
+            o4_val = float(o4_52[i]) if i < len(o4_52) and o4_52[i] is not None else 0.0
+            o1k_val = float(o1k_52[i]) if i < len(o1k_52) and o1k_52[i] is not None else 0.0
+            th_val = int(th_52[i]) if i < len(th_52) and th_52[i] else 0
+            o4c_val = int(o4c_52[i]) if i < len(o4c_52) and o4c_52[i] else 0
+            p_val = float(p_52[i]) if i < len(p_52) and p_52[i] else 0.0
+            if ds in by_date:
+                rec = by_date[ds]
+                if rec.get("over_400_ratio", 0.0) <= 0 and o4_val > 0:
+                    rec["over_400_ratio"] = round(o4_val, 2)
+                if rec.get("over_1000_ratio", 0.0) <= 0 and o1k_val > 0:
+                    rec["over_1000_ratio"] = round(o1k_val, 2)
+                if rec.get("total_holders", 0) <= 0 and th_val > 0:
+                    rec["total_holders"] = th_val
+                if rec.get("over_400_count", 0) <= 0 and o4c_val > 0:
+                    rec["over_400_count"] = o4c_val
+                if rec.get("close_price", 0.0) <= 0 and p_val > 0:
+                    rec["close_price"] = round(p_val, 2)
+            else:
+                by_date[ds] = {
+                    "stock_id": stock_id,
+                    "week_date": ds,
+                    "over_200_ratio": 0.0,
+                    "over_400_ratio": round(o4_val, 2),
+                    "over_1000_ratio": round(o1k_val, 2),
+                    "under_10_ratio": 0.0,
+                    "over_200_count": 0,
+                    "under_10_count": 0,
+                    "total_holders": th_val,
+                    "over_400_count": o4c_val,
+                    "close_price": round(p_val, 2),
+                    "tiers_json": "",
+                }
+
+        return [by_date[k] for k in sorted(by_date.keys())]
     except Exception as e:
         logger.debug(f"Norway 集保歷史 ({stock_id}) 抓取異常: {e}")
         return []
@@ -197,16 +253,32 @@ def sync_tdcc_history(db: ChipDatabase, stock_ids: List[str], min_weeks: int = 1
     expected_week = latest_week or (
         db.get_expected_tdcc_release_date() if hasattr(db, "get_expected_tdcc_release_date") else ""
     )
-    need_backfill = [
-        sid
-        for sid in stock_ids
-        if _needs_tdcc_backfill(
-            db.get_tdcc_weekly_history(sid, limit=30),
-            min_weeks,
-            ref_weeks,
-            expected_latest_week=expected_week,
-        )
-    ]
+    if min_weeks > 30:
+        need_backfill = []
+        for sid in stock_ids:
+            h52 = db.get_tdcc_weekly_history(sid, limit=max(56, min_weeks + 8), include_52w_only=True)
+            has_holders = sum(1 for r in h52[-12:] if int(r.get("total_holders") or 0) > 0)
+            if (
+                has_holders < min(6, len(h52))
+                or _needs_tdcc_backfill(
+                    h52,
+                    min_weeks,
+                    ref_weeks,
+                    expected_latest_week=expected_week,
+                )
+            ):
+                need_backfill.append(sid)
+    else:
+        need_backfill = [
+            sid
+            for sid in stock_ids
+            if _needs_tdcc_backfill(
+                db.get_tdcc_weekly_history(sid, limit=30),
+                min_weeks,
+                ref_weeks,
+                expected_latest_week=expected_week,
+            )
+        ]
     if need_backfill:
         logger.info(f"🔄 [TDCC Backfill] 正在為 {len(need_backfill)} 檔成分股補齊近半年集保週歷史...")
         batch_all: List[Dict[str, Any]] = []
@@ -765,6 +837,104 @@ def screen_floor_rebound_alerts(
 
     alerts.sort(key=lambda x: x["score"], reverse=True)
     return alerts
+
+
+def screen_52w_tdcc_lifecycle(
+    db: ChipDatabase,
+    universe: Dict[str, Dict[str, Any]],
+    ohlcv_map: Dict[str, pd.DataFrame],
+    cap_map: Optional[Dict[str, float]] = None,
+    rev_map: Optional[Dict[str, Dict[str, Any]]] = None,
+    top_n: int = 15,
+) -> Dict[str, Any]:
+    """
+    獨立「🔭 52 週集保生命週期雙榜」掃描（ETF 成分股池 ＋ 台灣 50 前 20 大權值股）：
+    - 嚴格採用真實 52 週 `>400張% × 總股東人數 × 週收盤價`（零估算斷層）
+    - 不更動原 B1 小股本嚴選池與歷史回測統計
+    """
+    accumulation_list: List[Dict[str, Any]] = []
+    divergence_list: List[Dict[str, Any]] = []
+    stage_counts: Dict[str, int] = {
+        "stealth_accumulation": 0,
+        "locked_markup": 0,
+        "top_divergence": 0,
+        "bear_distribution": 0,
+        "neutral": 0,
+        "unknown": 0,
+    }
+    scanned_count = 0
+
+    for sid, meta in universe.items():
+        hist_52w = db.get_tdcc_weekly_history(sid, limit=56, include_52w_only=True)
+        if not hist_52w:
+            stage_counts["unknown"] += 1
+            continue
+
+        df = ohlcv_map.get(sid)
+        prices_by_date: Dict[str, float] = {}
+        latest_close = 0.0
+        if df is not None and len(df) > 0 and "Close" in df.columns:
+            closes = df["Close"].astype(float).dropna()
+            if len(closes) > 0:
+                latest_close = round(float(closes.iloc[-1]), 2)
+                for h in hist_52w:
+                    wd = str(h.get("week_date") or "").strip()
+                    if not wd or float(h.get("close_price") or 0.0) > 0:
+                        continue
+                    pos_p = closes.index.searchsorted(pd.to_datetime(wd), side="right") - 1
+                    if 0 <= pos_p < len(closes):
+                        prices_by_date[wd] = round(float(closes.iloc[pos_p]), 2)
+
+        lc = evaluate_tdcc_52w_lifecycle(hist_52w, prices_by_date=prices_by_date, current_price=latest_close or None)
+        code = str(lc.get("lifecycle_code") or "unknown")
+        stage_counts[code] = stage_counts.get(code, 0) + 1
+        if not lc.get("available"):
+            continue
+        scanned_count += 1
+
+        if code not in ("stealth_accumulation", "top_divergence"):
+            continue
+
+        rev_info = (rev_map or {}).get(sid, {})
+        item = {
+            "stock_id": sid,
+            "stock_name": str(meta.get("stock_name") or sid),
+            "is_mega_cap": bool(meta.get("is_mega_cap")),
+            "etfs": meta.get("etfs") or [],
+            "cap_yi": float((cap_map or {}).get(sid) or 0.0),
+            "industry": str(rev_info.get("industry") or ""),
+            "price": round(float(latest_close or lc.get("price_now") or 0.0), 2),
+            "o400_now": lc["o400_now"],
+            "o400_4w": lc["o400_4w"],
+            "o400_12w": lc["o400_12w"],
+            "o400_pos_52w": lc["o400_pos_52w"],
+            "holders_now": lc["holders_now"],
+            "holders_4w_pct": lc["holders_4w_pct"],
+            "holders_12w_pct": lc["holders_12w_pct"],
+            "price_12w_pct": lc["price_12w_pct"],
+            "price_pos_52w": lc["price_pos_52w"],
+            "lifecycle_code": code,
+            "lifecycle_badge": lc["lifecycle_badge"],
+            "summary_desc": lc["summary_desc"],
+            "signal_score": lc["signal_score"],
+            "weeks_count": lc["weeks_count"],
+        }
+        if code == "stealth_accumulation":
+            accumulation_list.append(item)
+        else:
+            divergence_list.append(item)
+
+    accumulation_list.sort(key=lambda x: x["signal_score"], reverse=True)
+    divergence_list.sort(key=lambda x: x["signal_score"], reverse=True)
+    return {
+        "scanned_count": scanned_count,
+        "total_universe": len(universe),
+        "stage_counts": stage_counts,
+        "accumulation_list": accumulation_list[:top_n],
+        "divergence_list": divergence_list[:top_n],
+        "accumulation_total": len(accumulation_list),
+        "divergence_total": len(divergence_list),
+    }
 
 
 def screen_overheated_pullback_watch(

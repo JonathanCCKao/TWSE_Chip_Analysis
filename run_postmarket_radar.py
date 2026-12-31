@@ -257,6 +257,7 @@ def build_daily_radar_entry(
         },
         "whale_intent": _compact_whale_intent(metrics.get("whale_intent")),
         "range_swing": _compact_range_swing(metrics.get("range_swing"), is_range_watch=bool(metrics.get("is_range_watch"))),
+        "tdcc_lifecycle": _compact_tdcc_lifecycle(metrics.get("tdcc_52w_lifecycle")),
         "ai_meta": dict(metrics.get("ai_meta") or {}),
         "report_href": href,
         "data_fallback": False,
@@ -283,6 +284,21 @@ def _compact_range_swing(rs: Optional[Dict[str, Any]], is_range_watch: bool = Fa
         "chip_weak": bool(r.get("chip_weak")),
         "cb_arb": bool(r.get("cb_arb")),
         "line_compact_text": str(r.get("line_compact_text") or ""),
+    }
+
+
+def _compact_tdcc_lifecycle(lc: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Serialize minimal public 52W TDCC lifecycle fields for LINE post-market alerts."""
+    d = lc if isinstance(lc, dict) else {}
+    return {
+        "available": bool(d.get("available")),
+        "lifecycle_code": str(d.get("lifecycle_code") or ""),
+        "lifecycle_badge": str(d.get("lifecycle_badge") or ""),
+        "lifecycle_tone": str(d.get("lifecycle_tone") or "neutral"),
+        "is_top_divergence": bool(d.get("is_top_divergence")),
+        "o400_12w": d.get("o400_12w"),
+        "holders_12w_pct": d.get("holders_12w_pct"),
+        "line_alert_text": str(d.get("line_alert_text") or ""),
     }
 
 
@@ -765,6 +781,11 @@ def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[st
     ev_alert = str(ce.get("line_alert_text") or "").strip()
     if ev_alert:
         rows.append({"type": "text", "text": ev_alert, "size": "xxs", "weight": "bold", "color": "#B91C1C", "wrap": True})
+
+    tdcc_lc = snap.get("tdcc_lifecycle") or {}
+    tdcc_lc_alert = str(tdcc_lc.get("line_alert_text") or "").strip()
+    if tdcc_lc.get("is_top_divergence") and tdcc_lc_alert:
+        rows.append({"type": "text", "text": tdcc_lc_alert, "size": "xxs", "weight": "bold", "color": "#B91C1C", "wrap": True})
 
     wi = snap.get("whale_intent") or {}
     wi_line = str(wi.get("line_compact_text") or "").strip()

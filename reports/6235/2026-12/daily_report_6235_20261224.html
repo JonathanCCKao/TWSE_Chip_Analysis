@@ -164,8 +164,50 @@
             gap: 16px;
             margin-bottom: 20px;
         }
+        .chip-events-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        .ce-subcard {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }
+        .ce-subcard.warn {
+            background: #fff7ed;
+            border-color: #fdba74;
+        }
+        .ce-subcard.danger {
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }
+        .ce-subcard.info {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+        .ce-pill {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin: 2px 4px 2px 0;
+            border: 1px solid transparent;
+        }
+        .ce-pill-danger { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+        .ce-pill-warn { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+        .ce-pill-info { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+        .ce-pill-bull { background: #dcfce7; color: #166534; border-color: #86efac; }
+        .ce-pill-neutral { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
         @media (max-width: 768px) {
             .radar-grid {
+                grid-template-columns: 1fr;
+            }
+            .chip-events-grid {
                 grid-template-columns: 1fr;
             }
         }
@@ -976,13 +1018,13 @@
                 <h1>【6235 華孚】籌碼主力當日戰術快報 (Daily)</h1>
                 <div class="header-subtitle">
                     <span class="mode-badge mode-daily">🌅 每日戰術快報</span>
-                    <span class="report-timestamp">🕒 產出時間：2026-12-24 13:46</span>
+                    <span class="report-timestamp">🕒 產出時間：2026-12-31 21:47</span>
                     <span class="sep">｜</span>
                     <span>資料基準日：2026-12-24</span>
                     <span class="sep">｜</span>
                     <span>產業：Industrials</span>
                     <span class="sep">｜</span>
-                    <span>分析引擎：⚠️ 本地量化備援 (Gemini 暫時異常)</span>
+                    <span>分析引擎：Gemini (gemini-2.5-flash)</span>
                 </div>
             </div>
             <div class="price-badge">
@@ -1210,8 +1252,8 @@
                 <div class="radar-card-title">🏛️ 三大法人買賣超與連買趨勢</div>
                 <div class="radar-items">
                     <div class="radar-item">
-                        <div class="radar-label">外資 (連買3日)</div>
-                        <div class="radar-val val-red">+22 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D +263)</span></div>
+                        <div class="radar-label">外資 (連買1日)</div>
+                        <div class="radar-val val-red">+77 張 <span style="font-size:0.74rem;color:var(--text-muted);">(5D +180)</span></div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">投信</div>
@@ -1219,19 +1261,19 @@
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">自營商</div>
-                        <div class="radar-val val-red">+0 張</div>
+                        <div class="radar-val val-green">-2 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">法人合計</div>
-                        <div class="radar-val val-red">+22 張</div>
+                        <div class="radar-val val-red">+75 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">外資持股比</div>
-                        <div class="radar-val">4.08%</div>
+                        <div class="radar-val">4.15%</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">法人總持股</div>
-                        <div class="radar-val">4.49%</div>
+                        <div class="radar-val">4.56%</div>
                     </div>
                 </div>
             </div>
@@ -1254,15 +1296,15 @@
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">代操單日買賣超</div>
-                        <div class="radar-val val-red">+4 張</div>
+                        <div class="radar-val val-red">+0 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">代操近5日累計</div>
-                        <div class="radar-val val-red">+80 張</div>
+                        <div class="radar-val val-red">+238 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">代操鎖碼評級</div>
-                        <div class="radar-val" style="font-size:0.83rem;">🟢 代操積極吸籌</div>
+                        <div class="radar-val" style="font-size:0.83rem;">🔥 代操波段重倉鎖碼</div>
                     </div>
                 </div>
             </div>
@@ -1273,11 +1315,11 @@
                 <div class="radar-items">
                     <div class="radar-item">
                         <div class="radar-label">融資餘額</div>
-                        <div class="radar-val">3,578 張</div>
+                        <div class="radar-val">3,546 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">融資增減</div>
-                        <div class="radar-val val-red">+4 張</div>
+                        <div class="radar-val val-green">-16 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">融券餘額</div>
@@ -1285,7 +1327,7 @@
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">融券增減</div>
-                        <div class="radar-val val-green">-1 張</div>
+                        <div class="radar-val val-red">+0 張</div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">券資比</div>
@@ -1293,7 +1335,7 @@
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">籌碼沉澱訊號</div>
-                        <div class="radar-val" style="font-size:0.85rem;">🏛️法人主導</div>
+                        <div class="radar-val" style="font-size:0.85rem;">🔥籌碼沉澱</div>
                     </div>
                 </div>
                 
@@ -1317,7 +1359,7 @@
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">借券賣出淨增減</div>
-                        <div class="radar-val val-red">-7 張<span style="font-size:0.74rem;color:var(--text-muted);"> (5D -148)</span></div>
+                        <div class="radar-val val-red">-7 張<span style="font-size:0.74rem;color:var(--text-muted);"> (5D -45)</span></div>
                     </div>
                     <div class="radar-item">
                         <div class="radar-label">當日賣出 / 還券</div>
@@ -1328,6 +1370,7 @@
                         <div class="radar-val" style="font-size:0.85rem;"><span class=''>中性平穩</span></div>
                     </div>
                 </div>
+                
             </div>
         
 
@@ -1351,6 +1394,10 @@
                         <div class="radar-val" style="font-size:0.83rem;">115/11 YoY -18.4% / MoM -2.2%</div>
                     </div>
                     <div class="radar-item">
+                        <div class="radar-label">最新季毛利／營益／EPS</div>
+                        <div class="radar-val " style="font-size:0.8rem;">2026Q3 毛利23.8%(-0.8pp) 營益6.2% EPS 0.23</div>
+                    </div>
+                    <div class="radar-item">
                         <div class="radar-label">60MA (季線生命線)</div>
                         <div class="radar-val">30.68 元</div>
                     </div>
@@ -1367,7 +1414,68 @@
         
         </div>
 
-        <div class="macro-alert-box">🎯 【1年認證抄底高手進場】歷史低檔抄底高手「富邦證券」(正價差 +32.8%)，近5日積極買超 +238 張 (今日 +0 張)，留意波段底部支撐！<br>⚠️ 【長線主力破線調節】長線買方分點「凱基-台北」於月線下方單日大賣超佔比達 10.1%，留意停損或轉弱賣壓！<br>💼 【代操機構波段重倉】總公司/委外代操席位近5日累計淨買超 +80 張 (近20日累計 +145 張)，籌碼展現高度穩定度！</div>
+        <div class="macro-alert-box">⏳ 【資券為前日資料】融資融券資料日期 (2026-12-31) 早於分點基準日 (2026-12-24)，為前一日 (T-1) 結算數據<br>⏳ 【法人為前日資料】三大法人資料日期 (2026-12-31) 與分點基準日 (2026-12-24) 不一致<br>🎯 【1年認證抄底高手進場】歷史低檔抄底高手「富邦證券」(正價差 +32.8%)，近5日積極買超 +238 張 (今日 +0 張)，留意波段底部支撐！<br>⚠️ 【長線主力轉賣調節】長線買方分點「凱基-台北」於月線上方區間單日大賣超佔比達 10.1%，留意短線轉弱壓力！<br>💼 【代操機構波段重倉】總公司/委外代操席位近5日累計淨買超 +238 張 (近20日累計 +247 張)，籌碼展現高度穩定度！<br>👁️ 【專屬關鍵分點提醒】摩根大通(連買主力（兼借券回補指標）) 1D +42 / 5D +302張 ➔ 小摩續吸籌（含空單回補性質）提供紮實下檔支撐，但小量股勿追高，等回測20MA或站穩季線。<br>👁️ 【專屬關鍵分點提醒】富邦證券(認證買底神手 × 代操鎖碼) 1D +0 / 5D +238張 ➔ 核心純多頭買底神手再加碼，若非爆量長紅可留意月線附近低接。<br>👁️ 【專屬關鍵分點提醒】台灣摩根士丹利(破線調節指標外資) 1D -1 / 5D -229張 ➔ 破線調節外資重啟賣壓，勿急於月線下接刀並嚴防測試季線失敗。</div><div style="margin-top:12px;background:#fef2f2;border:1px solid #dc2626;border-left:5px solid #dc2626;border-radius:10px;padding:12px 14px;"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;"><strong style="color:#991b1b;font-size:0.95rem;">👁️ 專屬關鍵分點異動追蹤 ✕ 走勢推演與進出場建議</strong><span style="font-size:0.74rem;padding:2px 8px;border-radius:999px;background:#ffffff;color:#334155;border:1px solid #cbd5e1;font-weight:700;">19.9億小股本・無CB低融資・冷門小量鎖碼型</span></div><div style="font-size:0.82rem;color:#991b1b;font-weight:700;margin-bottom:8px;">偏警戒（3 家空方/調節訊號 vs 2 家偏多）：建議控制部位、避免追高，留意反壓與防守位。</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:#ffffff;border-radius:6px;overflow:hidden;"><thead><tr style="background:#f8fafc;color:#475569;font-size:0.76rem;text-align:left;"><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">關鍵分點與定位</th><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">1D / 5D (張)</th><th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">後續走勢推演與進出場建議</th></tr></thead><tbody><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>摩根大通</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:700;">連買主力（兼借券回補指標）</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-red"><strong>+42</strong></span><br>5D <span class="val-red"><strong>+302</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">小摩續吸籌（含空單回補性質）提供紮實下檔支撐，但小量股勿追高，等回測20MA或站穩季線。</td></tr><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>富邦證券</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:700;">認證買底神手 × 代操鎖碼</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-red"><strong>+0</strong></span><br>5D <span class="val-red"><strong>+238</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">核心純多頭買底神手再加碼，若非爆量長紅可留意月線附近低接。</td></tr><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>台灣摩根士丹利</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;">破線調節指標外資</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-green"><strong>-1</strong></span><br>5D <span class="val-green"><strong>-229</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">破線調節外資重啟賣壓，勿急於月線下接刀並嚴防測試季線失敗。</td></tr><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>富邦-台北</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#ffedd5;color:#c2410c;font-weight:700;">地緣高純度調節對手盤</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-green"><strong>-21</strong></span><br>5D <span class="val-green"><strong>-44</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">地緣分點高純度連續出貨，反彈至季線(29.9~30.5)宜逢高獲利調節。</td></tr><tr><td style="padding:7px 8px;vertical-align:top;white-space:nowrap;"><strong>美林</strong><br><span style="display:inline-block;margin-top:2px;font-size:0.72rem;padding:1px 6px;border-radius:4px;background:#ffedd5;color:#c2410c;font-weight:700;">外資壓盤調節指標</span></td><td style="padding:7px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-size:0.82rem;">1D <span class="val-green"><strong>-3</strong></span><br>5D <span class="val-green"><strong>-63</strong></span></td><td style="padding:7px 8px;vertical-align:top;font-size:0.82rem;color:#1e293b;line-height:1.45;">主要外資賣方續倒貨，季線反壓區不宜追價。</td></tr></tbody></table></div></div>
+
+        <!-- 0.5 籌碼干擾事件雷達 (ETF 換股 × 現增上市 × CB 三合一) -->
+        
+        <div class="section-card" style="padding:18px 22px;">
+            <div class="section-title" style="font-size:1.06rem;margin-bottom:12px;">
+                <span>⚡ 籌碼干擾事件雷達（ETF 換股 × 現增上市 × CB）</span>
+                <span class="ce-pill ce-pill-bull" style="margin-left:auto;">✅ 目前無重大制度性干擾</span>
+            </div>
+            <div class="chip-events-grid">
+                <div class="ce-subcard">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">📅 ETF 成分股與換股</div>
+                    <div style="color:#16a34a;font-weight:700;">✅ 非主要被動ETF成分股（無干擾）</div>
+                </div>
+                <div class="ce-subcard">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">💸 現金增資（SPO）與上市賣壓</div>
+                    <div style="color:#16a34a;font-weight:700;">✅ 近期無現金增資上市賣壓</div>
+                </div>
+                <div class="ce-subcard">
+                    <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">🎫 可轉債（CB）狀態</div>
+                    <div style="color:#16a34a;font-weight:700;">✅ 無流通可轉債（無CB套利干擾）</div>
+                </div>
+            </div>
+        </div>
+        
+
+        <!-- 0.6 大戶意圖與搭便車偵測卡 (命中才顯示) -->
+        
+
+        <!-- 0.7 60D 箱型區間與來回操作儀表卡 (@range 或 🛡️低價穩健 顯示) -->
+        
+        <div class="section-card" style="border-left:5px solid #2563eb;background:#eff6ff;">
+            <div class="section-title" style="color:#2563eb;margin-bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span>🔁 60D 箱型區間與來回操作儀表（🟡中段續抱區）</span>
+                <span class="ce-pill ce-pill-info">🔁常駐區間股</span>
+            </div>
+            <div style="margin:8px 0 10px 0;">
+                <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:#475569;margin-bottom:4px;">
+                    <span>箱底 <strong>22.1</strong></span>
+                    <span>目前位階 <strong style="color:#2563eb;">33%</strong>（60D 均振幅 <strong>4.05%</strong>）</span>
+                    <span>箱頂 <strong>39.75</strong></span>
+                </div>
+                <div style="position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#86efac 0%,#86efac 30%,#e2e8f0 30%,#e2e8f0 75%,#fca5a5 75%,#fca5a5 100%);">
+                    <div style="position:absolute;top:-3px;left:calc(32.9% - 7px);width:14px;height:16px;border-radius:4px;background:#2563eb;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;font-size:0.82rem;color:#1e293b;">
+                <div style="background:#fff;border:1px solid #d1fae5;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#047857;">🟢 下緣低接帶（0%~30%）</div>
+                    <div style="font-size:0.95rem;font-weight:800;">22.1 ～ 27.39 元</div>
+                </div>
+                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#334155;">🟡 中段觀察／均線防守</div>
+                    <div style="font-size:0.95rem;font-weight:800;">月 26.5 / 季 30.68</div>
+                </div>
+                <div style="background:#fff;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#b45309;">🔴 上緣獲利帶（75%~100%）</div>
+                    <div style="font-size:0.95rem;font-weight:800;">35.34 ～ 39.75 元</div>
+                </div>
+            </div>
+        </div>
+        
 
         <!-- 1. 多週期量化指標矩陣看板 -->
         <div class="section-card">
@@ -1419,7 +1527,7 @@
                     <span>集保股權巨細動態：主力大戶(&gt;400張) ✕ 散戶(&lt;200張) 6個月趨勢戰情室</span>
                 </div>
                 <div style="font-size:0.84rem; color:var(--text-muted);">
-                    基準週：<strong>2026-12-18</strong> ｜ ⚡ 等市值自動門檻：<strong>低價股(<50元)</strong> ｜ 每週五盤後更新
+                    基準週：<strong>2026-12-24</strong> ｜ ⚡ 等市值自動門檻：<strong>低價股(<50元)</strong> ｜ 每週五盤後更新
                 </div>
             </div>
 
@@ -1428,20 +1536,20 @@
                 <div class="disp-col disp-col-major">
                     <div class="disp-col-title">
                         <span class="disp-major-title" id="dbig_t_6235_華孚">🔴 【主力大戶 (&gt;400張)】 高度鎖碼看板</span>
-                        <span id="dbig_d_6235_華孚" style="font-size:0.82rem; font-weight:600; color:#dc2626;">週增減 +0.03%</span>
+                        <span id="dbig_d_6235_華孚" style="font-size:0.82rem; font-weight:600; color:#16a34a;">週增減 -0.08%</span>
                     </div>
                     <div class="disp-metrics-row">
                         <div class="disp-metric-item">
                             <span class="disp-m-label" id="dbig_ml_6235_華孚">持股比例</span>
-                            <span class="disp-m-val" id="dbig_v_6235_華孚">41.39%</span>
+                            <span class="disp-m-val" id="dbig_v_6235_華孚">41.31%</span>
                         </div>
                         <div class="disp-metric-item">
                             <span class="disp-m-label">大戶人數 (週增減)</span>
-                            <span class="disp-m-val" id="dbig_c_6235_華孚">22 <small style="font-size:0.75rem; color:#2563eb;">(+0)</small></span>
+                            <span class="disp-m-val" id="dbig_c_6235_華孚">21 <small style="font-size:0.75rem; color:#dc2626;">(-1)</small></span>
                         </div>
                         <div class="disp-metric-item">
                             <span class="disp-m-label">人均持股</span>
-                            <span class="disp-m-val">1,804.4 <small style="font-size:0.75rem; color:#64748b;">張/人</small></span>
+                            <span class="disp-m-val">1,808.7 <small style="font-size:0.75rem; color:#64748b;">張/人</small></span>
                         </div>
                     </div>
                 </div>
@@ -1449,20 +1557,20 @@
                 <div class="disp-col disp-col-retail">
                     <div class="disp-col-title">
                         <span class="disp-retail-title" id="dsm_t_6235_華孚">🟢 【散戶 (&lt;200張)】 浮額清洗看板</span>
-                        <span id="dsm_d_6235_華孚" style="font-size:0.82rem; font-weight:600; color:#16a34a;">週增減 -0.10%</span>
+                        <span id="dsm_d_6235_華孚" style="font-size:0.82rem; font-weight:600; color:#16a34a;">週增減 -0.09%</span>
                     </div>
                     <div class="disp-metrics-row">
                         <div class="disp-metric-item">
                             <span class="disp-m-label" id="dsm_ml_6235_華孚">持股比例</span>
-                            <span class="disp-m-val" id="dsm_v_6235_華孚">54.79%</span>
+                            <span class="disp-m-val" id="dsm_v_6235_華孚">54.70%</span>
                         </div>
                         <div class="disp-metric-item">
                             <span class="disp-m-label">散戶人數 (週增減)</span>
-                            <span class="disp-m-val" id="dsm_c_6235_華孚">60,492 <small style="font-size:0.75rem; color:#dc2626;">(+20)</small></span>
+                            <span class="disp-m-val" id="dsm_c_6235_華孚">60,486 <small style="font-size:0.75rem; color:#16a34a;">(-6)</small></span>
                         </div>
                         <div class="disp-metric-item">
                             <span class="disp-m-label">近 4 週變化</span>
-                            <span class="disp-m-val" id="dsm_w4_6235_華孚" style="color:#16a34a;">-0.12%</span>
+                            <span class="disp-m-val" id="dsm_w4_6235_華孚" style="color:#16a34a;">+0.00%</span>
                         </div>
                     </div>
                 </div>
@@ -1523,7 +1631,7 @@
             <!-- 3. 籌碼結構診斷條 -->
             <div class="disp-banner disp-banner-bull">
                 <span>🏆</span>
-                <div><strong>【鐵板籌碼保護】中鼎／長榮航級大戶鎖碼 × 散戶洗淨</strong>：[低價股(<50元)] >400張大戶半年位階 94%（12週 +0.46%、26週 +0.86%）× <200張散戶人數半年位階僅 1%（近4週 +0.0%），籌碼高度集中、套牢風險低。</div>
+                <div><strong>【鐵板籌碼保護】中鼎／長榮航級大戶鎖碼 × 散戶洗淨</strong>：[低價股(<50元)] >400張大戶半年位階 89%（12週 +0.80%、26週 +0.56%）× <200張散戶人數半年位階僅 1%（近4週 -0.1%），籌碼高度集中、套牢風險低。</div>
             </div>
         </div>
 
@@ -1531,8 +1639,8 @@
         (function initDispersion_6235_華孚(retryCount) {
             var chartDom = document.getElementById('dispersion_chart_6235_華孚');
             if (!chartDom) return;
-            var ROWS = [{"d": "2026-06-26", "p": 39.5, "pct": [0.73, 18.98, 9.47, 4.8, 3.85, 4.43, 3.11, 1.59, 5.14, 3.76, 3.55, 1.66, 2.06, 0.43, 36.38], "cnt": [], "th": 61772, "o200c": 48, "o400c": 23, "u10c": 58401, "est": true}, {"d": "2026-07-03", "p": 44.2, "pct": [0.73, 19.04, 9.47, 4.73, 3.96, 4.37, 3.22, 1.61, 5.13, 3.55, 3.4, 1.95, 2.42, 0.0, 36.38], "cnt": [], "th": 61793, "o200c": 48, "o400c": 24, "u10c": 58423, "est": true}, {"d": "2026-07-09", "p": 42.4, "pct": [0.74, 19.24, 9.62, 4.8, 3.99, 4.32, 3.14, 1.47, 5.33, 3.46, 3.28, 1.63, 1.68, 0.8, 36.41], "cnt": [], "th": 62213, "o200c": 46, "o400c": 23, "u10c": 58836, "est": true}, {"d": "2026-07-17", "p": 39.75, "pct": [0.74, 19.13, 9.54, 4.8, 4.07, 4.36, 3.11, 1.57, 5.26, 3.43, 3.18, 1.79, 1.69, 0.85, 36.4], "cnt": [], "th": 62083, "o200c": 47, "o400c": 24, "u10c": 58705, "est": true}, {"d": "2026-07-24", "p": 38.7, "pct": [0.74, 19.05, 9.56, 4.8, 4.0, 4.34, 3.19, 1.62, 5.15, 3.66, 3.31, 1.81, 2.43, 0.94, 35.33], "cnt": [], "th": 61961, "o200c": 48, "o400c": 24, "u10c": 58587, "est": true}, {"d": "2026-07-31", "p": 36.65, "pct": [0.74, 18.97, 9.62, 4.87, 3.91, 4.42, 3.08, 1.86, 5.12, 3.55, 3.88, 1.63, 2.07, 0.94, 35.26], "cnt": [], "th": 61863, "o200c": 50, "o400c": 22, "u10c": 58493, "est": true}, {"d": "2026-08-07", "p": 39.3, "pct": [0.74, 18.87, 9.52, 4.76, 4.01, 4.3, 3.06, 1.77, 5.2, 3.6, 3.85, 2.11, 1.69, 1.77, 34.69], "cnt": [], "th": 61697, "o200c": 51, "o400c": 24, "u10c": 58328, "est": true}, {"d": "2026-08-14", "p": 39.05, "pct": [0.74, 18.81, 9.42, 4.73, 3.95, 4.28, 3.04, 1.79, 5.24, 3.67, 4.04, 1.93, 1.7, 1.79, 34.8], "cnt": [], "th": 61581, "o200c": 52, "o400c": 23, "u10c": 58211, "est": true}, {"d": "2026-08-21", "p": 38.2, "pct": [0.74, 18.76, 9.46, 4.7, 3.95, 4.29, 3.04, 1.77, 5.39, 3.51, 4.06, 1.92, 1.69, 1.33, 35.33], "cnt": [], "th": 61501, "o200c": 52, "o400c": 23, "u10c": 58135, "est": true}, {"d": "2026-08-28", "p": 38.9, "pct": [0.73, 18.69, 9.46, 4.64, 3.93, 4.33, 2.89, 1.83, 5.57, 3.2, 4.29, 1.68, 1.98, 1.3, 35.41], "cnt": [], "th": 61418, "o200c": 54, "o400c": 23, "u10c": 58053, "est": true}, {"d": "2026-09-04", "p": 39.45, "pct": [0.73, 18.61, 9.41, 4.6, 3.92, 4.29, 2.94, 1.78, 5.46, 3.64, 3.9, 1.88, 1.69, 1.74, 35.33], "cnt": [], "th": 61263, "o200c": 52, "o400c": 24, "u10c": 57901, "est": true}, {"d": "2026-09-11", "p": 38.2, "pct": [0.73, 18.57, 9.37, 4.64, 3.88, 4.33, 2.94, 1.76, 5.66, 3.58, 3.92, 1.68, 1.97, 0.91, 35.97], "cnt": [], "th": 61187, "o200c": 51, "o400c": 23, "u10c": 57826, "est": true}, {"d": "2026-09-18", "p": 37.7, "pct": [0.72, 18.51, 9.34, 4.64, 3.87, 4.28, 2.95, 1.71, 5.63, 3.62, 3.75, 1.96, 1.66, 1.8, 35.47], "cnt": [], "th": 61076, "o200c": 51, "o400c": 24, "u10c": 57717, "est": true}, {"d": "2026-09-24", "p": 38.7, "pct": [0.72, 18.41, 9.34, 4.64, 3.82, 4.27, 2.88, 1.71, 5.42, 3.83, 3.94, 1.98, 2.01, 1.43, 35.51], "cnt": [], "th": 60991, "o200c": 52, "o400c": 24, "u10c": 57632, "est": true}, {"d": "2026-10-02", "p": 39.35, "pct": [0.72, 18.47, 9.37, 4.71, 3.83, 4.25, 3.03, 1.78, 5.46, 3.7, 4.11, 2.27, 1.36, 1.36, 35.52], "cnt": [], "th": 61017, "o200c": 52, "o400c": 23, "u10c": 57661, "est": true}, {"d": "2026-10-08", "p": 36.1, "pct": [0.72, 18.46, 9.37, 4.73, 3.94, 4.32, 2.9, 1.78, 5.66, 3.6, 3.96, 1.93, 1.67, 1.32, 35.56], "cnt": [], "th": 61003, "o200c": 51, "o400c": 23, "u10c": 57647, "est": true}, {"d": "2026-10-16", "p": 35.85, "pct": [0.71, 18.41, 9.36, 4.77, 3.87, 4.36, 3.03, 1.72, 5.76, 3.42, 3.85, 2.01, 1.7, 1.33, 35.63], "cnt": [], "th": 60912, "o200c": 50, "o400c": 23, "u10c": 57558, "est": true}, {"d": "2026-10-22", "p": 35.45, "pct": [0.72, 18.36, 9.32, 4.73, 3.83, 4.43, 3.04, 1.67, 5.76, 3.43, 4.02, 1.71, 2.05, 1.33, 35.52], "cnt": [], "th": 60864, "o200c": 52, "o400c": 23, "u10c": 57509, "est": true}, {"d": "2026-10-30", "p": 33.9, "pct": [0.71, 18.28, 9.25, 4.73, 3.84, 4.36, 2.96, 1.69, 5.75, 3.72, 3.84, 1.89, 1.75, 0.91, 36.23], "cnt": [], "th": 60782, "o200c": 50, "o400c": 23, "u10c": 57425, "est": true}, {"d": "2026-11-06", "p": 29.2, "pct": [0.71, 18.19, 9.27, 4.71, 3.79, 4.42, 2.99, 1.8, 5.6, 3.65, 3.97, 1.91, 1.38, 1.32, 36.21], "cnt": [], "th": 60708, "o200c": 51, "o400c": 23, "u10c": 57352, "est": true}, {"d": "2026-11-13", "p": 30.65, "pct": [0.71, 18.1, 9.24, 4.64, 3.83, 4.39, 2.91, 1.84, 5.48, 3.89, 4.01, 1.4, 1.76, 1.33, 36.4], "cnt": [], "th": 60628, "o200c": 51, "o400c": 22, "u10c": 57271, "est": true}, {"d": "2026-11-20", "p": 24.25, "pct": [0.71, 17.96, 9.13, 4.61, 3.72, 4.31, 3.05, 1.85, 5.13, 4.44, 4.02, 1.12, 0.98, 1.78, 37.11], "cnt": [], "th": 60517, "o200c": 50, "o400c": 21, "u10c": 57156, "est": true}, {"d": "2026-11-27", "p": 25.65, "pct": [0.71, 17.9, 9.08, 4.54, 3.69, 4.34, 3.01, 1.85, 5.11, 4.47, 3.91, 1.13, 1.67, 1.37, 37.14], "cnt": [], "th": 60575, "o200c": 50, "o400c": 22, "u10c": 57206, "est": true}, {"d": "2026-12-04", "p": 26.4, "pct": [0.71, 17.85, 9.05, 4.58, 3.67, 4.37, 2.93, 1.85, 5.12, 4.41, 3.9, 1.13, 1.29, 1.87, 37.2], "cnt": [], "th": 60543, "o200c": 51, "o400c": 22, "u10c": 58541, "est": true}, {"d": "2026-12-11", "p": 25.3, "pct": [0.7, 17.81, 9.08, 4.53, 3.7, 4.4, 2.95, 1.85, 5.25, 4.62, 3.66, 1.62, 0.97, 0.46, 38.31], "cnt": [], "th": 60521, "o200c": 49, "o400c": 22, "u10c": 58516, "est": true}, {"d": "2026-12-18", "p": 28.1, "pct": [0.7, 17.8, 9.07, 4.53, 3.71, 4.4, 2.92, 1.87, 5.21, 4.58, 3.74, 1.65, 0.97, 0.46, 38.31], "cnt": [], "th": 60542, "o200c": 50, "o400c": 22, "u10c": 58538, "est": true}];
-            var DELTAS = [{"label": ">1000張", "now_pct": 38.31, "delta_4w": 1.2, "delta_1w": 0.0}, {"label": "400~1000張", "now_pct": 3.08, "delta_4w": -0.8, "delta_1w": 0.03}, {"label": "200~400張", "now_pct": 3.74, "delta_4w": -0.28, "delta_1w": 0.08}, {"label": "50~200張", "now_pct": 9.79, "delta_4w": 0.22, "delta_1w": -0.08}, {"label": "10~50張", "now_pct": 17.43, "delta_4w": -0.11, "delta_1w": -0.0}, {"label": "<10張", "now_pct": 27.57, "delta_4w": -0.23, "delta_1w": -0.02}];
+            var ROWS = [{"d": "2026-07-03", "p": 44.2, "pct": [0.73, 19.04, 9.47, 4.73, 3.96, 4.37, 3.22, 1.61, 5.13, 3.55, 3.4, 1.95, 2.42, 0.0, 36.38], "cnt": [], "th": 61793, "o200c": 49, "o400c": 24, "u10c": 59817, "est": true}, {"d": "2026-07-09", "p": 42.4, "pct": [0.74, 19.24, 9.62, 4.8, 3.99, 4.32, 3.14, 1.47, 5.33, 3.46, 3.28, 1.63, 1.68, 0.8, 36.41], "cnt": [], "th": 62213, "o200c": 47, "o400c": 23, "u10c": 60239, "est": true}, {"d": "2026-07-17", "p": 39.75, "pct": [0.74, 19.13, 9.54, 4.8, 4.07, 4.36, 3.11, 1.57, 5.26, 3.43, 3.18, 1.79, 1.69, 0.85, 36.4], "cnt": [], "th": 62083, "o200c": 47, "o400c": 24, "u10c": 60105, "est": true}, {"d": "2026-07-24", "p": 38.7, "pct": [0.74, 19.05, 9.56, 4.8, 4.0, 4.34, 3.19, 1.62, 5.15, 3.66, 3.31, 1.81, 2.43, 0.94, 35.33], "cnt": [], "th": 61961, "o200c": 48, "o400c": 24, "u10c": 59985, "est": true}, {"d": "2026-07-31", "p": 36.65, "pct": [0.74, 18.97, 9.62, 4.87, 3.91, 4.42, 3.08, 1.86, 5.12, 3.55, 3.88, 1.63, 2.07, 0.94, 35.26], "cnt": [], "th": 61863, "o200c": 51, "o400c": 22, "u10c": 59889, "est": true}, {"d": "2026-08-07", "p": 39.3, "pct": [0.74, 18.87, 9.52, 4.76, 4.01, 4.3, 3.06, 1.77, 5.2, 3.6, 3.85, 2.11, 1.69, 1.77, 34.69], "cnt": [], "th": 61697, "o200c": 52, "o400c": 24, "u10c": 59720, "est": true}, {"d": "2026-08-14", "p": 39.05, "pct": [0.74, 18.81, 9.42, 4.73, 3.95, 4.28, 3.04, 1.79, 5.24, 3.67, 4.04, 1.93, 1.7, 1.79, 34.8], "cnt": [], "th": 61581, "o200c": 53, "o400c": 23, "u10c": 59600, "est": true}, {"d": "2026-08-21", "p": 38.2, "pct": [0.74, 18.76, 9.46, 4.7, 3.95, 4.29, 3.04, 1.77, 5.39, 3.51, 4.06, 1.92, 1.69, 1.33, 35.33], "cnt": [], "th": 61501, "o200c": 53, "o400c": 23, "u10c": 59523, "est": true}, {"d": "2026-08-28", "p": 38.9, "pct": [0.73, 18.69, 9.46, 4.64, 3.93, 4.33, 2.89, 1.83, 5.57, 3.2, 4.29, 1.68, 1.98, 1.3, 35.41], "cnt": [], "th": 61418, "o200c": 55, "o400c": 23, "u10c": 59439, "est": true}, {"d": "2026-09-04", "p": 39.45, "pct": [0.73, 18.61, 9.41, 4.6, 3.92, 4.29, 2.94, 1.78, 5.46, 3.64, 3.9, 1.88, 1.69, 1.74, 35.33], "cnt": [], "th": 61263, "o200c": 53, "o400c": 24, "u10c": 59283, "est": true}, {"d": "2026-09-11", "p": 38.2, "pct": [0.73, 18.57, 9.37, 4.64, 3.88, 4.33, 2.94, 1.76, 5.66, 3.58, 3.92, 1.68, 1.97, 0.91, 35.97], "cnt": [], "th": 61187, "o200c": 52, "o400c": 23, "u10c": 59206, "est": true}, {"d": "2026-09-18", "p": 37.7, "pct": [0.72, 18.51, 9.34, 4.64, 3.87, 4.28, 2.95, 1.71, 5.63, 3.62, 3.75, 1.96, 1.66, 1.8, 35.47], "cnt": [], "th": 61076, "o200c": 52, "o400c": 24, "u10c": 59095, "est": true}, {"d": "2026-09-24", "p": 38.7, "pct": [0.72, 18.41, 9.34, 4.64, 3.82, 4.27, 2.88, 1.71, 5.42, 3.83, 3.94, 1.98, 2.01, 1.43, 35.51], "cnt": [], "th": 60991, "o200c": 53, "o400c": 24, "u10c": 59008, "est": true}, {"d": "2026-10-02", "p": 39.35, "pct": [0.72, 18.47, 9.37, 4.71, 3.83, 4.25, 3.03, 1.78, 5.46, 3.7, 4.11, 2.27, 1.36, 1.36, 35.52], "cnt": [], "th": 61017, "o200c": 53, "o400c": 23, "u10c": 59037, "est": true}, {"d": "2026-10-08", "p": 36.1, "pct": [0.72, 18.46, 9.37, 4.73, 3.94, 4.32, 2.9, 1.78, 5.66, 3.6, 3.96, 1.93, 1.67, 1.32, 35.56], "cnt": [], "th": 61003, "o200c": 52, "o400c": 23, "u10c": 59023, "est": true}, {"d": "2026-10-16", "p": 35.85, "pct": [0.71, 18.41, 9.36, 4.77, 3.87, 4.36, 3.03, 1.72, 5.76, 3.42, 3.85, 2.01, 1.7, 1.33, 35.63], "cnt": [], "th": 60912, "o200c": 51, "o400c": 23, "u10c": 58932, "est": true}, {"d": "2026-10-22", "p": 35.45, "pct": [0.72, 18.36, 9.32, 4.73, 3.83, 4.43, 3.04, 1.67, 5.76, 3.43, 4.02, 1.71, 2.05, 1.33, 35.52], "cnt": [], "th": 60864, "o200c": 53, "o400c": 23, "u10c": 58882, "est": true}, {"d": "2026-10-30", "p": 33.9, "pct": [0.71, 18.28, 9.25, 4.73, 3.84, 4.36, 2.96, 1.69, 5.75, 3.72, 3.84, 1.89, 1.75, 0.91, 36.23], "cnt": [], "th": 60782, "o200c": 51, "o400c": 23, "u10c": 58796, "est": true}, {"d": "2026-11-06", "p": 29.2, "pct": [0.71, 18.19, 9.27, 4.71, 3.79, 4.42, 2.99, 1.8, 5.6, 3.65, 3.97, 1.91, 1.38, 1.32, 36.21], "cnt": [], "th": 60708, "o200c": 52, "o400c": 23, "u10c": 58721, "est": true}, {"d": "2026-11-13", "p": 30.65, "pct": [0.71, 18.1, 9.24, 4.64, 3.83, 4.39, 2.91, 1.84, 5.48, 3.89, 4.01, 1.4, 1.76, 1.33, 36.4], "cnt": [], "th": 60628, "o200c": 52, "o400c": 22, "u10c": 58639, "est": true}, {"d": "2026-11-20", "p": 24.25, "pct": [0.71, 17.96, 9.13, 4.61, 3.72, 4.31, 3.05, 1.85, 5.13, 4.44, 4.02, 1.12, 0.98, 1.78, 37.11], "cnt": [], "th": 60517, "o200c": 51, "o400c": 21, "u10c": 58521, "est": true}, {"d": "2026-11-27", "p": 25.65, "pct": [0.71, 17.9, 9.08, 4.54, 3.69, 4.34, 3.01, 1.85, 5.11, 4.47, 3.91, 1.13, 1.67, 1.37, 37.14], "cnt": [], "th": 60575, "o200c": 51, "o400c": 22, "u10c": 58572, "est": true}, {"d": "2026-12-04", "p": 26.4, "pct": [0.71, 17.85, 9.05, 4.58, 3.67, 4.37, 2.93, 1.85, 5.12, 4.41, 3.9, 1.13, 1.29, 1.87, 37.2], "cnt": [], "th": 60543, "o200c": 51, "o400c": 22, "u10c": 58538, "est": true}, {"d": "2026-12-11", "p": 25.3, "pct": [0.7, 17.81, 9.08, 4.53, 3.7, 4.4, 2.95, 1.85, 5.25, 4.62, 3.66, 1.62, 0.97, 0.46, 38.31], "cnt": [], "th": 60521, "o200c": 49, "o400c": 22, "u10c": 58516, "est": false}, {"d": "2026-12-18", "p": 28.1, "pct": [0.7, 17.8, 9.07, 4.53, 3.71, 4.4, 2.92, 1.87, 5.21, 4.58, 3.74, 1.65, 0.97, 0.46, 38.31], "cnt": [], "th": 60542, "o200c": 50, "o400c": 22, "u10c": 58538, "est": false}, {"d": "2026-12-24", "p": 27.9, "pct": [0.7, 17.78, 9.08, 4.56, 3.7, 4.38, 2.93, 1.78, 5.22, 4.57, 3.93, 1.13, 1.33, 0.46, 38.39], "cnt": [], "th": 60536, "o200c": 50, "o400c": 21, "u10c": 58532, "est": false}];
+            var DELTAS = [{"label": ">1000張", "now_pct": 38.39, "delta_4w": 1.25, "delta_1w": 0.08}, {"label": "400~1000張", "now_pct": 2.92, "delta_4w": -1.25, "delta_1w": -0.16}, {"label": "200~400張", "now_pct": 3.93, "delta_4w": 0.02, "delta_1w": 0.19}, {"label": "50~200張", "now_pct": 9.79, "delta_4w": 0.21, "delta_1w": 0.0}, {"label": "10~50張", "now_pct": 17.35, "delta_4w": -0.08, "delta_1w": -0.08}, {"label": "<10張", "now_pct": 27.56, "delta_4w": -0.13, "delta_1w": -0.01}];
             var BIG_START = { 50: 8, 100: 9, 200: 10, 400: 11, 600: 12, 800: 13, 1000: 14 };
             var SMALL_END = { 10: 3, 50: 8, 100: 9, 200: 10, 400: 11 };
             var curMode = 'pct', curBig = 400, curSmall = 200, myChart = null;
@@ -1753,7 +1861,7 @@
                         <div class="sb-item-name">
                             <span>🏢 美商高盛</span>
                             <span class="badge badge-hoarder">🔒長線囤貨</span>
-                            <span class="badge badge-disc" style="margin-left:4px;">💼代操鎖碼</span>
+                            
                             
                         </div>
                         <div style="font-size:0.85rem;font-weight:700;color:#2563eb;">
@@ -1787,7 +1895,7 @@
                         <div class="sb-item-name">
                             <span>🏢 台灣摩根士丹利</span>
                             <span class="badge badge-hoarder">🔒長線囤貨</span>
-                            <span class="badge badge-disc" style="margin-left:4px;">💼代操鎖碼</span>
+                            
                             
                         </div>
                         <div style="font-size:0.85rem;font-weight:700;color:#2563eb;">
@@ -1892,7 +2000,7 @@
                         </div>
                     </div>
                     <div class="sb-item-desc">
-                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>9 度</strong>於波段低檔精準抄底 (低檔出手率 <strong>93%</strong>、買後上漲勝率 <strong>70%</strong>)，1年買均 <strong>43.5元</strong> ➔ 賣均 <strong>44.2元</strong> (正價差 <strong style='color:#dc2626;'>+0.8元 / +1.7%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 06-08~07-20 均價 41.39元 抄底 +657張 (後20日漲 +24.3%) ➔ 高檔 05-28~06-11 均價 45.18元 (最高 47.2元) 賣出 -1,196張 (波段回檔 -16.3%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：11-11起買 245張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>28.83元</strong> ｜ 帳面未實現 <strong style='color:#16a34a;'>-3.2%</strong></div><div style='margin-top:3px;'><span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日(12-18~12-24)於 27.75~28.85元 再度密集賣超 -63張 (今日 -3張)，重現歷史高勝率賣頂訊號！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 13 次歷史訊號驗證中，直接命中 5 次、左側提早出手(先逆風後應驗) 5 次、失準 3 次 (綜合波段勝率 77%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>9 度</strong>於波段低檔精準抄底 (低檔出手率 <strong>93%</strong>、買後上漲勝率 <strong>70%</strong>)，1年買均 <strong>43.5元</strong> ➔ 賣均 <strong>44.2元</strong> (正價差 <strong style='color:#dc2626;'>+0.8元 / +1.7%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 06-08~07-20 均價 41.39元 抄底 +657張 (後20日漲 +24.3%) ➔ 高檔 05-28~06-11 均價 45.18元 (最高 47.2元) 賣出 -1,196張 (波段回檔 -16.3%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：11-11起買 245張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>28.83元</strong> ｜ 帳面未實現 <strong style='color:#16a34a;'>-3.2%</strong></div><div style='margin-top:3px;'><span style='color:#dc2626;font-weight:700;'>🚨 本波最新動態：近5日(12-18~12-24)於 27.75~28.85元 再度密集賣超 -63張 (今日 -3張)，重現歷史高勝率賣頂訊號！</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 12 次歷史訊號驗證中，直接命中 5 次、左側提早出手(先逆風後應驗) 5 次、失準 2 次 (綜合波段勝率 83%)；操作上常提前 3~5 日左側分批布局或調節。</div>
                     </div>
                 </div>
                 
@@ -1910,7 +2018,7 @@
                         </div>
                     </div>
                     <div class="sb-item-desc">
-                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>5 度</strong>於波段低檔精準抄底 (低檔出手率 <strong>100%</strong>、買後上漲勝率 <strong>60%</strong>)，1年買均 <strong>41.1元</strong> ➔ 賣均 <strong>43.3元</strong> (正價差 <strong style='color:#dc2626;'>+2.2元 / +5.3%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 10-05~10-15 均價 37.07元 抄底 +40張 (後波段漲 +3.2%) ➔ 高檔 04-22~06-03 均價 43.69元 (最高 47.3元) 賣出 -171張 (波段回檔 -16.5%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：12-09起買 13張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>25.97元</strong> ｜ 帳面未實現 <strong style='color:#dc2626;'>+7.4%</strong></div><div style='margin-top:3px;'><span style='color:#64748b;'>⏳ 本波最新動態：近5日(12-18~12-24)累計 -2張 (今日 +2張)，目前按兵不動，常駐監控下次關鍵轉折出手訊號。</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 8 次歷史訊號驗證中，直接命中 5 次、左側提早出手(先逆風後應驗) 2 次、失準 1 次 (綜合波段勝率 88%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                        <div><strong>① 1年回測基因</strong>：過去1年 <strong>5 度</strong>於波段低檔精準抄底 (低檔出手率 <strong>100%</strong>、買後上漲勝率 <strong>60%</strong>)，1年買均 <strong>41.1元</strong> ➔ 賣均 <strong>43.3元</strong> (正價差 <strong style='color:#dc2626;'>+2.2元 / +5.3%</strong>)</div><div style='margin-top:3px;'><strong>② 歷史波段實績</strong>：低檔 10-05~10-15 均價 37.07元 抄底 +40張 (後波段漲 +3.2%) ➔ 高檔 04-22~06-03 均價 43.69元 (最高 47.3元) 賣出 -171張 (波段回檔 -16.5%)</div><div style='margin-top:3px;'><strong>③ 當波庫存與損益</strong>：12-09起買 13張、剩餘 <strong>0張 (0%)</strong> ｜ 均價 <strong>25.97元</strong> ｜ 帳面未實現 <strong style='color:#dc2626;'>+7.4%</strong></div><div style='margin-top:3px;'><span style='color:#64748b;'>⏳ 本波最新動態：近5日(12-18~12-24)累計 -2張 (今日 +2張)，目前按兵不動，常駐監控下次關鍵轉折出手訊號。</span></div><div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 9 次歷史訊號驗證中，直接命中 6 次、左側提早出手(先逆風後應驗) 2 次、失準 1 次 (綜合波段勝率 89%)；操作上常提前 3~5 日左側分批布局或調節。</div>
                     </div>
                 </div>
                 
@@ -1936,17 +2044,17 @@
                     <div class="sb-item-header">
                         <div class="sb-item-name">
                             <span>🏢 凱基-台北</span>
-                            <span class="badge badge-swing-warn">⚠️破線調節</span>
+                            <span class="badge badge-swing-sell">🎯高檔了結</span>
                             
                             <span class="badge badge-geo" style="margin-left:4px;">🏠地緣(台北)</span>
                             
                         </div>
-                        <div style="font-size:0.85rem;font-weight:700;color:#b91c1c;">
+                        <div style="font-size:0.85rem;font-weight:700;color:#c2410c;">
                             1日賣超佔比 10.1%
                         </div>
                     </div>
                     <div class="sb-item-desc">
-                        先前為長線買方，現價跌破月線後今日(1日)大賣調節，賣超佔比達 10.1%，留意停損或轉空賣壓<div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 15 次歷史訊號驗證中，直接命中 12 次、左側提早出手(先逆風後應驗) 2 次、失準 1 次 (綜合波段勝率 93%)；操作上常提前 3~5 日左側分批布局或調節。</div>
+                        先前為長線買方，今日(1日)於月線上方區間大賣調節，賣超佔比達 10.1%，留意短線轉弱壓力<div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 15 次歷史訊號驗證中，直接命中 12 次、左側提早出手(先逆風後應驗) 2 次、失準 1 次 (綜合波段勝率 93%)；操作上常提前 3~5 日左側分批布局或調節。</div>
                     </div>
                 </div>
                 
@@ -1954,17 +2062,17 @@
                     <div class="sb-item-header">
                         <div class="sb-item-name">
                             <span>🏢 台灣摩根士丹利</span>
-                            <span class="badge badge-swing-warn">⚠️破線調節</span>
+                            <span class="badge badge-swing-sell">🎯高檔了結</span>
                             
                             
                             
                         </div>
-                        <div style="font-size:0.85rem;font-weight:700;color:#b91c1c;">
+                        <div style="font-size:0.85rem;font-weight:700;color:#c2410c;">
                             5日賣超佔比 9.1%
                         </div>
                     </div>
                     <div class="sb-item-desc">
-                        先前為長線買方，現價跌破月線後今日(5日)大賣調節，賣超佔比達 9.1%，留意停損或轉空賣壓<div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 14 次歷史轉折訊號驗證中，成功應驗 11 次 (實戰勝率 79%)，訊號穩定度高。</div>
+                        先前為長線買方，今日(5日)於月線上方區間大賣調節，賣超佔比達 9.1%，留意短線轉弱壓力<div style='margin-top:4px;padding:4px 8px;background:#f8fafc;border-left:3px solid #6366f1;font-size:0.8rem;color:#334155;'>🔍 邏輯驗證覆盤：累計 14 次歷史轉折訊號驗證中，成功應驗 11 次 (實戰勝率 79%)，訊號穩定度高。</div>
                     </div>
                 </div>
                 
@@ -1989,12 +2097,12 @@
                 <div class="news-card">
                     <div class="news-rank top1">1</div>
                     <div class="news-body">
-                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiS0FVX3lxTFB1NlVHa1BfV0tKQjlGWTVpMHpQVnpCWjJJcTQ2VmVrcC1zb1BYLWREWno0UU9ZaWdKcGMtRnEyZ0lpNk5uT004YU13bw?oc=5" target="_blank" rel="noopener noreferrer">台股連假前站回3萬8 外資加碼253億、三大法人買超246.59億元</a>
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiZkFVX3lxTFBRSE9SNGIyZXFTTUl3MWhTUVkwejBLMzZ2eDJtNnFwZnJudGZRdWZ1dkE1eVdFNWxkT3Y0ekI5c1FhMmhaeGJVTTZkZEpoZi1wV2FGeDZnN2lwX1UzbXVlaDJ2eU1tUQ?oc=5" target="_blank" rel="noopener noreferrer">[族群點名] 台股台灣店頭市場指數前10大進出券商當日買賣超比前30名個股</a>
                         <div class="news-meta-row">
-                            <span class="news-badge news-badge-macro">🌐 台股總經</span>
-                            <span class="news-badge news-badge-bull">🔥 利多催化</span>
+                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
+                            <span class="news-badge news-badge-bear">⚠️ 利空警訊</span>
                             <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
-                            <span class="news-time">🕒 12/24</span>
+                            <span class="news-time">🕒 10/20</span>
                         </div>
                     </div>
                 </div>
@@ -2002,11 +2110,11 @@
                 <div class="news-card">
                     <div class="news-rank top2">2</div>
                     <div class="news-body">
-                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMidEFVX3lxTE5hNXBWVmtQYUQtMEFPUWJBOWVoRGlhVC1HSFhvQkhZTU52RDlrQktpQnQ3LXNxdzlHYWZmLTAwd1dYMm5sN3ZfYm5OTFJ6OHhMMnVVbmFLUUpiTkxBaTRFWENYdjNkai1ha185RktsbFNVajJR?oc=5" target="_blank" rel="noopener noreferrer">[族群點名] 元大科技市值 - 持股 - ETF</a>
+                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiS0FVX3lxTFB1NlVHa1BfV0tKQjlGWTVpMHpQVnpCWjJJcTQ2VmVrcC1zb1BYLWREWno0UU9ZaWdKcGMtRnEyZ0lpNk5uT004YU13bw?oc=5" target="_blank" rel="noopener noreferrer">台股連假前站回3萬8 外資加碼253億、三大法人買超246.59億元</a>
                         <div class="news-meta-row">
-                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
-                            <span class="news-badge news-badge-neutral">📊 焦點動態</span>
-                            <span class="news-badge news-badge-source">🏛️ MoneyDJ 理財網</span>
+                            <span class="news-badge news-badge-macro">🌐 台股總經</span>
+                            <span class="news-badge news-badge-bull">🔥 利多催化</span>
+                            <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
                             <span class="news-time">🕒 12/24</span>
                         </div>
                     </div>
@@ -2021,32 +2129,6 @@
                             <span class="news-badge news-badge-bear">⚠️ 利空警訊</span>
                             <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
                             <span class="news-time">🕒 12/23</span>
-                        </div>
-                    </div>
-                </div>
-            
-                <div class="news-card">
-                    <div class="news-rank">4</div>
-                    <div class="news-body">
-                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiXkFVX3lxTE5vemFEbWJjdFIzbDNrS3RiRkp2VnZnU0R5RVJvSU42d29MSjJyVFhQTV8xa054TlR0aHktZGdISHpVX2QyT3U4bTNNRHFrV1pYMVI5RDE2M0p5Y0M4N3c?oc=5" target="_blank" rel="noopener noreferrer">華孚 - 分時圖</a>
-                        <div class="news-meta-row">
-                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
-                            <span class="news-badge news-badge-neutral">📊 焦點動態</span>
-                            <span class="news-badge news-badge-source">🏛️ MoneyDJ 理財網</span>
-                            <span class="news-time">🕒 12/22</span>
-                        </div>
-                    </div>
-                </div>
-            
-                <div class="news-card">
-                    <div class="news-rank">5</div>
-                    <div class="news-body">
-                        <a class="news-title-link" href="https://news.google.com/rss/articles/CBMiZkFVX3lxTFBRSE9SNGIyZXFTTUl3MWhTUVkwejBLMzZ2eDJtNnFwZnJudGZRdWZ1dkE1eVdFNWxkT3Y0ekI5c1FhMmhaeGJVTTZkZEpoZi1wV2FGeDZnN2lwX1UzbXVlaDJ2eU1tUQ?oc=5" target="_blank" rel="noopener noreferrer">[族群點名] 台股台灣店頭市場指數前10大進出券商當日買賣超比前30名個股</a>
-                        <div class="news-meta-row">
-                            <span class="news-badge news-badge-stock">🎯 個股焦點</span>
-                            <span class="news-badge news-badge-bear">⚠️ 利空警訊</span>
-                            <span class="news-badge news-badge-source">🏛️ 鉅亨網 Anue</span>
-                            <span class="news-time">🕒 10/20</span>
                         </div>
                     </div>
                 </div>
@@ -2110,7 +2192,7 @@
                 
                 <tr>
                     <td><strong>#5</strong></td>
-                    <td>美商高盛 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 13 / 賣出 9 張">⚡雙向沖 9張</span></td>
+                    <td>美商高盛 <span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 13 / 賣出 9 張">⚡雙向沖 9張</span></td>
                     <td style="text-align:right;" class="val-red">+4</td>
                     <td style="text-align:right;">2.52%</td>
                 </tr>
@@ -2143,7 +2225,7 @@
                 
                 <tr>
                     <td><strong>#2</strong></td>
-                    <td>凱基-台北 <span class="badge badge-daytrader">⚠️隔日沖</span><span class="badge badge-swing-warn">⚠️破線調節</span><span class="badge badge-geo">🏠地緣</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 6 / 賣出 22 張">⚡雙向沖 6張</span></td>
+                    <td>凱基-台北 <span class="badge badge-daytrader">⚠️隔日沖</span><span class="badge badge-geo">🏠地緣</span><span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:0.72rem;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px;" title="當日買進 6 / 賣出 22 張">⚡雙向沖 6張</span></td>
                     <td style="text-align:right;" class="val-green">-16</td>
                     <td style="text-align:right;">10.06%</td>
                 </tr>
@@ -2209,7 +2291,7 @@
                 
                 <tr>
                     <td><strong>#3</strong></td>
-                    <td>美商高盛 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span></td>
+                    <td>美商高盛 <span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span></td>
                     <td style="text-align:right;" class="val-red">+71</td>
                     <td style="text-align:right;">2.83%</td>
                 </tr>
@@ -2223,7 +2305,7 @@
                 
                 <tr>
                     <td><strong>#5</strong></td>
-                    <td>凱基-台北 <span class="badge badge-daytrader">⚠️隔日沖</span><span class="badge badge-swing-warn">⚠️破線調節</span><span class="badge badge-geo">🏠地緣</span></td>
+                    <td>凱基-台北 <span class="badge badge-daytrader">⚠️隔日沖</span><span class="badge badge-geo">🏠地緣</span></td>
                     <td style="text-align:right;" class="val-red">+21</td>
                     <td style="text-align:right;">0.84%</td>
                 </tr>
@@ -2249,7 +2331,7 @@
                                 
                 <tr>
                     <td><strong>#1</strong></td>
-                    <td>台灣摩根士丹利 <span class="badge badge-disc">💼代操鎖碼</span><span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span><span class="badge badge-swing-warn">⚠️破線調節</span></td>
+                    <td>台灣摩根士丹利 <span class="badge badge-foreign">🏢波段外資</span><span class="badge badge-hoarder">🔒長線囤貨</span></td>
                     <td style="text-align:right;" class="val-green">-229</td>
                     <td style="text-align:right;">9.12%</td>
                 </tr>
@@ -2294,54 +2376,33 @@
         <div class="section-card">
             <div class="section-title">🎯 AI 操盤手明日早盤實戰劇本</div>
             
-                <div class="hero-decision banner-bull">
-                    <div class="hero-title">🔥 【當日戰術訊號】三大法人顯著買超，短線多頭動能強勁</div>
-                    <div class="hero-desc">今日三大法人合計大舉加碼 +22 張，短線多方掌握盤面主控權。明日早盤回測 1日/5日成本區間不破可持續偏多操作。</div>
+                <div class="hero-decision banner-caution">
+                    <div class="hero-title">🔴 【高風險警戒】偵測到 關鍵認證大戶調節出貨，嚴禁盲目追高</div>
+                    <div class="hero-desc">本日雖有帳面法人買盤或短線波動，但底層同步命中「關鍵認證大戶調節出貨」，與盤後 LINE 紅燈警示一致（5D 主力均價 28.25 元僅供防守參考）。建議優先控管風險，待結構干擾消化完畢再評估偏多。</div>
                 </div>
                 
             <div class="analysis-content">
-                <h1>【6235 華孚】籌碼主力當日戰術快報</h1>
-<p><strong>分析日期</strong>：2026-12-24 ｜ <strong>當日收盤價</strong>：<span class="price-pill">📌 27.9 元</span></p>
+                <h3>📊 6235 華孚 當日籌碼戰術快報</h3>
+<h4>1. 當日多空動態與技術/籌碼共振</h4>
+<p>【客觀事實】收盤價 <span class="price-pill">📌 27.9 元</span>。三大法人合計買超 <span class="val-pos">+75 張</span>（外資 +77、自營 -2）。均線<span class="bearish-tag">▼ 跌破</span> 60MA 季線（<span class="price-pill">📌 30.68元</span>），5MA 位於 <span class="price-pill">📌 28.09 元</span>。量比 0.32 倍（量縮整理），真實當沖比 27.0%。非主要 ETF 成分股，無流通 CB 與近期現金增資。
+【AI 推論】目前技術面處於季線下方偏弱整理，量能萎縮顯示市場追價意願保守，短線需等待量能放大並<span class="bullish-tag">▲ 站穩</span>月線（<span class="price-pill">📌 26.5元</span>），方能化解下檔壓力。</p>
 <hr/>
-<h3>一、當日多空動態與三大法人態度</h3>
+<h4>2. 關鍵分點、波段高手、官股代操與新聞交叉驗證</h4>
+<p>【客觀事實】<span class="broker-pill">🏢 摩根大通</span>近 5 日買超 <span class="val-pos">+302 張</span>（兼具借券回補性質）；<span class="broker-pill">🏢 富邦證券</span>（歷史<span class="badge badge-swing-buy">🎯 買底神手</span>）近 5 日買超 <span class="val-pos">+238 張</span>、<span class="badge badge-disc">💼 代操席位</span>近 5D/20D 持續<span class="bullish-tag">▲ 鎖碼</span>；<span class="broker-pill">🏢 台灣摩根士丹利</span>近 5 日賣超 <span class="val-neg">-229 張</span>，<span class="broker-pill">🏢 富邦-台北</span>（地緣分點）與<span class="broker-pill">🏢 美林</span>持續調節。官股中性觀望（1D <span class="val-neg">-3張</span>）。Top5 新聞聚焦台股大盤走勢與集團市值動態，個股消息面平淡。
+【AI 推論】顯示長線外資與代操<span class="badge badge-swing-buy">🎯 買底神手</span>在低檔進行防守性承接，但上方仍有外資短線調節<span class="bearish-tag">▼ 賣壓</span>，屬「內資與特定分點低接、外資反壓調節」的拉鋸格局。</p>
+<hr/>
+<h4>3. 🥊 多空強制辯論（Bull vs Bear）</h4>
 <ul>
-<li><strong>法人進出總覽</strong>：外資 <span class="val-pos">+22 張</span>、投信 <span class="val-pos">+0 張</span>、自營商 <span class="val-pos">+0 張</span>，合計淨買賣超 <span class="val-pos">+22 張</span>。整體判定為：<strong>三大法人同步買超，多方推升力道強勁</strong>。</li>
-<li><strong>🏛️ 八大官股與國家隊/代操動態</strong>：</li>
-<li><strong>八大官股態度</strong>：⚪ 官股中性觀望（今日 <span class="val-neg">-3 張</span>、近5日累計 <span class="val-neg">-10 張</span>）。當日官股進出未見明顯單向干預，維持常態換手</li>
-<li><strong>委外<span class="badge badge-disc">💼 代操席位</span></strong>：🟢 代操積極<span class="bullish-tag">▲ 吸籌</span>（今日 <span class="val-pos">+4 張</span>、近5日累計 <span class="val-pos">+80 張</span>、近20日累計 <span class="val-pos">+145 張</span>）。委外代操/總部法人單日買超 <span class="val-pos">+4 張</span> (近5日累計 <span class="val-pos">+80 張</span>)，展現積極布局意圖</li>
-<li><strong>散戶資券消長</strong>：融資單日增減 <span class="val-pos">+4 張</span>（融資餘額 3,578 張，券資比 0.59%）。法人買超主導、融資水位持平（籌碼結構<span class="bullish-tag">▲ 偏多</span>安定）。</li>
-<li><strong>技術面均線與量能</strong>：5MA <span class="price-pill">📌 28.09 元</span> ｜ 20MA <span class="price-pill">📌 26.5 元</span> ｜ 60MA <span class="price-pill">📌 30.68 元</span> ｜ 成交放量比 0.32 倍 (量縮整理)。⚠️ 現價位於 60MA 季線下方，中線架構偏弱整理。</li>
-<li><strong>消息面 ✕ 籌碼面交叉印證</strong>：<strong>🛡️ 消息平淡／<span class="bearish-tag">▼ 偏空</span>下主力逆勢<span class="bullish-tag">▲ 吸籌</span> — 儘管盤勢或消息面偏保守，核心法人與波段抄底高手仍於低檔逆勢承接<span class="bullish-tag">▲ 鎖碼</span>，籌碼面領先基本面表態。</strong></li>
+<li><code>🔴 多方最強論點</code>：低標籌碼由歷史認證<span class="badge badge-swing-buy">🎯 買底神手</span>（<span class="broker-pill">🏢 富邦證券</span>）與<span class="badge badge-disc">💼 代操席位</span>波段重倉<span class="bullish-tag">▲ 鎖碼</span>（近5日 <span class="val-pos">+238 張</span>），且 &gt;200 張大戶持股比例微幅回升至 45.2%，下檔具備特定資金防守。</li>
+<li><code>🟢 空方最致命反證</code>：股價已<span class="bearish-tag">▼ 跌破</span> 60MA 季線，且月營收年減 18.4% 顯示基本面動能偏弱；加上<span class="broker-pill">🏢 台灣摩根士丹利</span>與<span class="broker-pill">🏢 美林</span>等外資調節指標持續<span class="bearish-tag">▼ 出貨</span>，上方解套<span class="bearish-tag">▼ 賣壓</span>沈重。</li>
+<li><code>⚖️ 勝出結論</code>（AI 推論）：目前技術面與基本面偏弱，雖然特定買底分點進場，但在量能未明顯放大且站回季線前，多方僅具備短打反彈條件，不宜過度躁進。</li>
 </ul>
 <hr/>
-<h3>二、<span class="alert-pill">⚠️ 隔日沖</span>主力與關鍵分點監控</h3>
-<ul>
-<li><strong>當日買超前三券商</strong>：<span class="broker-pill">🏢 摩根大通</span>, <span class="broker-pill">🏢 統一-台中</span>, <span class="broker-pill">🏢 元大-中崙</span></li>
-<li><strong>當日賣超前三券商</strong>：<span class="broker-pill">🏢 富邦-台北</span>, <span class="broker-pill">🏢 凱基-台北</span>, <span class="broker-pill">🏢 港商野村</span></li>
-<li><strong>極短線量化特徵</strong>：短線籌碼無異常集中</li>
-<li><strong>關鍵主力動態（1 年期歷史波段回測認證）</strong>：</li>
-<li><strong>🔒 <span class="badge badge-hoarder">🔒 長線囤貨</span>大戶</strong>：<span class="broker-pill">🏢 摩根大通</span>(240日淨買1,954張, 純度55.1%), <span class="broker-pill">🏢 美商高盛</span>(240日淨買1,000張, 純度52.1%), <span class="broker-pill">🏢 玉山-台中</span>(240日淨買919張, 純度79.3%)</li>
-<li><strong>🎯 波段神算高手</strong>：<strong><span class="broker-pill">🏢 富邦證券</span></strong>（🎯歷史<span class="badge badge-swing-buy">🎯 買底神手</span>：過去1年2度於波段低點抄底(低檔出手率100%/上漲勝率100%/買低賣高<span class="val-pos">+32.8%</span>)，低檔 08-18 均價 <span class="price-pill">📌 37.7元</span> 抄底 <span class="val-pos">+54張</span> (後20日漲 <span class="val-pos">+7.0%</span>)；近5日(12-18~12-24)淨進出<span class="val-pos">+238張</span>(今日<span class="val-pos">+0張</span>)｜邏輯驗證:🎯 近期判讀順風應驗中 (12-18@<span class="price-pill">📌 28.1元</span> ➔ <span class="val-neg">-0.7%</span>)）；<strong><span class="broker-pill">🏢 元大-華山</span></strong>（🎯歷史抄底高手：過去1年14度於波段低點抄底(低檔出手率99%/上漲勝率93%/買低賣高<span class="val-pos">+4.8%</span>)，低檔 10-30~12-11 均價 <span class="price-pill">📌 28.09元</span> 抄底 <span class="val-pos">+132張</span> (後20日漲 <span class="val-pos">+23.0%</span>) ➔ 高檔 07-02~07-06 均價 <span class="price-pill">📌 44.66元</span> (最高 <span class="price-pill">📌 46.95元</span>) 賣出 <span class="val-neg">-63張</span> (波段回檔 <span class="val-neg">-17.6%</span>)；近5日(12-18~12-24)淨進出<span class="val-neg">-16張</span>(今日<span class="val-pos">+0張</span>)｜邏輯驗證:📊 波段勝率 100% (含 6 次左側早出手)）；<strong><span class="broker-pill">🏢 美林</span></strong>（🎯歷史抄底高手：過去1年9度於波段低點抄底(低檔出手率93%/上漲勝率70%/買低賣高<span class="val-pos">+1.7%</span>)，低檔 06-08~07-20 均價 <span class="price-pill">📌 41.39元</span> 抄底 <span class="val-pos">+657張</span> (後20日漲 <span class="val-pos">+24.3%</span>) ➔ 高檔 05-28~06-11 均價 <span class="price-pill">📌 45.18元</span> (最高 <span class="price-pill">📌 47.2元</span>) 賣出 <span class="val-neg">-1,196張</span> (波段回檔 <span class="val-neg">-16.3%</span>)；近5日(12-18~12-24)淨進出<span class="val-neg">-63張</span>(今日<span class="val-neg">-3張</span>)｜邏輯驗證:📊 波段勝率 77% (含 5 次左側早出手)）</li>
-<li><strong>短線成本位階</strong>：</li>
-<li><strong>1 日主力成本 (VWAP)</strong>：<span class="price-pill">📌 28 元</span> (現價乖離 <span class="val-neg">-0.36%</span>)</li>
-<li><strong>5 日主力成本 (VWAP)</strong>：<span class="price-pill">📌 28.25 元</span> (現價乖離 <span class="val-neg">-1.24%</span>)</li>
-<li><strong>當日權威財經焦點 (MoneyDJ ✕ 鉅亨網 Top 5)</strong>：</li>
-<li><strong>[🌐 台股總經｜🔥 利多催化]</strong> 台股連假前站回3萬8 外資加碼253億、三大法人買超246.59億元 <em>(鉅亨網 Anue 2026-12-24 15:10)</em></li>
-<li><strong>[🎯 個股焦點｜📊 焦點動態]</strong> [族群點名] 元大科技市值 - 持股 - ETF <em>(MoneyDJ 理財網 2026-12-24 06:21)</em></li>
-<li><strong>[🌐 台股總經｜⚠️ 利空警訊]</strong> 台股慘瀉逾千點 外資反手做多103億、三大法人賣超32.04億元 <em>(鉅亨網 Anue 2026-12-23 15:04)</em></li>
-<li><strong>[🎯 個股焦點｜📊 焦點動態]</strong> 華孚 - 分時圖 <em>(MoneyDJ 理財網 2026-12-22 10:22)</em></li>
-<li><strong>[🎯 個股焦點｜⚠️ 利空警訊]</strong> [族群點名] 台股台灣店頭市場指數前10大進出券商當日買賣超比前30名個股 <em>(鉅亨網 Anue 2017-10-20 06:25)</em></li>
-</ul>
-<hr/>
-<h3>三、明日早盤實戰操盤劇本</h3>
-<ol>
-<li><strong>情境 A（早盤跳空開高 &gt; 1.5%）</strong>：</li>
-<li>需提防<span class="alert-pill">⚠️ 隔日沖</span>或短線量化席位（如 <span class="broker-pill">🏢 凱基-台北</span>）之獲利了結<span class="bearish-tag">▼ 賣壓</span>。若 9:30 前爆量卻無法守穩當日開盤價，切勿追價，宜逢高減碼。</li>
-<li><strong>情境 B（平盤或小幅震盪回檔）</strong>：</li>
-<li>以 5 日加權均價 <strong><span class="price-pill">📌 28.25 元</span></strong> 作為即時防守支撐生命線。若回測不破且量能萎縮，為短線多單安全防守點。</li>
-<li><strong>情境 C（帶量破位下跌）</strong>：</li>
-<li>若有效<span class="bearish-tag">▼ 跌破</span> 1 日與 5 日成本帶且法人持續賣超，短線多單應嚴格執行停損退場。</li>
-</ol>
+<h4>4. 明日早盤實戰操盤劇本</h4>
+<p>【客觀事實】5D VWAP 為 <span class="price-pill">📌 28.25 元</span>，融資微減 16 張（餘 3,546 張）。
+【AI 推論】
+- <strong>開高因應</strong>：若早盤開高但量能未放大至 1 倍以上，須防範觸及月線或季線反壓（<span class="price-pill">📌 29.9~30.5元</span>）後無力回測，持股宜逢高減碼。
+- <strong>平盤或回檔</strong>：若回測 5D VWAP（約 <span class="price-pill">📌 28.25 元</span>）附近，可觀察<span class="broker-pill">🏢 摩根大通</span>與<span class="broker-pill">🏢 富邦證券</span>等主力分點之續航力；若<span class="bearish-tag">▼ 跌破</span> <span class="price-pill">📌 27.5 元</span>或量縮破底，則須嚴格停損，靜待底部訊號明確再行布局。</p>
             </div>
         </div>
 
@@ -2349,13 +2410,13 @@
             <div style="font-weight:700; color:#334155; font-size:0.88rem; margin-bottom:8px;">📚 資料來源與可靠度說明（Source Attribution）</div>
             <ul style="margin:0 0 10px 18px; padding:0; font-size:0.78rem; color:#475569; line-height:1.65;">
                 <li><b>官方量價與收盤報價</b>：<a href="https://www.twse.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">臺灣證券交易所 (TWSE)</a>、<a href="https://www.tpex.org.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心 (TPEx)</a>、Yahoo Finance（歷史 K 線與均線補充）</li>
-                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
-                <li><b>券商分點、三大法人與融資融券</b>：<a href="https://fubon-ebrokerdj.fbs.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">富邦證券 e點通 / 嘉實資訊 (MoneyDJ)</a></li>
+                <li><b>借券餘額與借券賣出 (SBL)</b>：<a href="https://www.twse.com.tw/zh/trading/margin/twt72u.html" target="_blank" style="color:#2563eb;text-decoration:none;">證交所 TWT72U 借券餘額</a>、<a href="https://www.twse.com.tw/zh/trading/margin/twt93u.html" target="_blank" style="color:#2563eb;text-decoration:none;">TWT93U 上市借券賣出</a>、<a href="https://www.twse.com.tw/zh/trading/lending/t13sa710.html" target="_blank" style="color:#2563eb;text-decoration:none;">t13sa710 借券成交明細</a>、<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/margin-trading/sbl.html" target="_blank" style="color:#2563eb;text-decoration:none;">櫃買中心上櫃借券賣出</a></li>
+                <li><b>券商分點、三大法人與融資融券</b>：<a href="https://djinfo.cathaysec.com.tw/" target="_blank" style="color:#2563eb;text-decoration:none;">嘉實資訊 (MoneyDJ) 多鏡像分點網（國泰 / 統一 / 凱基 / 康和等 6 站容錯）</a></li>
                 <li><b>集保戶股權分散表 (TDCC)</b>：<a href="https://norway.twsthr.info/" target="_blank" style="color:#2563eb;text-decoration:none;">神秘金字塔（台灣集保結算所公開資料）</a>、<a href="https://histock.tw/stock/large.aspx" target="_blank" style="color:#2563eb;text-decoration:none;">HiStock 嗨投資（備援）</a></li>
                 <li><b>即時財經新聞</b>：<a href="https://news.cnyes.com/" target="_blank" style="color:#2563eb;text-decoration:none;">鉅亨網 Anue</a>、<a href="https://news.google.com/" target="_blank" style="color:#2563eb;text-decoration:none;">Google News 財經 RSS</a></li>
             </ul>
             <div style="border-top:1px dashed #cbd5e1; padding-top:8px; font-size:0.76rem; color:#64748b; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                <span>🕒 報告產出時間：2026-12-24 13:46:46</span>
+                <span>🕒 報告產出時間：2026-12-31 21:47:31</span>
                 <span>⚙️ 專案架構：TWSE Multi-Period Chip Agent（本報告僅供籌碼研究參考，不構成投資建議）</span>
             </div>
         </div>

@@ -454,10 +454,16 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
             pill_bg = "#0f766e" if is_acc else "#b91c1c"
             cap_val = float(it.get("cap_yi") or 0.0)
             cap_txt = f"{cap_val:.1f}億" if cap_val > 0 else "—"
+            er_val = it.get("er_12w")
+            r_val = it.get("mirror_corr_26w")
+            ct_meta = (
+                f" ｜ ER {float(er_val):.2f}・r {float(r_val):+.2f}"
+                if (er_val is not None and r_val is not None) else ""
+            )
             out += f"""
             <tr>
                 <td><strong>#{idx}</strong></td>
-                <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{mega_pill}{ind_pill}<br><small style="color:#64748b;">股本 {cap_txt} ｜ {int(it.get('weeks_count') or 0)}W 真實資料</small></td>
+                <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{mega_pill}{ind_pill}<br><small style="color:#64748b;">股本 {cap_txt} ｜ {int(it.get('weeks_count') or 0)}W 真實資料{ct_meta}</small></td>
                 <td style="text-align:right;"><strong>{it['price']}</strong><br><small class="{p_cls}">12W {float(it.get('price_12w_pct') or 0):+.1f}% ｜ 位階 {float(it.get('price_pos_52w') or 0):.0f}%</small></td>
                 <td style="text-align:right;" class="{o_cls}"><strong>{float(it.get('o400_now') or 0):.2f}%</strong><br><small style="color:#64748b;">12W {float(it.get('o400_12w') or 0):+.2f}% / 4W {float(it.get('o400_4w') or 0):+.2f}%</small></td>
                 <td style="text-align:right;"><strong>{float(it.get('o400_pos_52w') or 0):.0f}%</strong></td>
@@ -471,8 +477,10 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
     <div class="card" style="border-color:#93c5fd;background:#f8fbff;">
         <div class="card-title" style="color:#1e3a8a;">🔭 52 週集保生命週期雙榜（🐟 潛伏吸籌剪刀差 × 🚨 高檔背離逃命警戒｜含台灣50前20大權值股）</div>
         <div style="font-size:0.82rem;color:#475569;margin:-6px 0 10px 0;">
-            獨立掃描 <strong>{int(lc.get('scanned_count') or 0)} / {int(lc.get('total_universe') or 0)} 檔</strong>（ETF 成分股池＋前 20 大權值股，<strong>不汙染上方小股本 B1 嚴選與回測</strong>）；嚴格採真實 <strong>52 週 &gt;400張大戶% × 總股東人數 × 週收盤價</strong>（零估算斷層）。
+            獨立掃描 <strong>{int(lc.get('scanned_count') or 0)} / {int(lc.get('total_universe') or 0)} 檔</strong>（ETF 成分股池＋前 20 大權值股，<strong>不汙染上方小股本 B1 嚴選與回測</strong>）；嚴格採真實 <strong>52 週 &gt;400張大戶% × 總股東人數 × 週收盤價</strong>，並套用<strong>好球帶濾網（ER≥0.45・鏡像r≤-0.50・單週佔比&lt;65%）</strong>，主動放棄雜亂股。
             <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;font-size:0.78rem;">
+                <span class="etf-pill" style="background:#dcfce7;color:#166534;border-color:#86efac;">✅ 好球帶通過 {int(lc.get('clean_trend_count') or 0)} / {int(lc.get('scanned_count') or 0)}</span>
+                <span class="etf-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">🔇 雜亂棄權 {int(lc.get('abstained_count') or 0)}</span>
                 <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#6ee7b7;">🐟 潛伏吸籌 {sc.get('stealth_accumulation', 0)}</span>
                 <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🚀 高檔鎖碼 {sc.get('locked_markup', 0)}</span>
                 <span class="etf-pill" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;">🚨 高檔背離 {sc.get('top_divergence', 0)}</span>

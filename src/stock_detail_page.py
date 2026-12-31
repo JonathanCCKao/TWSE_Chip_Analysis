@@ -174,9 +174,19 @@ def generate_fubon_style_detail_page(
             "neutral": "background:#f8fafc;border:1px solid #cbd5e1;color:#334155;",
         }
         lc_st = lc_style_map.get(lc_tone, lc_style_map["neutral"])
+        ct_ok = bool(lifecycle.get("is_clean_trend"))
+        ct_pill_st = (
+            "background:#dcfce7;color:#166534;border:1px solid #86efac;"
+            if ct_ok
+            else "background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;"
+        )
+        ct_pill = (
+            f' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;margin-left:4px;{ct_pill_st}">'
+            f'{lifecycle.get("clean_trend_badge", "")}｜ER {float(lifecycle.get("er_12w") or 0):.2f}・r {float(lifecycle.get("mirror_corr_26w") or 0):+.2f}</span>'
+        )
         lc_banner_html = (
             f'<div style="margin:8px 16px 0;padding:8px 12px;border-radius:10px;font-size:0.8rem;line-height:1.45;{lc_st}">'
-            f'<strong>{lifecycle["lifecycle_badge"]}</strong>（{lifecycle["weeks_count"]}W 真實序列）：{lifecycle["summary_desc"]}'
+            f'<strong>{lifecycle["lifecycle_badge"]}</strong>（{lifecycle["weeks_count"]}W 真實序列）{ct_pill}<br>{lifecycle["summary_desc"]}'
             f'</div>'
         )
 

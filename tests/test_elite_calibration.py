@@ -3786,6 +3786,98 @@ class TestEliteCalibration(unittest.TestCase):
             self.assertEqual(pillar["tdcc_pattern_stats"]["rally_hits"], 1)
             self.assertEqual(pillar["tdcc_pattern_stats"]["rally_hit_rate_pct"], 100.0)
 
+    def test_clean_trend_abstention_gate_and_ui_badges(self) -> None:
+        from src.db import ChipDatabase
+        from src.reporter import ChipReporter
+        from src.screener import screen_52w_tdcc_lifecycle
+        from src.stock_detail_page import generate_fubon_style_detail_page
+        from src.tdcc_protection import evaluate_tdcc_52w_lifecycle
+
+        base = datetime.date(2025, 12, 26)
+        dates = [(base + datetime.timedelta(days=7 * i)).isoformat() for i in range(52)]
+
+        # 1) Messy / single-week-spike stock (modeled on 3706: huge 1-week jump -> max_1w_share >= 65%)
+        h_noisy = []
+        for i, d in enumerate(dates):
+            if i < 40:
+                o4, hd, pr = 70.0, 120000, 80.0
+            elif i == 46:
+                o4, hd, pr = 73.2, 114000, 79.0  # single massive ETF-style step jump
+            elif i < 46:
+                o4, hd, pr = 70.0 + (0.2 if i % 2 else -0.2), 120000, 80.0
+            else:
+                o4, hd, pr = 73.2 + (0.15 if i % 2 else -0.15), 114000, 78.5
+            h_noisy.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_noisy = evaluate_tdcc_52w_lifecycle(h_noisy)
+        self.assertTrue(r_noisy["available"])
+        self.assertFalse(r_noisy["is_clean_trend"])
+        self.assertEqual(r_noisy["lifecycle_code"], "noisy_abstain")
+        self.assertEqual(r_noisy["raw_lifecycle_code"], "stealth_accumulation")
+        self.assertFalse(r_noisy["is_top_divergence"])
+        self.assertEqual(r_noisy["line_alert_text"], "")
+        self.assertIn("籌碼雜亂（集保棄權）", r_noisy["clean_trend_badge"])
+
+        # 2) Smooth high-ER stock with moderate mirror corr (~-0.55, modeled on 9933-style tolerance)
+        h_smooth = []
+        for i, d in enumerate(dates):
+            o4 = 60.0 + (0.0 if i < 38 else (i - 37) * 0.45)
+            # Holders flat for first 26W then modest drop so 26W r is moderate negative (<= -0.50)
+            hd = 50000 if i < 42 else 50000 - (i - 41) * 450
+            pr = 44.0 + (0.0 if i < 40 else (i - 39) * 0.3)
+            h_smooth.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr, 2)})
+        r_smooth = evaluate_tdcc_52w_lifecycle(h_smooth)
+        self.assertTrue(r_smooth["is_clean_trend"])
+        self.assertGreaterEqual(r_smooth["er_12w"], 0.90)
+        self.assertLessEqual(r_smooth["mirror_corr_26w"], -0.50)
+        self.assertIn("高秩序趨勢股", r_smooth["clean_trend_badge"])
+
+        # 3) Screener excludes noisy_abstain from dual-board & tracks clean/abstained counts
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            db = ChipDatabase(str(Path(td) / "clean.db"))
+            recs = []
+            for r in h_noisy:
+                recs.append({"stock_id": "3706", **r})
+            for r in h_smooth:
+                recs.append({"stock_id": "9933", **r})
+            db.save_tdcc_weekly_batch(recs)
+            scan = screen_52w_tdcc_lifecycle(
+                db,
+                {"3706": {"stock_name": "神達"}, "9933": {"stock_name": "中鼎"}},
+                {},
+            )
+            self.assertEqual(scan["clean_trend_count"], 1)
+            self.assertEqual(scan["abstained_count"], 1)
+            self.assertEqual(scan["accumulation_total"], 0)
+            self.assertEqual(scan["stage_counts"]["noisy_abstain"], 1)
+
+        # 4) Reporter & detail page banners render Clean-Trend badges honestly
+        disp = {
+            "date": dates[-1],
+            "over_200_ratio": 75.0, "over_200_diff": 0.2, "over_200_count": 300, "over_200_count_diff": 1,
+            "under_10_ratio": 12.0, "under_10_diff": -0.1, "under_10_count": 10000, "under_10_count_diff": -10,
+            "trend_chart": {
+                "dates": dates[-26:], "over_200_pct": [75.0] * 26, "under_10_pct": [12.0] * 26,
+                "prices": [80.0] * 26, "over_200_cnt": [300] * 26, "under_10_cnt": [10000] * 26,
+                "tiers_pct": [[1.2] * 10 + [5.0, 5.0, 5.0, 5.0, 55.0]] * 26,
+                "total_holders": [120000] * 26, "over_400_cnt": [200] * 26, "count_is_estimated": [False] * 26,
+            },
+            "trend_chart_52w": {
+                "dates": dates,
+                "over_400_pct": [r["over_400_ratio"] for r in h_noisy],
+                "over_1000_pct": [55.0] * 52,
+                "total_holders": [r["total_holders"] for r in h_noisy],
+                "over_400_cnt": [200] * 52,
+                "prices": [r["close_price"] for r in h_noisy],
+            },
+        }
+        sec_noisy = ChipReporter(key_path="", ai_policy="local")._build_dispersion_section("3706", disp)
+        self.assertIn("籌碼雜亂（集保棄權）", sec_noisy)
+        with tempfile.TemporaryDirectory() as td:
+            p_sm = generate_fubon_style_detail_page(
+                "9933", "中鼎", [], h_smooth[-12:], pd.DataFrame(), Path(td), "w.html", hist_52w=h_smooth
+            )
+            self.assertIn("高秩序趨勢股", p_sm.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -860,9 +860,12 @@ def screen_52w_tdcc_lifecycle(
         "top_divergence": 0,
         "bear_distribution": 0,
         "neutral": 0,
+        "noisy_abstain": 0,
         "unknown": 0,
     }
     scanned_count = 0
+    clean_trend_count = 0
+    abstained_count = 0
 
     for sid, meta in universe.items():
         hist_52w = db.get_tdcc_weekly_history(sid, limit=56, include_52w_only=True)
@@ -891,8 +894,12 @@ def screen_52w_tdcc_lifecycle(
         if not lc.get("available"):
             continue
         scanned_count += 1
+        if lc.get("is_clean_trend"):
+            clean_trend_count += 1
+        else:
+            abstained_count += 1
 
-        if code not in ("stealth_accumulation", "top_divergence"):
+        if code not in ("stealth_accumulation", "top_divergence") or not lc.get("is_clean_trend"):
             continue
 
         rev_info = (rev_map or {}).get(sid, {})
@@ -913,6 +920,11 @@ def screen_52w_tdcc_lifecycle(
             "holders_12w_pct": lc["holders_12w_pct"],
             "price_12w_pct": lc["price_12w_pct"],
             "price_pos_52w": lc["price_pos_52w"],
+            "er_12w": lc["er_12w"],
+            "mirror_corr_26w": lc["mirror_corr_26w"],
+            "max_1w_share_12w": lc["max_1w_share_12w"],
+            "is_clean_trend": bool(lc["is_clean_trend"]),
+            "clean_trend_badge": lc["clean_trend_badge"],
             "lifecycle_code": code,
             "lifecycle_badge": lc["lifecycle_badge"],
             "summary_desc": lc["summary_desc"],
@@ -929,6 +941,8 @@ def screen_52w_tdcc_lifecycle(
     return {
         "scanned_count": scanned_count,
         "total_universe": len(universe),
+        "clean_trend_count": clean_trend_count,
+        "abstained_count": abstained_count,
         "stage_counts": stage_counts,
         "accumulation_list": accumulation_list[:top_n],
         "divergence_list": divergence_list[:top_n],

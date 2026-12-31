@@ -20,6 +20,7 @@ Benchmarks against the 9933 (中鼎) / 2618 (長榮航) standard:
 """
 
 import json
+import math
 import re
 import statistics
 import urllib.request
@@ -593,6 +594,21 @@ def _nearest_pos_float(arr: List[float], idx: int) -> float:
     return 0.0
 
 
+def _pearson_corr(xs: List[float], ys: List[float]) -> float:
+    """Compute Pearson correlation coefficient (pure stdlib); returns 0.0 when degenerate."""
+    n = len(xs)
+    if n < 3 or len(ys) != n:
+        return 0.0
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    dx = math.sqrt(sum((x - mx) ** 2 for x in xs))
+    dy = math.sqrt(sum((y - my) ** 2 for y in ys))
+    if dx == 0.0 or dy == 0.0:
+        return 0.0
+    return num / (dx * dy)
+
+
 def evaluate_tdcc_52w_lifecycle(
     hist_52w: List[Dict[str, Any]],
     prices_by_date: Optional[Dict[str, float]] = None,
@@ -622,6 +638,13 @@ def evaluate_tdcc_52w_lifecycle(
         "price_52w_pct": None,
         "price_pos_52w": None,
         "o400_4w_softening": False,
+        "er_12w": None,
+        "mirror_corr_26w": None,
+        "max_1w_share_12w": None,
+        "is_clean_trend": False,
+        "clean_trend_badge": "—",
+        "clean_trend_reason": "",
+        "raw_lifecycle_code": "unknown",
         "lifecycle_code": "unknown",
         "lifecycle_badge": "—",
         "lifecycle_tone": "unknown",
@@ -721,6 +744,36 @@ def evaluate_tdcc_52w_lifecycle(
         price_pos_52w = 50.0
 
     o400_4w_softening = bool(o400_12w > 0 and o400_4w <= -0.8)
+
+    # Clean-Trend ('好球帶') Abstention Gate: validated on 303 stocks / 12,087 rolling stock-weeks
+    seg = o400s[-13:]
+    net_move = abs(seg[-1] - seg[0])
+    diffs = [abs(seg[k] - seg[k - 1]) for k in range(1, len(seg))]
+    total_path = sum(diffs)
+    er_12w = round(net_move / total_path, 3) if total_path > 0 else 0.0
+    max_1w_share_12w = round(max(diffs) / net_move, 3) if (diffs and net_move > 1e-6) else 1.0
+    pairs_26w = [(float(w["o400"]), float(w["holders"])) for w in window[-26:] if w["o400"] > 0 and w["holders"] > 0]
+    mirror_corr_26w = (
+        round(_pearson_corr([p[0] for p in pairs_26w], [p[1] for p in pairs_26w]), 3)
+        if len(pairs_26w) >= 6
+        else 0.0
+    )
+    is_clean_trend = bool(er_12w >= 0.45 and max_1w_share_12w < 0.65 and mirror_corr_26w <= -0.50)
+    if is_clean_trend:
+        clean_trend_badge = "✅ 高秩序趨勢股"
+        clean_trend_reason = (
+            f"平滑度 ER {er_12w:.2f}｜鏡像 r {mirror_corr_26w:+.2f}｜單週佔比 {max_1w_share_12w * 100:.0f}%"
+        )
+    else:
+        fail_parts: List[str] = []
+        if er_12w < 0.45:
+            fail_parts.append(f"ER {er_12w:.2f}<0.45")
+        if mirror_corr_26w > -0.50:
+            fail_parts.append(f"鏡像r {mirror_corr_26w:+.2f}>-0.50")
+        if max_1w_share_12w >= 0.65:
+            fail_parts.append(f"單週跳階 {max_1w_share_12w * 100:.0f}%≥65%")
+        clean_trend_badge = "🔇 籌碼雜亂（集保棄權）"
+        clean_trend_reason = "、".join(fail_parts)
 
     is_top_div = (
         (price_pos_52w >= 65.0 or price_12w_pct >= 15.0)
@@ -824,6 +877,22 @@ def evaluate_tdcc_52w_lifecycle(
             early_warning = "⚠️ 近4週>400張初見鬆動，留心連週續降"
             summary_desc += f" {early_warning}。"
 
+    raw_lifecycle_code = code
+    if not is_clean_trend and raw_lifecycle_code in ("stealth_accumulation", "top_divergence"):
+        code = "noisy_abstain"
+        badge = "🔇 籌碼雜亂（集保棄權）"
+        tone = "neutral"
+        is_top_div = False
+        line_alert_text = ""
+        signal_score = 0.0
+        summary_desc = (
+            f"籌碼未過好球帶（{clean_trend_reason}），屬雜亂震盪或單週事件跳階，系統主動棄權不預測。"
+        )
+    else:
+        is_top_div = bool(is_top_div and is_clean_trend)
+        if not is_top_div:
+            line_alert_text = ""
+
     return {
         "available": True,
         "weeks_count": len(window),
@@ -844,6 +913,13 @@ def evaluate_tdcc_52w_lifecycle(
         "price_52w_pct": price_52w_pct,
         "price_pos_52w": price_pos_52w,
         "o400_4w_softening": o400_4w_softening,
+        "er_12w": er_12w,
+        "mirror_corr_26w": mirror_corr_26w,
+        "max_1w_share_12w": max_1w_share_12w,
+        "is_clean_trend": is_clean_trend,
+        "clean_trend_badge": clean_trend_badge,
+        "clean_trend_reason": clean_trend_reason,
+        "raw_lifecycle_code": raw_lifecycle_code,
         "lifecycle_code": code,
         "lifecycle_badge": badge,
         "lifecycle_tone": tone,

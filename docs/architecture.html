@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2027-01-01 00:55 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2027-01-01 01:30 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2027-01-01 00:55 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2027-01-01 01:30 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -803,7 +803,7 @@
           code: "src/tdcc_protection.py (evaluate_tdcc_52w_lifecycle) / src/db.py",
           when: "每週集保公布後自動增量更新並回填 52 週全景與 26 週 15 級距",
           in: "TDCC OpenData / 神秘金字塔（norway.twsthr.info price_table + detail_table）",
-          rule: "db.get_tdcc_weekly_history 預設排除 27~52 週僅含 price_table 列以保護 B1 回測；週報獨立雙榜含台灣 50 前 20 大權值股；盤後 LINE 僅於「🚨高檔背離派發」加印 1 行紅字警示。",
+          rule: "db.get_tdcc_weekly_history 預設排除 27~52 週僅含 price_table 列以保護 B1 回測；內建經 303 檔／12,087 股週實證之「好球帶棄權濾網」（ER≥0.45・鏡像r≤-0.50・單週佔比<65%），主動放棄雜亂股並只對乾淨趨勢股觸發雙榜與 LINE 背離紅字警示。",
           out: "chips.db tdcc_weekly_history、週報「52W 集保生命週期雙榜」、雙視角互動圖表與 LINE 背離告警。"
         },
         spo_etf: {

@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2027-01-01 00:55 (UTC+8)**（新增「🔭 52 週集保生命週期雷達」全線升級：`evaluate_tdcc_52w_lifecycle` 零額外請求解析 `norway.twsthr.info` 52W `>400張% × 總股東人數 × 週收盤價`、週報獨立雙榜含台灣50前20大權值股、日報/詳情頁 52W/26W 雙視角切換、盤後 LINE 高檔背離紅字警示、大波段覆盤零未來函數集保前兆命中率追蹤 `tdcc_pattern_stats`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2027-01-01 01:30 (UTC+8)**（於 52 週集保生命週期雷達加入經 303 檔／12,087 股週實證之「✅ 好球帶／籌碼乾淨度棄權濾網」：`ER(12W)≥0.45`＋`鏡像r(26W)≤-0.50`＋`單週最大變動佔比<65%`，主動放棄雜亂股、防 `3706 神達` 類單週事件誤報；同步含雙視角圖表、LINE 高檔背離紅字警示與大波段集保前兆命中率追蹤 `tdcc_pattern_stats`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -33,7 +33,7 @@ flowchart TD
         G5["CI 品質閘門 (ci_gate.yml + sanity_gate.py)"]
         G6["大戶意圖偵測 (src/whale_intent.py: 借資鎖倉/吃貨/純吸)"]
         G7["低價穩健與60D箱型 (src/range_swing.py: <=100元/低振幅/四燈號)"]
-        G8["52W集保生命週期雷達 (src/tdcc_protection.py: 吸籌剪刀差/鎖碼/高檔背離/空頭)"]
+        G8["52W集保生命週期雷達 + 好球帶棄權濾網 (ER>=0.45 / r<=-0.50 / 單週<65%)"]
     end
 
     subgraph L4["第四層：統一 4 區段單一事實來源樞紐"]

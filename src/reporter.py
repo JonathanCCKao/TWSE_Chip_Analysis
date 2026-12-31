@@ -1821,9 +1821,19 @@ class ChipReporter:
                 "warn": "background:#fffbeb;border:1px solid #fcd34d;color:#92400e;",
                 "neutral": "background:#f8fafc;border:1px solid #cbd5e1;color:#334155;",
             }
+            ct_ok = bool(lc_52w.get("is_clean_trend"))
+            ct_pill_st = (
+                "background:#dcfce7;color:#166534;border:1px solid #86efac;"
+                if ct_ok
+                else "background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;"
+            )
+            ct_pill = (
+                f' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:700;margin-left:6px;{ct_pill_st}">'
+                f'{lc_52w.get("clean_trend_badge", "")}｜ER {float(lc_52w.get("er_12w") or 0):.2f}・r {float(lc_52w.get("mirror_corr_26w") or 0):+.2f}</span>'
+            )
             lc_banner_html = (
                 f'<div style="margin:6px 0 10px;padding:8px 12px;border-radius:10px;font-size:0.83rem;line-height:1.5;{lc_style_map.get(lc_tone, lc_style_map["neutral"])}">'
-                f'<strong>🔭 52 週集保生命週期：{lc_52w["lifecycle_badge"]}</strong>（{lc_52w["weeks_count"]}W 真實序列）— {lc_52w["summary_desc"]}'
+                f'<strong>🔭 52 週集保生命週期：{lc_52w["lifecycle_badge"]}</strong>（{lc_52w["weeks_count"]}W 真實序列）{ct_pill}<br>{lc_52w["summary_desc"]}'
                 f'</div>'
             )
 

@@ -30,10 +30,11 @@ from src.picks_io import (
     DEFAULT_SCREENER_PICKS_PATH,
     ELITE_ACTION_EXCLUDED_TONES,
     ELITE_ACTION_RANK_BY_TONE,
-    load_latest_screener_picks_meta,
+    load_latest_screener_picks_bundle,
     resolve_key_dir,
 )
-from src.stock_resolver import StockResolver, load_watchlist
+from src.range_swing import pick_dual_track_top
+from src.stock_resolver import StockResolver, load_watchlist_with_tags
 
 logger = logging.getLogger(__name__)
 
@@ -212,9 +213,20 @@ def select_elite_top_picks(
         qualified.append(((cap_group, act_rank, -score), raw))
 
     qualified.sort(key=lambda pair: pair[0])
+    ordered_raws = [raw for _, raw in qualified]
+    picked_raws = pick_dual_track_top(
+        ordered_raws,
+        limit=limit,
+        prefer_cap_yi=prefer_cap_yi,
+        rank_key=lambda r: (
+            _elite_action_rank(r)[1],
+            -(float(r.get("score") or 0.0) + float(r.get("steady_bonus") or 0.0)),
+        ),
+        id_key="sid",
+    )
     selected: List[Dict[str, Any]] = []
     seen: Set[str] = set()
-    for _, raw in qualified:
+    for raw in picked_raws:
         sid = str(raw.get("sid") or raw.get("stock_id") or "").strip()
         if not sid or sid in seen:
             continue
@@ -225,7 +237,9 @@ def select_elite_top_picks(
         act_lbl = str(raw.get("action_label") or "").strip()
         act_reason = str(raw.get("action_reason") or "").strip()
         margin_txt = str(raw.get("margin_compact") or "").strip()
-        note_parts = [p for p in [act_lbl, f"神算成本{cost_txt}" if cost_txt else "", margin_txt or act_reason] if p]
+        style_badge = str(raw.get("style_badge") or ("🛡️低價穩健" if raw.get("is_steady_low_price") else ("🚀小股本爆發" if 0 < float(raw.get("cap_yi") or 0.0) <= prefer_cap_yi else ""))).strip()
+        rp = raw.get("range_profile") if isinstance(raw.get("range_profile"), dict) else {}
+        note_parts = [p for p in [style_badge, act_lbl, f"神算成本{cost_txt}" if cost_txt else "", margin_txt or act_reason] if p]
         selected.append({
             "stock_id": sid,
             "name": name,
@@ -239,6 +253,10 @@ def select_elite_top_picks(
             "tdcc_label": str(raw.get("tdcc_label") or "").strip(),
             "margin_compact": margin_txt,
             "signal_src": str(raw.get("signal_src") or "").strip(),
+            "is_steady_low_price": bool(raw.get("is_steady_low_price")),
+            "style_track": str(raw.get("style_track") or ""),
+            "style_badge": style_badge,
+            "range_profile": rp if rp.get("available") else {},
             "note": "｜".join(note_parts),
         })
         if len(selected) >= limit:
@@ -260,11 +278,12 @@ def select_screener_top_picks(
     Returns (selected_items, tdcc_week, market_is_bull, all_strict_sids).
     """
     excl = set(exclude_ids or ())
-    picks, tdcc_week, market_is_bull = load_latest_screener_picks_meta(screener_picks_path)
-    all_strict_sids = {str(p.get("stock_id") or "").strip() for p in picks if str(p.get("stock_id") or "").strip()}
+    strict_picks, steady_picks, tdcc_week, market_is_bull = load_latest_screener_picks_bundle(screener_picks_path)
+    all_strict_sids = {str(p.get("stock_id") or "").strip() for p in strict_picks if str(p.get("stock_id") or "").strip()}
 
-    ranked: List[Tuple[Tuple[int, float], Dict[str, Any]]] = []
-    for raw in picks or []:
+    # Merge steady_picks + strict_picks deduplicated by stock_id for dual-track picking
+    merged_map: Dict[str, Dict[str, Any]] = {}
+    for raw in list(steady_picks or []) + list(strict_picks or []):
         if not isinstance(raw, dict):
             continue
         if raw.get("etf_distorted") or raw.get("spo_sell_pressure_guard"):
@@ -272,21 +291,22 @@ def select_screener_top_picks(
         sid = str(raw.get("stock_id") or "").strip()
         if not sid or sid in excl:
             continue
-        try:
-            cap_yi = float(raw.get("cap_yi") or 0.0)
-        except (TypeError, ValueError):
-            cap_yi = 0.0
-        try:
-            score = float(raw.get("score") or 0.0)
-        except (TypeError, ValueError):
-            score = 0.0
-        cap_group = 0 if (0 < cap_yi <= prefer_cap_yi) else 1
-        ranked.append(((cap_group, -score), raw))
+        if sid not in merged_map:
+            merged_map[sid] = dict(raw)
+        elif raw.get("is_steady_low_price") and not merged_map[sid].get("is_steady_low_price"):
+            merged_map[sid] = dict(raw)
 
-    ranked.sort(key=lambda pair: pair[0])
+    picked_raws = pick_dual_track_top(
+        list(merged_map.values()),
+        limit=limit,
+        prefer_cap_yi=prefer_cap_yi,
+        rank_key=lambda r: -(float(r.get("score") or 0.0) + float(r.get("steady_bonus") or 0.0)),
+        id_key="stock_id",
+    )
+
     selected: List[Dict[str, Any]] = []
     seen: Set[str] = set()
-    for _, raw in ranked:
+    for raw in picked_raws:
         sid = str(raw.get("stock_id") or "").strip()
         if not sid or sid in seen:
             continue
@@ -298,19 +318,26 @@ def select_screener_top_picks(
         o4 = raw.get("o200_4w")
         o4_txt = f"大戶4W {float(o4):+.2f}%" if o4 is not None else ""
         watch_prefix = "🔴月線下觀察" if not market_is_bull else ""
-        note_parts = [p for p in [watch_prefix, tdcc_lbl or stage, o4_txt, m_compact] if p]
+        cap_val = float(raw.get("cap_yi") or 0.0)
+        style_badge = str(raw.get("style_badge") or ("🛡️低價穩健" if raw.get("is_steady_low_price") else ("🚀小股本爆發" if 0 < cap_val <= prefer_cap_yi else ""))).strip()
+        rp = raw.get("range_profile") if isinstance(raw.get("range_profile"), dict) else {}
+        note_parts = [p for p in [watch_prefix, style_badge, tdcc_lbl or stage, o4_txt, m_compact] if p]
         selected.append({
             "stock_id": sid,
             "name": name,
             "role": "watch_buy",
             "tier": 4,
             "tier_label": "籌碼週報推薦",
-            "cap_yi": round(float(raw.get("cap_yi") or 0.0), 2),
+            "cap_yi": round(cap_val, 2),
             "score": float(raw.get("score") or 0.0),
             "stage_label": stage,
             "tdcc_label": tdcc_lbl,
             "margin_compact": m_compact,
             "bear_market_watch": not market_is_bull,
+            "is_steady_low_price": bool(raw.get("is_steady_low_price")),
+            "style_track": str(raw.get("style_track") or ""),
+            "style_badge": style_badge,
+            "range_profile": rp if rp.get("available") else {},
             "note": "｜".join(note_parts),
         })
         if len(selected) >= limit:
@@ -350,26 +377,40 @@ def build_4tier_watchlist(
     tier1 = load_active_holdings(portfolio_items=raw_portfolio, include_private_details=include_private_details)
     used_ids: Set[str] = {x["stock_id"] for x in tier1}
 
-    # Tier 2: Focus watchlist (manual watchlist.txt)
+    # Tier 2: Focus watchlist (manual watchlist.txt, preserving @range tag)
     tier2: List[Dict[str, Any]] = []
+    range_sids: Set[str] = set()
     if Path(watchlist_path).exists():
-        wl_ids = load_watchlist(watchlist_path, mode="daily", resolver=res_obj)
-        for sid in wl_ids:
-            sid_c = str(sid).strip()
-            if not sid_c or sid_c in used_ids:
+        wl_entries = load_watchlist_with_tags(watchlist_path, mode="daily", resolver=res_obj)
+        for ent in wl_entries:
+            sid_c = str(ent.get("stock_id") or "").strip()
+            if not sid_c:
+                continue
+            if ent.get("is_range"):
+                range_sids.add(sid_c)
+            if sid_c in used_ids:
                 continue
             used_ids.add(sid_c)
-            name = res_obj.get_name(sid_c) or sid_c
+            name = ent.get("name") or res_obj.get_name(sid_c) or sid_c
             item2: Dict[str, Any] = {
                 "stock_id": sid_c,
                 "name": name,
                 "role": "watch_buy",
                 "tier": 2,
                 "tier_label": "重點關注",
+                "is_range": bool(ent.get("is_range")),
+                "tags": list(ent.get("tags") or []),
             }
             if include_private_details and sid_c in note_by_sid:
                 item2["note"] = note_by_sid[sid_c]
             tier2.append(item2)
+    # Propagate @range tag onto Tier 1 active holdings if also tagged in watchlist.txt
+    for h in tier1:
+        if h["stock_id"] in range_sids:
+            h["is_range"] = True
+            h.setdefault("tags", [])
+            if "range" not in h["tags"]:
+                h["tags"].append("range")
 
     # Tier 3: Strategy 3 Elite Broker Top 2 (skip used_ids, backfill automatically)
     tier3, elite_date, elite_qualified_sids = select_elite_top_picks(

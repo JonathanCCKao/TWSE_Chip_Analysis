@@ -52,6 +52,28 @@ def resolve_local_gmail_user() -> str:
     return ""
 
 
+def load_latest_screener_picks_bundle(
+    picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], str, bool]:
+    """Load `(strict_picks, steady_picks, tdcc_week, market_is_bull)` from latest screener JSON."""
+    if not picks_path.exists():
+        picks, tdcc_week = _parse_picks_from_screener_html_lazy(picks_path.parent)
+        return picks, [], tdcc_week, True
+    try:
+        data = json.loads(picks_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return [], [], "", True
+        strict_picks = data.get("strict_picks", []) or []
+        steady_picks = data.get("steady_picks", []) or []
+        tdcc_week = str(data.get("tdcc_week", ""))
+        market_is_bull = bool(data.get("market_is_bull", True))
+        return strict_picks, steady_picks, tdcc_week, market_is_bull
+    except Exception as e:
+        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
+        picks, tdcc_week = _parse_picks_from_screener_html_lazy(picks_path.parent)
+        return picks, [], tdcc_week, True
+
+
 def load_latest_screener_picks_meta(
     picks_path: Path = DEFAULT_SCREENER_PICKS_PATH,
 ) -> Tuple[List[Dict[str, Any]], str, bool]:
@@ -59,21 +81,8 @@ def load_latest_screener_picks_meta(
 
     Stdlib-only fast path; falls back to HTML parsing only if JSON is missing/corrupt.
     """
-    if not picks_path.exists():
-        picks, tdcc_week = _parse_picks_from_screener_html_lazy(picks_path.parent)
-        return picks, tdcc_week, True
-    try:
-        data = json.loads(picks_path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return [], "", True
-        picks = data.get("strict_picks", []) or []
-        tdcc_week = str(data.get("tdcc_week", ""))
-        market_is_bull = bool(data.get("market_is_bull", True))
-        return picks, tdcc_week, market_is_bull
-    except Exception as e:
-        logger.warning(f"⚠️ 讀取潛力股推薦清單失敗 ({picks_path}): {e}")
-        picks, tdcc_week = _parse_picks_from_screener_html_lazy(picks_path.parent)
-        return picks, tdcc_week, True
+    strict_picks, _steady, tdcc_week, market_is_bull = load_latest_screener_picks_bundle(picks_path)
+    return strict_picks, tdcc_week, market_is_bull
 
 
 def _parse_picks_from_screener_html_lazy(screener_dir: Path) -> Tuple[List[Dict[str, Any]], str]:

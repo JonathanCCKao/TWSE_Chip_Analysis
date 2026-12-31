@@ -15,7 +15,7 @@ import os
 import re
 import json
 import logging
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 logger = logging.getLogger(__name__)
@@ -248,20 +248,20 @@ class StockResolver:
         return res[1] if res else stock_id
 
 
-def load_watchlist(
+def load_watchlist_with_tags(
     watchlist_path: str = "watchlist.txt",
     mode: str = "both",
     resolver: Optional[StockResolver] = None,
-) -> List[str]:
+) -> List[Dict[str, Any]]:
     """
-    讀取 watchlist.txt 並根據執行模式 ('daily', 'weekly', 'both') 回傳對應的股票代碼清單 (保持順序且不重複)。
+    讀取 watchlist.txt 並根據執行模式 ('daily', 'weekly', 'both') 回傳含標籤的股票明細 (保持順序且不重複)。
 
     支援語法：
     - 每行一檔，或以逗號 `,`、`、` 分隔多檔
     - 可寫股票名稱 (`視陽`)、股票代碼 (`6782`) 或兩者並列 (`6782 視陽`)
     - `#` 或 `//` 開頭(或行內 `#` 之後)為註解
     - 支援區段標題：`[daily]` / `[日報]`、`[weekly]` / `[週報]`、`[both]` / `[全部]`
-    - 支援行尾標籤：`@daily` / `@日報`、`@weekly` / `@週報`
+    - 支援行尾標籤：`@daily` / `@日報`、`@weekly` / `@週報`、`@both` / `@全部`、`@range` / `@區間`
     """
     if resolver is None:
         resolver = StockResolver()
@@ -276,7 +276,8 @@ def load_watchlist(
             return []
 
     current_section = "both"  # 'both', 'daily', 'weekly'
-    selected_codes: List[str] = []
+    selected_entries: List[Dict[str, Any]] = []
+    seen_codes: set = set()
 
     with open(watchlist_path, "r", encoding="utf-8") as f:
         for line_no, raw_line in enumerate(f, start=1):
@@ -297,17 +298,25 @@ def load_watchlist(
                     current_section = "both"
                 continue
 
-            # 檢查行尾是否有 @daily / @weekly 標籤
+            # 檢查行尾是否有 @range / @區間 標籤（不影響 line_mode，可與其他標籤並存）
+            tags: List[str] = []
+            is_range = False
+            if re.search(r"@(range|區間)(?=\s|$|[,，、;；])", line, flags=re.IGNORECASE):
+                is_range = True
+                tags.append("range")
+                line = re.sub(r"@(range|區間)(?=\s|$|[,，、;；])", "", line, flags=re.IGNORECASE).strip()
+
+            # 檢查行尾是否有 @daily / @weekly / @both 標籤
             line_mode = current_section
-            if re.search(r"@(daily|日報)\b", line, flags=re.IGNORECASE):
+            if re.search(r"@(daily|日報)(?=\s|$|[,，、;；])", line, flags=re.IGNORECASE):
                 line_mode = "daily"
-                line = re.sub(r"@(daily|日報)\b", "", line, flags=re.IGNORECASE).strip()
-            elif re.search(r"@(weekly|週報|周報)\b", line, flags=re.IGNORECASE):
+                line = re.sub(r"@(daily|日報)(?=\s|$|[,，、;；])", "", line, flags=re.IGNORECASE).strip()
+            elif re.search(r"@(weekly|週報|周報)(?=\s|$|[,，、;；])", line, flags=re.IGNORECASE):
                 line_mode = "weekly"
-                line = re.sub(r"@(weekly|週報|周報)\b", "", line, flags=re.IGNORECASE).strip()
-            elif re.search(r"@(both|全部)\b", line, flags=re.IGNORECASE):
+                line = re.sub(r"@(weekly|週報|周報)(?=\s|$|[,，、;；])", "", line, flags=re.IGNORECASE).strip()
+            elif re.search(r"@(both|全部)(?=\s|$|[,，、;；])", line, flags=re.IGNORECASE):
                 line_mode = "both"
-                line = re.sub(r"@(both|全部)\b", "", line, flags=re.IGNORECASE).strip()
+                line = re.sub(r"@(both|全部)(?=\s|$|[,，、;；])", "", line, flags=re.IGNORECASE).strip()
 
             # 判斷是否符合當前要求的 mode
             if mode == "daily" and line_mode == "weekly":
@@ -321,13 +330,33 @@ def load_watchlist(
                 resolved = resolver.resolve(item)
                 if resolved:
                     code, name = resolved
-                    if code not in selected_codes:
-                        selected_codes.append(code)
-                        logger.info(f"[Watchlist] 識別成功: 「{item}」 -> {code} ({name}) [模式: {line_mode}]")
+                    if code not in seen_codes:
+                        seen_codes.add(code)
+                        selected_entries.append({
+                            "stock_id": code,
+                            "name": name,
+                            "mode": line_mode,
+                            "is_range": is_range,
+                            "tags": list(tags),
+                        })
+                        range_msg = " @range" if is_range else ""
+                        logger.info(f"[Watchlist] 識別成功: 「{item}」 -> {code} ({name}) [模式: {line_mode}{range_msg}]")
                 else:
                     logger.warning(f"[Watchlist 第 {line_no} 行] 無法識別股票: 「{item}」，已跳過")
 
-    return selected_codes
+    return selected_entries
+
+
+def load_watchlist(
+    watchlist_path: str = "watchlist.txt",
+    mode: str = "both",
+    resolver: Optional[StockResolver] = None,
+) -> List[str]:
+    """
+    讀取 watchlist.txt 並根據執行模式 ('daily', 'weekly', 'both') 回傳對應的股票代碼清單 (保持順序且不重複)。
+    向下相容封裝，內部呼叫 load_watchlist_with_tags()。
+    """
+    return [x["stock_id"] for x in load_watchlist_with_tags(watchlist_path=watchlist_path, mode=mode, resolver=resolver)]
 
 
 if __name__ == "__main__":

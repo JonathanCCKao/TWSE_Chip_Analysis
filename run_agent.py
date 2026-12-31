@@ -113,6 +113,9 @@ def run(
                     logger.info(f"[CLI] 識別成功: 「{raw_item}」 -> {code} ({name})")
             else:
                 logger.warning(f"[CLI] 無法識別股票名稱或代碼: 「{raw_item}」，已略過")
+    tier_meta_by_sid: Dict[str, Dict[str, Any]] = {}
+    if stock_ids:
+        pass
     else:
         if mode in ("daily", "both"):
             wl_4tier = build_4tier_watchlist(
@@ -121,13 +124,18 @@ def run(
                 resolver=resolver,
             )
             target_stocks = wl_4tier["all_ids"]
+            for _row in wl_4tier.get("all_rows") or []:
+                tier_meta_by_sid[str(_row["stock_id"])] = _row
             for t_num in (1, 2, 3, 4):
                 tm = TIER_META[t_num]
                 t_items = wl_4tier["tiers"][t_num]
                 if t_items:
                     logger.info(
                         f"{tm['icon']} [區段 {t_num}:{tm['title']}] ({len(t_items)} 檔): "
-                        + ", ".join(f"{x['stock_id']} {x['name']}" for x in t_items)
+                        + ", ".join(
+                            f"{x['stock_id']} {x['name']}" + ("(@range)" if x.get("is_range") else (f"[{x['style_badge']}]" if x.get("style_badge") else ""))
+                            for x in t_items
+                        )
                     )
             if not target_stocks:
                 target_stocks = load_watchlist(watchlist_path, mode=mode, resolver=resolver)
@@ -248,6 +256,9 @@ def run(
                 force_rebuild_backtest=(force_refresh or mode == "weekly"),
             )
             metrics["stock_name"] = stock_name
+            _tmeta = tier_meta_by_sid.get(stock_id) or {}
+            metrics["is_range_watch"] = bool(_tmeta.get("is_range"))
+            metrics["style_badge"] = str(_tmeta.get("style_badge") or (metrics.get("range_swing") or {}).get("style_badge") or "")
 
             # 2.3.2 關鍵大戶分點知識庫 (.md) 增量帳本同步與「判讀邏輯自我驗證」
             effective_trade_date = metrics.get("trade_date") or anchor_date or datetime.now(_TW_TZ).strftime("%Y-%m-%d")

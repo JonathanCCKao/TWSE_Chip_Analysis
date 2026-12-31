@@ -1072,6 +1072,9 @@ HTML_DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         <!-- 0.6 大戶意圖與搭便車偵測卡 (命中才顯示) -->
         {whale_intent_card_html}
 
+        <!-- 0.7 60D 箱型區間與來回操作儀表卡 (@range 或 🛡️低價穩健 顯示) -->
+        {range_swing_card_html}
+
         <!-- 1. 多週期量化指標矩陣看板 -->
         <div class="section-card">
             <div class="section-title">{matrix_section_title}</div>
@@ -2700,6 +2703,64 @@ class ChipReporter:
         </div>
         """
 
+    def _build_range_swing_section(self, metrics: Dict[str, Any]) -> str:
+        """Render the 60D box range dashboard card for `@range` or `🛡️低價穩健` stocks."""
+        rs = metrics.get("range_swing") or {}
+        if not rs.get("available"):
+            return ""
+        is_range = bool(metrics.get("is_range_watch"))
+        is_steady = bool(rs.get("is_steady_low_price"))
+        if not (is_range or is_steady):
+            return ""
+        pos = float(rs.get("pos_pct") or 0.0)
+        b_low = float(rs.get("box_low_60d") or 0.0)
+        b_high = float(rs.get("box_high_60d") or 0.0)
+        buy_hi = float(rs.get("buy_zone_high") or 0.0)
+        sell_lo = float(rs.get("sell_zone_low") or 0.0)
+        amp = float(rs.get("avg_amp_60d") or 0.0)
+        z_lbl = html.escape(str(rs.get("zone_label") or ""))
+        z_tone = str(rs.get("zone_tone") or "neutral")
+        accent = {"bull": "#059669", "warn": "#d97706", "danger": "#dc2626"}.get(z_tone, "#2563eb")
+        bg = {"bull": "#ecfdf5", "warn": "#fffbeb", "danger": "#fef2f2"}.get(z_tone, "#eff6ff")
+        badges = []
+        if is_steady:
+            badges.append('<span class="ce-pill ce-pill-info" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">🛡️低價穩健</span>')
+        if is_range:
+            badges.append('<span class="ce-pill ce-pill-info">🔁常駐區間股</span>')
+        badge_html = " ".join(badges)
+        return f"""
+        <div class="section-card" style="border-left:5px solid {accent};background:{bg};">
+            <div class="section-title" style="color:{accent};margin-bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span>🔁 60D 箱型區間與來回操作儀表（{z_lbl}）</span>
+                {badge_html}
+            </div>
+            <div style="margin:8px 0 10px 0;">
+                <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:#475569;margin-bottom:4px;">
+                    <span>箱底 <strong>{fmt_price(b_low)}</strong></span>
+                    <span>目前位階 <strong style="color:{accent};">{pos:.0f}%</strong>（60D 均振幅 <strong>{amp:.2f}%</strong>）</span>
+                    <span>箱頂 <strong>{fmt_price(b_high)}</strong></span>
+                </div>
+                <div style="position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#86efac 0%,#86efac 30%,#e2e8f0 30%,#e2e8f0 75%,#fca5a5 75%,#fca5a5 100%);">
+                    <div style="position:absolute;top:-3px;left:calc({max(0.0, min(100.0, pos)):.1f}% - 7px);width:14px;height:16px;border-radius:4px;background:{accent};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;font-size:0.82rem;color:#1e293b;">
+                <div style="background:#fff;border:1px solid #d1fae5;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#047857;">🟢 下緣低接帶（0%~30%）</div>
+                    <div style="font-size:0.95rem;font-weight:800;">{fmt_price(b_low)} ～ {fmt_price(buy_hi)} 元</div>
+                </div>
+                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#334155;">🟡 中段觀察／均線防守</div>
+                    <div style="font-size:0.95rem;font-weight:800;">月 {fmt_price(float(rs.get('ma20') or 0.0))} / 季 {fmt_price(float(rs.get('ma60') or 0.0))}</div>
+                </div>
+                <div style="background:#fff;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;">
+                    <div style="font-weight:700;color:#b45309;">🔴 上緣獲利帶（75%~100%）</div>
+                    <div style="font-size:0.95rem;font-weight:800;">{fmt_price(sell_lo)} ～ {fmt_price(b_high)} 元</div>
+                </div>
+            </div>
+        </div>
+        """
+
     def _build_news_section(
         self,
         news_list: List[Dict[str, Any]],
@@ -3677,6 +3738,7 @@ class ChipReporter:
         news_section_html = self._build_news_section(news_list, resonance, mode=mode)
         chip_events_card_html = self._build_chip_events_section(metrics)
         whale_intent_card_html = self._build_whale_intent_section(metrics)
+        range_swing_card_html = self._build_range_swing_section(metrics)
 
         return HTML_DASHBOARD_TEMPLATE.format(
             stock_id=stock_id,
@@ -3698,6 +3760,7 @@ class ChipReporter:
             macro_alert_html=macro_alert_html,
             chip_events_card_html=chip_events_card_html,
             whale_intent_card_html=whale_intent_card_html,
+            range_swing_card_html=range_swing_card_html,
             matrix_rows=matrix_rows,
             hero_decision_html=hero_decision_html,
             tabs_buttons=tab_buttons,

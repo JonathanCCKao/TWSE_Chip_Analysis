@@ -34,6 +34,7 @@ from src.chip_events import (
     refresh_etf_announcement_events,
 )
 from src.tdcc_protection import build_15tier_weekly_row, evaluate_tdcc_protection
+from src.range_swing import classify_steady_low_price_dna, compute_60d_range_profile
 
 REGISTRY_PATH = ROOT / "data" / "elite_brokers_registry.json"
 OUT_DIR = ROOT / "reports" / "elite_radar"
@@ -1192,6 +1193,16 @@ def _render_table_rows(
         wl_badge = ' <span class="pill pill-wl">自選</span>' if x["in_watchlist"] else ""
         co_badge = f' <span class="pill pill-co">{x["broker_count"]}家共振</span>' if x["broker_count"] >= 2 else ""
         src_badge = f' <span class="pill pill-src">{html.escape(str(x["signal_src"]))}</span>' if (show_src and x.get("signal_src")) else ""
+        style_b_txt = str(x.get("style_badge") or "").strip()
+        style_badge = (
+            f' <span class="pill" style="background:{"#ecfdf5;color:#047857;border:1px solid #a7f3d0;" if x.get("is_steady_low_price") else "#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;"}">{html.escape(style_b_txt)}</span>'
+            if (show_src and style_b_txt) else ""
+        )
+        rp_item = x.get("range_profile") if isinstance(x.get("range_profile"), dict) else {}
+        rp_sub = (
+            f'<div class="subnum" style="color:#0f766e;">{html.escape(str(rp_item["line_compact_text"]))}</div>'
+            if (show_src and rp_item.get("available") and rp_item.get("line_compact_text")) else ""
+        )
         b_parts = []
         for b in x["brokers"]:
             cost_seg = f'/均{b["cost"]:.1f}' if b.get("cost") else ""
@@ -1209,7 +1220,7 @@ def _render_table_rows(
         tdcc_tone = html.escape(str(x.get("tdcc_tone") or "unknown"))
         trs.append(
             f'<tr class="filter-row" data-cap="{cap_val:.2f}" data-tdcc="{tdcc_tone}">'
-            f'<td><strong>{_histock_link(x["sid"], x["name"], show_arrow=True)}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}{src_badge}</td>'
+            f'<td><strong>{_histock_link(x["sid"], x["name"], show_arrow=True)}</strong><span class="mkt">[{x["mkt"]}]</span>{wl_badge}{co_badge}{src_badge}{style_badge}{rp_sub}</td>'
             f'<td class="actcol">{act_html}</td>'
             f'{_render_cap_cell(cap_val)}'
             f'<td class="num">{_fmt_price(float(x.get("price") or 0.0))}</td>'
@@ -1444,6 +1455,65 @@ def enrich_items_chip_events(
                     pass
 
 
+def _fetch_60d_range_for_elite(sid: str, mkt: str = "") -> Dict[str, Any]:
+    """Best-effort Yahoo 3mo daily OHLC fetch for <=100 NTD 3C champions to compute 60D box."""
+    suffixes = (".TWO", ".TW") if "櫃" in str(mkt or "") or "TPEx" in str(mkt or "") else (".TW", ".TWO")
+    for sfx in suffixes:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sid}{sfx}?range=4mo&interval=1d"
+        try:
+            data = _fetch_json(url, timeout=8)
+            res = (data.get("chart", {}).get("result") or [None])[0]
+            if not res:
+                continue
+            q = (res.get("indicators", {}).get("quote") or [{}])[0]
+            hs = q.get("high") or []
+            ls = q.get("low") or []
+            cs = q.get("close") or []
+            vh, vl, vc = [], [], []
+            for h, lo, c in zip(hs, ls, cs):
+                if h is not None and lo is not None and c is not None and float(h) > 0 and float(lo) > 0 and float(c) > 0:
+                    vh.append(float(h))
+                    vl.append(float(lo))
+                    vc.append(float(c))
+            if len(vc) >= 20:
+                ma20 = sum(vc[-20:]) / 20.0
+                ma60 = sum(vc[-60:]) / min(60, len(vc))
+                return compute_60d_range_profile(vh, vl, vc, ma20=ma20, ma60=ma60)
+        except Exception:
+            continue
+    return {"available": False}
+
+
+def enrich_champion_steady_range(champion_3c: List[Dict[str, Any]], max_fetch: int = 10) -> None:
+    """Attach 60D box & `🛡️低價穩健` classification to 3C champions (lightweight fetch only for <=100 NTD)."""
+    fetched = 0
+    for it in champion_3c or []:
+        if not isinstance(it, dict):
+            continue
+        price = float(it.get("price") or 0.0)
+        rp: Dict[str, Any] = {}
+        if 0.0 < price <= 100.0 and fetched < max_fetch:
+            fetched += 1
+            rp = _fetch_60d_range_for_elite(str(it.get("sid") or ""), str(it.get("mkt") or ""))
+        avg_amp = rp.get("avg_amp_60d") if rp.get("available") else None
+        if rp.get("available"):
+            it["range_profile"] = rp
+            it["avg_amp_60d"] = avg_amp
+        sdna = classify_steady_low_price_dna(
+            price=price,
+            avg_amp_60d=avg_amp,
+            cb_tone=str(it.get("cb_tone") or ""),
+            etf_distorted=bool(it.get("etf_distorted")),
+            spo_guard=bool(it.get("spo_sell_pressure_guard") or it.get("is_spo_arb")),
+            tdcc_tone=str(it.get("tdcc_tone") or ""),
+            cap_yi=float(it.get("cap_yi") or 0.0),
+        )
+        it["is_steady_low_price"] = sdna["is_steady_low_price"]
+        it["steady_bonus"] = sdna["steady_bonus"]
+        it["style_track"] = sdna["style_track"]
+        it["style_badge"] = sdna["style_badge"]
+
+
 def apply_chip_event_guardrails(
     buy_lists: List[List[Dict[str, Any]]],
     champion_3c: Optional[List[Dict[str, Any]]] = None,
@@ -1473,9 +1543,9 @@ def apply_chip_event_guardrails(
         return (
             1 if (x.get("etf_distorted") or x.get("spo_sell_pressure_guard") or x.get("is_spo_arb") or x.get("action_tone") in ("watch", "avoid")) else 0,
             0 if x.get("tdcc_tone") == "solid" else 1,
-            0 if float(x.get("cap_yi") or 0.0) <= 35.0 else 1,
+            0 if (x.get("is_steady_low_price") or 0.0 < float(x.get("cap_yi") or 0.0) <= 35.0) else 1,
             0 if x.get("action_tone") == "strong_buy" else (1 if x.get("action_tone") == "buy_dip" else 2),
-            -float(x.get("score") or 0.0),
+            -(float(x.get("score") or 0.0) + float(x.get("steady_bonus") or 0.0)),
         )
     if champion_3c is not None:
         champion_3c.sort(key=_guard_sort_key)
@@ -1511,14 +1581,27 @@ def build_champion_3c(
             item["signal_src"] = "1D突襲"
         else:
             item["signal_src"] = "10D重押"
+        sdna = classify_steady_low_price_dna(
+            price=float(item.get("price") or 0.0),
+            avg_amp_60d=item.get("avg_amp_60d"),
+            cb_tone=str(item.get("cb_tone") or ""),
+            etf_distorted=bool(item.get("etf_distorted")),
+            spo_guard=bool(item.get("spo_sell_pressure_guard") or item.get("is_spo_arb")),
+            tdcc_tone=str(item.get("tdcc_tone") or ""),
+            cap_yi=float(item.get("cap_yi") or 0.0),
+        )
+        item["is_steady_low_price"] = sdna["is_steady_low_price"]
+        item["steady_bonus"] = sdna["steady_bonus"]
+        item["style_track"] = sdna["style_track"]
+        item["style_badge"] = sdna["style_badge"]
         out.append(item)
 
     out.sort(
         key=lambda x: (
             0 if x.get("tdcc_tone") == "solid" else 1,
-            0 if float(x.get("cap_yi") or 0.0) <= 35.0 else 1,
+            0 if (x.get("is_steady_low_price") or 0.0 < float(x.get("cap_yi") or 0.0) <= 35.0) else 1,
             0 if x.get("action_tone") == "strong_buy" else 1,
-            -float(x.get("score") or 0.0),
+            -(float(x.get("score") or 0.0) + float(x.get("steady_bonus") or 0.0)),
         )
     )
     return out
@@ -2381,6 +2464,7 @@ def main():
     champion_3c = build_champion_3c(small_10d, small_1d, large_10d)
     enrich_champion_margin_signals(champion_3c, [small_10d, small_1d, large_10d], max_stocks=25)
     enrich_items_chip_events([champion_3c, small_10d, small_1d, sells_10d, sells_1d, large_10d], anchor_date=anchor)
+    enrich_champion_steady_range(champion_3c, max_fetch=12)
     apply_chip_event_guardrails([small_10d, small_1d, large_10d], champion_3c=champion_3c)
 
     expected_tdcc_week = ""
@@ -2428,7 +2512,7 @@ def main():
         "broker_count": len(brokers_meta),
         "market_regime_0050": market_regime_public,
         "data_quality": data_quality,
-        "champion_3c": champion_3c[:8],
+        "champion_3c": champion_3c[:10],
         "top_smallcap_buys": small_10d[:5],
         "top_1d_buys": small_1d[:5],
         "top_sells": sells_10d[:5],

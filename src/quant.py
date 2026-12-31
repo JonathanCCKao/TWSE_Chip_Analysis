@@ -2136,6 +2136,59 @@ class QuantEngine:
             data_warnings.append(f"大戶意圖偵測執行異常：{type(e).__name__}: {e}")
             analysis_result["whale_intent"] = {}
 
+        # 7.8 低價穩健波段 DNA × 60D 箱型區間（與策略二/三/盤中/盤後共用 SSOT）
+        try:
+            from src.range_swing import classify_steady_low_price_dna, compute_60d_range_profile
+
+            k_candles = ((profile_data or {}).get("kline_data") or {}).get("candles") or []
+            # kline_data candle format: [open, close, low, high]
+            c_hs = [float(x[3]) for x in k_candles if isinstance(x, (list, tuple)) and len(x) >= 4]
+            c_ls = [float(x[2]) for x in k_candles if isinstance(x, (list, tuple)) and len(x) >= 4]
+            c_cs = [float(x[1]) for x in k_candles if isinstance(x, (list, tuple)) and len(x) >= 4]
+            tech_rs = analysis_result.get("technical_summary") or {}
+            inst_rs = institutional_data or {}
+            inst_bull_rs = bool(
+                (int(inst_rs.get("foreign_streak") or 0) >= 2 and int(inst_rs.get("foreign_buy_net") or 0) > 0)
+                or (int(inst_rs.get("trust_streak") or 0) >= 2 and int(inst_rs.get("investment_trust_net") or 0) > 0)
+                or int(inst_rs.get("institutional_total_net") or 0) > 0
+            )
+            cb_ctx_rs = analysis_result.get("cb_context") or {}
+            cb_code_rs = str(cb_ctx_rs.get("status_code") or "")
+            cb_arb_rs = (cb_code_rs == "arbitrage_pressure")
+            chip_weak_rs = bool(
+                (inst_rs and int(inst_rs.get("institutional_total_net") or 0) < -500)
+                and int(inst_rs.get("foreign_streak") or 0) <= -3
+            )
+            rp_rs = compute_60d_range_profile(
+                c_hs,
+                c_ls,
+                c_cs,
+                ma20=float(tech_rs.get("ma20") or 0.0),
+                ma60=float(tech_rs.get("ma60") or 0.0),
+                chip_weak=chip_weak_rs,
+                cb_arb=cb_arb_rs,
+            )
+            dt_ratio_rs = (analysis_result.get("day_trade_summary") or {}).get("day_trade_ratio")
+            ce_rs = analysis_result.get("chip_events") or {}
+            etf_dist_rs = bool(((ce_rs.get("etf") or {}).get("distortion") or {}).get("is_distorted"))
+            spo_guard_rs = bool((ce_rs.get("spo") or {}).get("is_sell_pressure_guard"))
+            tdcc_tone_rs = str((tdcc_diag or {}).get("tdcc_tone") or "")
+            dna_rs = classify_steady_low_price_dna(
+                price=float(ref_price or 0.0),
+                avg_amp_60d=rp_rs.get("avg_amp_60d") if rp_rs.get("available") else None,
+                dt_ratio=dt_ratio_rs,
+                cb_status_code=cb_code_rs,
+                cb_tone="danger" if cb_arb_rs else "",
+                etf_distorted=etf_dist_rs,
+                spo_guard=spo_guard_rs,
+                tdcc_tone=tdcc_tone_rs,
+                inst_bullish=inst_bull_rs,
+            )
+            analysis_result["range_swing"] = {**rp_rs, **dna_rs}
+        except Exception as e:
+            logger.debug(f"計算 {stock_id} 60D 箱型區間異常: {e}")
+            analysis_result["range_swing"] = {"available": False}
+
         derived_signals = derive_signals(analysis_result, self.thresholds)
         analysis_result["derived_signals"] = derived_signals
         ign = derived_signals.get("ignition") or {}

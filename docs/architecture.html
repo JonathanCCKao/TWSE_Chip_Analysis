@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2026-12-30 23:25 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2026-12-31 16:15 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2026-12-30 23:25 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2026-12-31 16:15 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>
@@ -919,12 +919,12 @@
         hub: {
           kicker: "LAYER 4 ・ 核心樞紐",
           title: "統一 4 區段自動化清單",
-          summary: "讓「策略一個股日報、每日 Email、盤中 LINE 雙卡」永遠看同一批最精選的股票，不重複、不漏接。",
-          code: "src/dynamic_watchlist.py",
+          summary: "讓「策略一個股日報、每日 Email、盤中／盤後 LINE 雙卡」統一採用雙軌配額（區段 3/4 各為 1 檔🛡️低價穩健＋1 檔🚀小股本爆發，自動遞補），並支援 watchlist.txt @range 常駐區間股。",
+          code: "src/dynamic_watchlist.py + src/range_swing.py",
           when: "平日 21:45 日報產出前、盤前／盤中／收盤 LINE 啟動時",
-          in: "私密 Google Drive 持倉、watchlist.txt、latest_elite_radar.json、latest_screener_picks.json",
-          rule: "自動剔除對作/觀察股、ETF 換股失真股與現增折價賣壓股並向後遞補；網頁與信件不輸出張數與成本。",
-          out: "驅動 run_agent.py、src/mailer.py、run_intraday_line.py，並附加 🎯神算共振 / 🔍週報共振 徽章。"
+          in: "私密 Google Drive 持倉、watchlist.txt(@range)、latest_elite_radar.json、latest_screener_picks.json(含steady_picks)",
+          rule: "自動剔除對作/觀察股、ETF 換股失真股與現增折價賣壓股並向後遞補；低價穩健軌不限股本（≤100元/60D振幅≤3.5%/當沖<40%/無CB套利）。",
+          out: "驅動 run_agent.py、src/mailer.py、run_intraday_line.py、run_postmarket_radar.py，並同步 60D 箱型區間提示。"
         },
         strategy1: {
           kicker: "LAYER 5 ・ 個股深度報告",

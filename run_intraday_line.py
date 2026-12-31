@@ -257,11 +257,20 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
                 prev_bar_close = float(meta_prev)
         prev_day_pct = round((closes[-2] - closes[-3]) / closes[-3] * 100, 2) if len(closes) >= 3 and closes[-3] else 0.0
         dated_bars: List[Tuple[str, float]] = []
-        for t, c in zip(ts_list, raw_closes):
+        raw_highs = q.get("high", []) or []
+        raw_lows = q.get("low", []) or []
+        hist_h60: List[float] = []
+        hist_l60: List[float] = []
+        hist_c60: List[float] = []
+        for t, h, lo, c in zip(ts_list, raw_highs, raw_lows, raw_closes):
             if c is None:
                 continue
             bar_dt = datetime.datetime.fromtimestamp(int(t), tz=TW_TZ).strftime("%Y-%m-%d")
             dated_bars.append((bar_dt, float(c)))
+            if h is not None and lo is not None and float(h) > 0 and float(lo) > 0 and float(c) > 0:
+                hist_h60.append(float(h))
+                hist_l60.append(float(lo))
+                hist_c60.append(float(c))
 
         return {
             "symbol": symbol,
@@ -279,6 +288,9 @@ def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:
             "trade_date": last_dt.strftime("%Y-%m-%d") if last_dt else "",
             "trade_time": last_dt.strftime("%H:%M") if last_dt else "",
             "_hist_bars": dated_bars[-65:],
+            "_hist_highs_60d": hist_h60[-60:],
+            "_hist_lows_60d": hist_l60[-60:],
+            "_hist_closes_60d": hist_c60[-60:],
         }
     except Exception as exc:
         print(f"[WARN] Yahoo Finance {symbol} 失敗: {exc}")
@@ -1432,7 +1444,13 @@ def _build_flex_stock_rows(
         right_metric = f"量 {int(s.get('volume_lots') or 0):,}張"
 
     res_badges = s.get("resonance_badges") or []
-    res_suffix = f" {' '.join(res_badges)}" if res_badges else ""
+    style_b = str(s.get("style_badge") or "").strip()
+    extra_tags = list(res_badges)
+    if style_b and style_b not in extra_tags:
+        extra_tags.insert(0, style_b)
+    if s.get("is_range") and "🔁區間" not in extra_tags:
+        extra_tags.append("🔁區間")
+    res_suffix = f" {' '.join(extra_tags)}" if extra_tags else ""
     card_rows: List[Dict[str, Any]] = [
         {
             "type": "box",
@@ -1499,6 +1517,13 @@ def _build_flex_stock_rows(
                 "wrap": True,
             }
         )
+
+    rs_info = s.get("range_swing") or {}
+    rs_line = str(rs_info.get("line_compact_text") or "").strip()
+    if rs_info.get("available") and rs_line and (s.get("is_range") or s.get("is_steady_low_price") or rs_info.get("is_steady_low_price")):
+        rs_tone = str(rs_info.get("zone_tone") or "neutral")
+        rs_col = "#047857" if rs_tone == "bull" else ("#B45309" if rs_tone == "warn" else ("#B91C1C" if rs_tone == "danger" else "#334155"))
+        card_rows.append({"type": "text", "text": rs_line, "size": "xxs", "weight": "bold", "color": rs_col, "wrap": True})
 
     if slot == "postclose":
         ohl_line = (
@@ -1819,7 +1844,7 @@ def build_flex_dashboard(
         t3_grp = [s for s in card2_rows if s.get("tier") == 3]
         if t3_grp:
             ed = f"基準 {tm.get('elite_date')}" if tm.get("elite_date") else f"{len(t3_grp)} 檔"
-            c2_body.append(_build_section_banner("🕵️ 區段 3：神算推薦（≤35億優先）", ed))
+            c2_body.append(_build_section_banner("🕵️ 區段 3：神算推薦（穩健＋爆發雙軌）", ed))
             for idx, s in enumerate(t3_grp):
                 if idx > 0:
                     c2_body.append({"type": "separator", "color": "#E5E7EB"})
@@ -1830,7 +1855,7 @@ def build_flex_dashboard(
         if t4_grp:
             is_bear = (tm.get("screener_is_bull") is False) or any(s.get("bear_market_watch") for s in t4_grp)
             s4_sub = "🔴月線下觀察" if is_bear else (f"週 {tm.get('screener_week')}" if tm.get("screener_week") else f"{len(t4_grp)} 檔")
-            c2_body.append(_build_section_banner("🔍 區段 4：籌碼週報推薦（≤35億優先）", s4_sub, is_warn=is_bear))
+            c2_body.append(_build_section_banner("🔍 區段 4：籌碼週報推薦（穩健＋爆發雙軌）", s4_sub, is_warn=is_bear))
             for idx, s in enumerate(t4_grp):
                 if idx > 0:
                     c2_body.append({"type": "separator", "color": "#E5E7EB"})
@@ -2101,6 +2126,36 @@ def main():
             s_row["line_event_alert"] = str(ce.get("line_alert_text") or "")
             if s_row["line_event_alert"]:
                 print(f"[EVENT ALERT] {s_row['stock_id']} {s_row.get('name','')} -> {s_row['line_event_alert']}")
+            # Compute live 60D box range profile for @range or steady low-price stocks
+            try:
+                from src.range_swing import compute_60d_range_profile
+                _r_rs = _rsnap.get("range_swing") or {}
+                _is_steady_hint = bool(s_row.get("is_steady_low_price") or _r_rs.get("is_steady_low_price"))
+                if s_row.get("is_range") or _is_steady_hint:
+                    _hs = list(s_row.get("_hist_highs_60d") or [])
+                    _ls = list(s_row.get("_hist_lows_60d") or [])
+                    _cs = list(s_row.get("_hist_closes_60d") or [])
+                    _lp = float(s_row.get("price") or 0.0)
+                    _lh = max(float(s_row.get("high") or _lp), _lp)
+                    _ll = min(float(s_row.get("low") or _lp), _lp) if float(s_row.get("low") or 0.0) > 0 else _lp
+                    if _cs and _lp > 0:
+                        _hs.append(_lh)
+                        _ls.append(_ll)
+                        _cs.append(_lp)
+                    _rp_live = compute_60d_range_profile(
+                        _hs,
+                        _ls,
+                        _cs,
+                        ma20=float(s_row.get("ma20") or 0.0),
+                        ma60=float(s_row.get("ma60") or 0.0),
+                        chip_weak=bool(_r_rs.get("chip_weak")),
+                        cb_arb=bool(_r_rs.get("cb_arb") or _r_cb.get("status_code") == "arbitrage_pressure"),
+                    )
+                    if _rp_live.get("available"):
+                        _rp_live["is_steady_low_price"] = _is_steady_hint
+                        s_row["range_swing"] = _rp_live
+            except Exception:
+                pass
     except Exception as exc:
         print(f"[WARN] 籌碼事件警戒更新略過: {exc}")
 

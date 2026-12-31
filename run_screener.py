@@ -22,6 +22,7 @@ from src.screener import (
     screen_potential_stocks,
     screen_floor_rebound_alerts,
     screen_overheated_pullback_watch,
+    select_steady_low_price_picks,
     enrich_top_candidates_with_brokers,
     summarize_hot_industries,
     update_and_check_screener_history,
@@ -425,6 +426,7 @@ def generate_screener_html(
     hot_industries: List[Any] = None,
     overheated_list: List[Dict[str, Any]] = None,
     wave_forensics: Dict[str, Any] = None,
+    steady_list: List[Dict[str, Any]] = None,
 ) -> Path:
     mr = market_regime or {"is_bull": False, "available": False, "close": 0.0, "ma20": 0.0, "bias20": 0.0, "date": ""}
     if mr.get("available") is False:
@@ -473,6 +475,37 @@ def generate_screener_html(
             <td style="text-align:right;color:#64748b;">{mdd3_txt}</td>
         </tr>
         """
+
+    def _render_steady_low_price_rows(items: List[Dict[str, Any]]) -> str:
+        if not items:
+            return '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">本週無完全符合「≤100元・60D振幅≤3.5%・無CB套利・大戶/法人穩」之標的</td></tr>'
+        out = ""
+        for idx, it in enumerate(items, 1):
+            rp = it.get("range_profile") or {}
+            amp_txt = f"{float(it['avg_amp_60d']):.2f}%" if it.get("avg_amp_60d") is not None else "—"
+            box_txt = (
+                f"{rp['box_low_60d']:.2f}~{rp['box_high_60d']:.2f}<br>"
+                f"<small style='color:#475569;'>位階 {rp['pos_pct']:.0f}%｜{rp['zone_label']}</small>"
+                if rp.get("available") else "—"
+            )
+            src_tag = (
+                '<span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;">嚴選</span>'
+                if it.get("steady_source") == "strict"
+                else '<span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">觀察</span>'
+            )
+            dt_txt = f"{float(it['dt_ratio']):.1f}%" if it.get("dt_ratio") is not None else "—"
+            out += f"""
+            <tr>
+                <td><strong>#{idx}</strong></td>
+                <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong> {src_tag}<br><small style="color:#64748b;">股本 {float(it.get('cap_yi') or 0.0):.1f}億</small></td>
+                <td style="text-align:right;"><strong>{it['price']}</strong><br><small style="color:#64748b;">60MA {it['bias60']:+.1f}%</small></td>
+                <td style="text-align:right;">{amp_txt}<br><small style="color:#64748b;">當沖 {dt_txt}</small></td>
+                <td style="font-size:0.82rem;">{box_txt}</td>
+                {_sc_tdcc_cell(it)}
+                <td style="text-align:center;"><span class="score-pill" style="background:#0f766e;">{float(it.get('score', 0.0)):.0f}</span></td>
+            </tr>
+            """
+        return out
 
     bt_wr3 = backtest.get("win_rate_3w", 0.0)
     bt_avg3 = backtest.get("avg_ret_3w", 0.0)
@@ -622,6 +655,25 @@ def generate_screener_html(
                     </tr>
                 </thead>
                 <tbody>{_render_candidate_rows(strict_list)}</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="border-color:#6ee7b7;">
+        <div class="card-title" style="color:#0f766e;">🛡️ 低價穩健波段＆區間操作首選榜（≤100 元・60D 振幅 ≤3.5%・不限股本）</div>
+        <div style="font-size:0.82rem;color:#475569;margin:-6px 0 12px 0;">
+            對標「長榮航型」親民好分批、洗盤溫和、無 CB 套利／ETF 失真／現增賣壓，且集保大戶穩定或法人連買之標的；不設股本上限，並自動保留區段 4 推薦席次（1 檔穩健＋1 檔爆發）。
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>名次</th><th>標的 / 股本</th><th style="text-align:right;">現價 / 60MA</th>
+                        <th style="text-align:right;">60D均振幅 / 當沖</th><th>60D 箱型區間與燈號</th>
+                        <th>26W 籌碼保護</th><th style="text-align:center;">潛力評分</th>
+                    </tr>
+                </thead>
+                <tbody>{_render_steady_low_price_rows(steady_list or [])}</tbody>
             </table>
         </div>
     </div>
@@ -801,6 +853,7 @@ def main():
         it for it in strict_list
         if not it.get("etf_distorted") and not it.get("spo_sell_pressure_guard")
     ]
+    steady_low_price_list = select_steady_low_price_picks(clean_strict_picks, watch_list, top_n=8)
     overheated_list = screen_overheated_pullback_watch(
         db, universe_info["stocks"], ohlcv_map, cap_map=cap_map, rev_map=rev_map, top_n=10
     )
@@ -829,6 +882,7 @@ def main():
     for it in (
         strict_list
         + watch_list[:15]
+        + steady_low_price_list[:8]
         + overheated_list[:10]
         + floor_alerts[:10]
         + wave_forensics.get("rallies", [])
@@ -872,12 +926,14 @@ def main():
         hot_industries=hot_industries,
         overheated_list=overheated_list,
         wave_forensics=wave_forensics,
+        steady_list=steady_low_price_list,
     )
     picks_json = save_latest_screener_picks(
         tdcc_week or "最新",
         clean_strict_picks,
         max_daily_picks=10,
         market_is_bull=bool(market_regime["is_bull"]),
+        steady_list=steady_low_price_list,
     )
     etf_blocked_cnt = sum(1 for it in strict_list if it.get("etf_distorted"))
     spo_blocked_cnt = sum(1 for it in strict_list if it.get("spo_sell_pressure_guard"))

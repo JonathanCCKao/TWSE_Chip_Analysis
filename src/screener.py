@@ -40,6 +40,7 @@ from src.tdcc_protection import (
     extract_tdcc_under_200,
     resolve_price_adaptive_tiers,
 )
+from src.range_swing import classify_steady_low_price_dna, compute_60d_range_profile
 
 logger = logging.getLogger(__name__)
 
@@ -562,6 +563,20 @@ def screen_potential_stocks(
             hist_with_price.append({**h, "price": w_price})
 
         high_div_only = is_high_div_only_stock(meta.get("etfs", []))
+        df_h = [float(x) for x in df["High"].astype(float).tail(60).tolist()] if "High" in df.columns else [float(x) for x in closes.tail(60).tolist()]
+        df_l = [float(x) for x in df["Low"].astype(float).tail(60).tolist()] if "Low" in df.columns else [float(x) for x in closes.tail(60).tolist()]
+        df_c = [float(x) for x in closes.tail(60).tolist()]
+        range_prof = compute_60d_range_profile(
+            df_h, df_l, df_c, ma20=ma20, ma60=ma60, chip_weak=(tdcc_tone == "retail"), cb_arb=False
+        )
+        avg_amp_60d = range_prof.get("avg_amp_60d") if range_prof.get("available") else None
+        steady_dna = classify_steady_low_price_dna(
+            price=price,
+            avg_amp_60d=avg_amp_60d,
+            dt_ratio=dt_ratio,
+            tdcc_tone=tdcc_tone,
+            cap_yi=cap_yi,
+        )
         item = {
             "stock_id": sid,
             "stock_name": meta["stock_name"],
@@ -569,6 +584,13 @@ def screen_potential_stocks(
             "etf_count": etf_count,
             "high_div_only": high_div_only,
             "cap_yi": cap_yi,
+            "avg_amp_60d": avg_amp_60d,
+            "range_profile": range_prof,
+            "is_steady_low_price": steady_dna["is_steady_low_price"],
+            "steady_bonus": steady_dna["steady_bonus"],
+            "style_track": steady_dna["style_track"],
+            "style_badge": steady_dna["style_badge"],
+            "rev_weak": bool(rev_weak),
             "major_threshold": big_k,
             "retail_threshold": small_k,
             "price_band_label": tier_cfg["band_label"],
@@ -1222,8 +1244,88 @@ def enrich_top_candidates_with_brokers(
         it["stage2_detail"] = " ｜ ".join(details)
         it["score"] = round(min(100.0, max(0.0, float(it.get("score", 0.0)) + delta_score)), 1)
 
+        # Re-evaluate Steady Low-Price Swing DNA & 60D box guard with real CB/ETF/SPO/institutional data
+        _inst_bull = bool(
+            inst_data
+            and (
+                (int(inst_data.get("foreign_streak") or 0) >= 2 and int(inst_data.get("foreign_buy_net") or 0) > 0)
+                or (int(inst_data.get("trust_streak") or 0) >= 2 and int(inst_data.get("investment_trust_net") or 0) > 0)
+                or int(inst_data.get("institutional_total_net") or 0) > 0
+            )
+        )
+        _cb_code = str((cb_ctx or {}).get("status_code") or "")
+        _cb_arb = (_cb_code == "arbitrage_pressure") or bool((it.get("margin_summary") or {}).get("is_spo_arb"))
+        _sdna = classify_steady_low_price_dna(
+            price=float(it.get("price") or 0.0),
+            avg_amp_60d=it.get("avg_amp_60d"),
+            dt_ratio=it.get("dt_ratio"),
+            cb_status_code=_cb_code,
+            cb_tone="danger" if _cb_arb else "",
+            etf_distorted=bool(it.get("etf_distorted")),
+            spo_guard=bool(it.get("spo_sell_pressure_guard")),
+            tdcc_tone=str(it.get("tdcc_tone") or ""),
+            inst_bullish=_inst_bull,
+            cap_yi=float(it.get("cap_yi") or 0.0),
+        )
+        it["is_steady_low_price"] = _sdna["is_steady_low_price"]
+        it["steady_bonus"] = _sdna["steady_bonus"]
+        it["style_track"] = _sdna["style_track"]
+        it["style_badge"] = _sdna["style_badge"]
+        if isinstance(it.get("range_profile"), dict) and it["range_profile"].get("available"):
+            _rp = it["range_profile"]
+            _chip_weak = (str(it.get("tdcc_tone") or "") == "retail") or (
+                bool(inst_data) and int(inst_data.get("institutional_total_net") or 0) < -500
+            )
+            _rp_upd = compute_60d_range_profile(
+                [_rp["box_low_60d"]] * 18 + [_rp["box_high_60d"], _rp["price"]],
+                [_rp["box_low_60d"]] * 19 + [_rp["price"]],
+                [_rp["box_low_60d"]] * 19 + [_rp["price"]],
+                ma20=float(it.get("ma20") or 0.0),
+                ma60=float(it.get("ma60") or 0.0),
+                chip_weak=_chip_weak,
+                cb_arb=_cb_arb,
+            )
+            if _rp_upd.get("available"):
+                _rp_upd["avg_amp_60d"] = _rp.get("avg_amp_60d", _rp_upd["avg_amp_60d"])
+                _rp_upd["days"] = _rp.get("days", _rp_upd["days"])
+                it["range_profile"] = _rp_upd
+        if it["is_steady_low_price"] and "🛡️低價穩健" not in it["stage2_tags"]:
+            it["stage2_tags"].append("🛡️低價穩健")
+
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates
+
+
+def select_steady_low_price_picks(
+    strict_list: List[Dict[str, Any]],
+    watch_list: List[Dict[str, Any]],
+    top_n: int = 8,
+) -> List[Dict[str, Any]]:
+    """Collect clean `🛡️低價穩健` candidates across strict + watch lists (unlimited cap)."""
+    seen = set()
+    pool: List[Dict[str, Any]] = []
+    for src_tag, lst in (("strict", strict_list or []), ("watch", watch_list or [])):
+        for it in lst:
+            if not isinstance(it, dict):
+                continue
+            sid = str(it.get("stock_id") or "").strip()
+            if not sid or sid in seen:
+                continue
+            if it.get("etf_distorted") or it.get("spo_sell_pressure_guard") or it.get("rev_weak"):
+                continue
+            if not it.get("is_steady_low_price"):
+                continue
+            seen.add(sid)
+            row = dict(it)
+            row["steady_source"] = src_tag
+            pool.append(row)
+    pool.sort(
+        key=lambda x: (
+            0 if x.get("steady_source") == "strict" else 1,
+            -(float(x.get("score") or 0.0) + float(x.get("steady_bonus") or 0.0)),
+        )
+    )
+    return pool[:top_n]
 
 
 def summarize_hot_industries(items: List[Dict[str, Any]], top_k: int = 4) -> List[Tuple[str, int]]:
@@ -1499,40 +1601,58 @@ def run_strategy_backtest(
 DEFAULT_SCREENER_PICKS_PATH = Path("reports/screener/latest_screener_picks.json")
 
 
+def _serialize_screener_pick(it: Dict[str, Any]) -> Dict[str, Any]:
+    m_sig = it.get("margin_summary") if isinstance(it.get("margin_summary"), dict) else {}
+    rp = it.get("range_profile") if isinstance(it.get("range_profile"), dict) else {}
+    return {
+        "stock_id": str(it["stock_id"]).strip(),
+        "stock_name": str(it.get("stock_name", "")).strip(),
+        "score": float(it.get("score", 0.0)),
+        "stage_label": str(it.get("stage_label", "")).strip(),
+        "price": it.get("price"),
+        "cap_yi": round(float(it.get("cap_yi") or 0.0), 2),
+        "tdcc_label": str(it.get("tdcc_label") or "").strip(),
+        "o200_4w": it.get("o200_4w"),
+        "margin_compact": str(m_sig.get("compact_text") or "").strip(),
+        "etf_distorted": bool(it.get("etf_distorted")),
+        "spo_sell_pressure_guard": bool(it.get("spo_sell_pressure_guard")),
+        "chip_event_badges": it.get("chip_event_badges") or [],
+        "line_event_alert": str(it.get("line_event_alert") or "").strip(),
+        "avg_amp_60d": it.get("avg_amp_60d"),
+        "is_steady_low_price": bool(it.get("is_steady_low_price")),
+        "steady_bonus": float(it.get("steady_bonus") or 0.0),
+        "style_track": str(it.get("style_track") or ""),
+        "style_badge": str(it.get("style_badge") or ""),
+        "range_profile": rp if rp.get("available") else {},
+    }
+
+
 def save_latest_screener_picks(
     tdcc_week: str,
     strict_list: List[Dict[str, Any]],
     out_path: Path = DEFAULT_SCREENER_PICKS_PATH,
     max_daily_picks: int = 5,
     market_is_bull: Optional[bool] = None,
+    steady_list: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
-    """Persist weekly strict-screen Top-N picks (with market_is_bull regime flag) for downstream daily/LINE sync."""
+    """Persist weekly strict-screen & steady-low-price picks for downstream daily/LINE dual-track sync."""
     ranked = sorted(strict_list or [], key=lambda it: float(it.get("score", 0.0)), reverse=True)
     if max_daily_picks > 0:
         ranked = ranked[:max_daily_picks]
-    picks_out: List[Dict[str, Any]] = []
-    for it in ranked:
-        m_sig = it.get("margin_summary") if isinstance(it.get("margin_summary"), dict) else {}
-        picks_out.append({
-            "stock_id": str(it["stock_id"]).strip(),
-            "stock_name": str(it.get("stock_name", "")).strip(),
-            "score": float(it.get("score", 0.0)),
-            "stage_label": str(it.get("stage_label", "")).strip(),
-            "price": it.get("price"),
-            "cap_yi": round(float(it.get("cap_yi") or 0.0), 2),
-            "tdcc_label": str(it.get("tdcc_label") or "").strip(),
-            "o200_4w": it.get("o200_4w"),
-            "margin_compact": str(m_sig.get("compact_text") or "").strip(),
-            "etf_distorted": bool(it.get("etf_distorted")),
-            "spo_sell_pressure_guard": bool(it.get("spo_sell_pressure_guard")),
-            "chip_event_badges": it.get("chip_event_badges") or [],
-            "line_event_alert": str(it.get("line_event_alert") or "").strip(),
-        })
+    picks_out = [_serialize_screener_pick(it) for it in ranked]
+
+    steady_ranked = sorted(
+        steady_list or [it for it in (strict_list or []) if it.get("is_steady_low_price")],
+        key=lambda it: -(float(it.get("score", 0.0)) + float(it.get("steady_bonus", 0.0))),
+    )[:6]
+    steady_out = [_serialize_screener_pick(it) for it in steady_ranked]
+
     payload = {
         "tdcc_week": tdcc_week,
         "max_daily_picks": max_daily_picks,
         "market_is_bull": True if market_is_bull is None else bool(market_is_bull),
         "strict_picks": picks_out,
+        "steady_picks": steady_out,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2026-12-30 23:25 (UTC+8)**（對應主線 `8a0324c` + MoneyDJ 6 鏡像自動容錯池取代永久下線之富邦 `410` 站點 + `TWSE t13sa710` 大筆借券透視 + `gemini-2.5-flash` 模型修復 + Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2026-12-31 16:15 (UTC+8)**（新增 `src/range_swing.py` 長榮航型「🛡️低價穩健波段 × 🔁60D箱型區間」雙軌推薦與 `@range` 常駐觀察；對應主線 `4ea1645` MoneyDJ 6 鏡像自動容錯池 + `TWSE t13sa710` + Gate 6 語意事實一致性硬關卡）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -32,14 +32,15 @@ flowchart TD
         G4["出貨前品質閘門 (DATA_GATE: 價/CB/TDCC/0050新鮮度)"]
         G5["CI 品質閘門 (ci_gate.yml + sanity_gate.py)"]
         G6["大戶意圖偵測 (src/whale_intent.py: 借資鎖倉/吃貨/純吸)"]
+        G7["低價穩健與60D箱型 (src/range_swing.py: <=100元/低振幅/四燈號)"]
     end
 
     subgraph L4["第四層：統一 4 區段單一事實來源樞紐"]
         HUB["src/dynamic_watchlist.py (去重優先序 1 > 2 > 3 > 4 + 自動遞補)"]
         T1["區段1 庫存股 (私密 Drive 自動同步)"]
         T2["區段2 重點關注 (watchlist.txt 手動維護)"]
-        T3["區段3 神算推薦 Top 2 (排除對作/失真/現增賣壓)"]
-        T4["區段4 籌碼週報推薦 Top 2 (35億以下優先)"]
+        T3["區段3 神算推薦 Top 2 (1穩健低價 + 1小股本爆發)"]
+        T4["區段4 籌碼週報推薦 Top 2 (1穩健低價 + 1小股本爆發)"]
     end
 
     subgraph L5["第五層：下游戰報與多端推播"]

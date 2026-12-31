@@ -1,6 +1,6 @@
 {
   "watchlist_path": "watchlist.txt",
-  "stock_list": ["6782", "3005", "3706"],
+  "stock_list": ["6782", "3005", "3706", "2618"],
   "windows": [1, 5, 20, 60, 120, 240],
   "db_path": "data/chips.db",
   "gemini_key_path": "~/Vibe_Coding/Key_No_Release/gemini_key.txt",

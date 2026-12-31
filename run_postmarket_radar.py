@@ -256,9 +256,33 @@ def build_daily_radar_entry(
             ],
         },
         "whale_intent": _compact_whale_intent(metrics.get("whale_intent")),
+        "range_swing": _compact_range_swing(metrics.get("range_swing"), is_range_watch=bool(metrics.get("is_range_watch"))),
         "ai_meta": dict(metrics.get("ai_meta") or {}),
         "report_href": href,
         "data_fallback": False,
+    }
+
+
+def _compact_range_swing(rs: Optional[Dict[str, Any]], is_range_watch: bool = False) -> Dict[str, Any]:
+    """Serialize minimal public 60D box & steady-low-price DNA fields for LINE radar."""
+    r = rs if isinstance(rs, dict) else {}
+    if not r.get("available"):
+        return {"available": False, "is_range_watch": bool(is_range_watch), "is_steady_low_price": bool(r.get("is_steady_low_price"))}
+    return {
+        "available": True,
+        "is_range_watch": bool(is_range_watch),
+        "is_steady_low_price": bool(r.get("is_steady_low_price")),
+        "style_badge": str(r.get("style_badge") or ""),
+        "box_low_60d": round(float(r.get("box_low_60d") or 0.0), 2),
+        "box_high_60d": round(float(r.get("box_high_60d") or 0.0), 2),
+        "pos_pct": round(float(r.get("pos_pct") or 0.0), 1),
+        "avg_amp_60d": round(float(r.get("avg_amp_60d") or 0.0), 2),
+        "zone_code": str(r.get("zone_code") or ""),
+        "zone_label": str(r.get("zone_label") or ""),
+        "zone_tone": str(r.get("zone_tone") or "neutral"),
+        "chip_weak": bool(r.get("chip_weak")),
+        "cb_arb": bool(r.get("cb_arb")),
+        "line_compact_text": str(r.get("line_compact_text") or ""),
     }
 
 
@@ -656,7 +680,12 @@ def _build_section_banner(title: str, subtitle: str = "", is_warn: bool = False)
 def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[str, Any]) -> Dict[str, Any]:
     sid = str(entry["stock_id"]).strip()
     name = str(entry.get("name") or snap.get("stock_name") or sid).strip()
-    res_badges = entry.get("resonance_badges") or []
+    res_badges = list(entry.get("resonance_badges") or [])
+    style_b = str(entry.get("style_badge") or (snap.get("range_swing") or {}).get("style_badge") or "").strip()
+    if style_b and style_b not in res_badges:
+        res_badges.insert(0, style_b)
+    if entry.get("is_range") and "🔁區間" not in res_badges:
+        res_badges.append("🔁區間")
     res_sfx = f" {' '.join(res_badges)}" if res_badges else ""
     close_p = float(snap.get("close") or 0.0)
     pct = float(snap.get("pct") or 0.0)
@@ -741,6 +770,15 @@ def _build_stock_block(entry: Dict[str, Any], snap: Dict[str, Any], sig: Dict[st
     wi_line = str(wi.get("line_compact_text") or "").strip()
     if wi.get("detected") and wi_line:
         rows.append({"type": "text", "text": wi_line, "size": "xxs", "weight": "bold", "color": "#0F766E", "wrap": True})
+
+    rs_info = snap.get("range_swing") or {}
+    rs_line = str(rs_info.get("line_compact_text") or "").strip()
+    if rs_info.get("available") and rs_line and (
+        entry.get("is_range") or rs_info.get("is_range_watch") or entry.get("is_steady_low_price") or rs_info.get("is_steady_low_price")
+    ):
+        rs_tone = str(rs_info.get("zone_tone") or "neutral")
+        rs_col = "#047857" if rs_tone == "bull" else ("#B45309" if rs_tone == "warn" else ("#B91C1C" if rs_tone == "danger" else "#334155"))
+        rows.append({"type": "text", "text": rs_line, "size": "xxs", "weight": "bold", "color": rs_col, "wrap": True})
 
     sbl_info = snap.get("sbl") or {}
     sbl_f_line = str(sbl_info.get("forensics_line") or "").strip()
@@ -866,7 +904,7 @@ def build_postmarket_radar_carousel(
                 continue
             tm = TIER_META[t_num]
             is_bear_t4 = (t_num == 4 and not bool(meta.get("screener_is_bull", True)))
-            sub_lbl = "🔴月線下觀察" if is_bear_t4 else f"{len(items)}檔"
+            sub_lbl = "🔴月線下觀察" if is_bear_t4 else ("穩健+爆發雙軌" if t_num in (3, 4) else f"{len(items)}檔")
             out.append(_build_section_banner(f"{tm['icon']} 區段 {t_num}：{tm['title']}", sub_lbl, is_warn=is_bear_t4))
             for i, entry in enumerate(items):
                 if i > 0:

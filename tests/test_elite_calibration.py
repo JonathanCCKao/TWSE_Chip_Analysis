@@ -3463,6 +3463,131 @@ class TestEliteCalibration(unittest.TestCase):
             src_txt = Path(rel).read_text(encoding="utf-8")
             self.assertNotIn("https://fubon-ebrokerdj.fbs.com.tw", src_txt, f"Hardcoded retired URL found in {rel}")
 
+    def test_range_swing_dna_and_60d_box_zones(self) -> None:
+        """驗證低價穩健波段 DNA 濾網與 60D 箱型四段燈號（含破箱防接刀防呆）。"""
+        from src.range_swing import (
+            STYLE_SMALLCAP,
+            STYLE_STEADY,
+            classify_steady_low_price_dna,
+            compute_60d_range_profile,
+        )
+
+        # 1) 2618-like steady low-price stock (large cap, <=100, amp <=3.5%, dt <40%, clean CB, inst bull)
+        dna_ok = classify_steady_low_price_dna(
+            price=47.5, avg_amp_60d=2.1, dt_ratio=24.0,
+            cb_status_code="none", cb_tone="", etf_distorted=False, spo_guard=False,
+            tdcc_tone="neutral", inst_bullish=True, cap_yi=540.0,
+        )
+        self.assertTrue(dna_ok["is_steady_low_price"])
+        self.assertEqual(dna_ok["style_track"], STYLE_STEADY)
+        self.assertEqual(dna_ok["style_badge"], "🛡️低價穩健")
+        self.assertEqual(dna_ok["steady_bonus"], 9.0)  # +6 (20~80) +3 (amp<=2.5)
+
+        # 2) Rejected cases: >100 NTD / amp >3.5% / dt >=40% / CB arbitrage / ETF distorted
+        self.assertFalse(classify_steady_low_price_dna(price=120.0, avg_amp_60d=2.0, inst_bullish=True)["is_steady_low_price"])
+        self.assertFalse(classify_steady_low_price_dna(price=45.0, avg_amp_60d=4.2, inst_bullish=True)["is_steady_low_price"])
+        self.assertFalse(classify_steady_low_price_dna(price=45.0, avg_amp_60d=2.0, dt_ratio=42.0, inst_bullish=True)["is_steady_low_price"])
+        self.assertFalse(classify_steady_low_price_dna(price=45.0, avg_amp_60d=2.0, cb_status_code="arbitrage_pressure", inst_bullish=True)["is_steady_low_price"])
+        self.assertFalse(classify_steady_low_price_dna(price=45.0, avg_amp_60d=2.0, etf_distorted=True, inst_bullish=True)["is_steady_low_price"])
+        small_only = classify_steady_low_price_dna(price=180.0, avg_amp_60d=4.0, cap_yi=20.0, tdcc_tone="solid")
+        self.assertEqual(small_only["style_track"], STYLE_SMALLCAP)
+        self.assertEqual(small_only["style_badge"], "🚀小股本爆發")
+
+        # 3) 60D Box four zones: buy / mid / sell / breakdown_caution
+        base_h = [50.0] * 59
+        base_l = [40.0] * 59
+        base_c = [45.0] * 59
+        rp_buy = compute_60d_range_profile(base_h + [42.0], base_l + [41.0], base_c + [41.5], ma20=44.0, ma60=43.0)
+        self.assertTrue(rp_buy["available"])
+        self.assertEqual(rp_buy["zone_code"], "buy_zone")
+        self.assertIn("🟢下緣低接區", rp_buy["line_compact_text"])
+
+        rp_mid = compute_60d_range_profile(base_h + [46.0], base_l + [44.5], base_c + [45.5], ma20=45.0, ma60=44.0)
+        self.assertEqual(rp_mid["zone_code"], "mid_zone")
+
+        rp_sell = compute_60d_range_profile(base_h + [49.0], base_l + [47.5], base_c + [48.5], ma20=45.0, ma60=44.0)
+        self.assertEqual(rp_sell["zone_code"], "sell_zone")
+        self.assertIn("🔴上緣獲利區", rp_sell["line_compact_text"])
+
+        rp_bad_chip = compute_60d_range_profile(base_h + [41.5], base_l + [40.5], base_c + [41.0], chip_weak=True)
+        self.assertEqual(rp_bad_chip["zone_code"], "breakdown_caution")
+        rp_break = compute_60d_range_profile(base_h + [39.5], base_l + [38.5], base_c + [39.0])
+        self.assertEqual(rp_break["zone_code"], "breakdown_caution")
+
+    def test_watchlist_range_tag_and_dual_track_4tier_selection(self) -> None:
+        """驗證 @range 標籤解析、雙軌 1穩健+1爆發 配額與缺額遞補、及日報 HTML/LINE 渲染。"""
+        import tempfile
+        from src.dynamic_watchlist import select_elite_top_picks, select_screener_top_picks
+        from src.reporter import ChipReporter
+        from src.stock_resolver import load_watchlist, load_watchlist_with_tags
+        from run_postmarket_radar import _build_stock_block, evaluate_postmarket_stock_signal
+
+        # 1) Live watchlist.txt parses 2618 as @range
+        wl_ents = load_watchlist_with_tags("watchlist.txt", mode="daily")
+        by_id = {e["stock_id"]: e for e in wl_ents}
+        self.assertIn("2618", by_id)
+        self.assertTrue(by_id["2618"]["is_range"])
+        self.assertIn("2618", load_watchlist("watchlist.txt", mode="daily"))
+
+        with tempfile.TemporaryDirectory() as td:
+            ep = Path(td) / "elite.json"
+            ep.write_text(json.dumps({
+                "trade_date": "2026-12-31",
+                "champion_3c": [
+                    {"sid": "1111", "name": "飆股甲", "cap_yi": 18.0, "score": 92.0, "action_tone": "strong_buy", "action_label": "建議買入", "is_steady_low_price": False},
+                    {"sid": "2222", "name": "飆股乙", "cap_yi": 22.0, "score": 88.0, "action_tone": "strong_buy", "action_label": "建議買入", "is_steady_low_price": False},
+                    {"sid": "2618", "name": "長榮航", "cap_yi": 540.0, "score": 80.0, "action_tone": "buy_dip", "action_label": "拉回低接", "is_steady_low_price": True, "style_track": "steady_low_price", "style_badge": "🛡️低價穩健"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            t3, _, _ = select_elite_top_picks(elite_json_path=ep, limit=2)
+            self.assertEqual([x["stock_id"] for x in t3], ["2618", "1111"])
+
+            sp = Path(td) / "screener.json"
+            sp.write_text(json.dumps({
+                "tdcc_week": "2026-12-25",
+                "market_is_bull": True,
+                "strict_picks": [
+                    {"stock_id": "3333", "stock_name": "小飆A", "cap_yi": 15.0, "score": 95.0, "is_steady_low_price": False},
+                    {"stock_id": "4444", "stock_name": "小飆B", "cap_yi": 25.0, "score": 90.0, "is_steady_low_price": False},
+                ],
+                "steady_picks": [
+                    {"stock_id": "5555", "stock_name": "穩健甲", "cap_yi": 300.0, "score": 78.0, "steady_bonus": 9.0, "is_steady_low_price": True, "style_track": "steady_low_price", "style_badge": "🛡️低價穩健"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            t4, _, _, _ = select_screener_top_picks(screener_picks_path=sp, limit=2)
+            self.assertEqual([x["stock_id"] for x in t4], ["5555", "3333"])
+
+            # Fallback when steady track is empty -> fills both slots with smallcap momentum
+            sp_fb = Path(td) / "screener_fb.json"
+            sp_fb.write_text(json.dumps({
+                "tdcc_week": "2026-12-25",
+                "market_is_bull": True,
+                "strict_picks": [
+                    {"stock_id": "3333", "stock_name": "小飆A", "cap_yi": 15.0, "score": 95.0},
+                    {"stock_id": "4444", "stock_name": "小飆B", "cap_yi": 25.0, "score": 90.0},
+                ],
+                "steady_picks": [],
+            }, ensure_ascii=False), encoding="utf-8")
+            t4_fb, _, _, _ = select_screener_top_picks(screener_picks_path=sp_fb, limit=2)
+            self.assertEqual([x["stock_id"] for x in t4_fb], ["3333", "4444"])
+
+        # 2) HTML dashboard card & postmarket LINE block show 60D box info
+        sample_rs = {
+            "available": True, "is_steady_low_price": True, "style_badge": "🛡️低價穩健",
+            "box_low_60d": 42.0, "box_high_60d": 48.5, "pos_pct": 92.0, "avg_amp_60d": 2.1,
+            "buy_zone_low": 42.0, "buy_zone_high": 43.95, "sell_zone_low": 46.88, "sell_zone_high": 48.5,
+            "ma20": 45.3, "ma60": 44.7, "zone_code": "sell_zone", "zone_label": "🔴上緣獲利區", "zone_tone": "warn",
+            "line_compact_text": "🔁箱型 42.00~48.50(位階92%)｜🔴上緣獲利區",
+        }
+        rep = ChipReporter(key_path="", ai_policy="local")
+        card_html = rep._build_range_swing_section({"is_range_watch": True, "range_swing": sample_rs})
+        self.assertIn("60D 箱型區間與來回操作儀表", card_html)
+        self.assertIn("🔁常駐區間股", card_html)
+        self.assertIn("🛡️低價穩健", card_html)
+        snap = {"stock_id": "2618", "stock_name": "長榮航", "close": 48.3, "pct": 1.7, "range_swing": sample_rs}
+        blk = _build_stock_block({"stock_id": "2618", "name": "長榮航", "is_range": True}, snap, evaluate_postmarket_stock_signal(snap))
+        self.assertIn("🔁箱型 42.00~48.50(位階92%)｜🔴上緣獲利區", json.dumps(blk, ensure_ascii=False))
+
 
 if __name__ == "__main__":
     unittest.main()

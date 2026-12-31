@@ -942,5 +942,108 @@
         "on_sell_tone": "warn"
       }
     ]
+  },
+  "6235": {
+    "stock_name": "華孚",
+    "dna_label": "19.9億小股本・無CB低融資・冷門小量鎖碼型",
+    "summary_rule": "無CB/無現增/非ETF成分股，但日均量僅約200~320張且60D均振幅約4.1%；歷史爆量紅K(≥1.5x)T+5勝率僅25%嚴禁追高，融資暴增隔日高>收100%。關鍵盯富邦證券（100%純度買底神手）是否續鎖碼、摩根大通（連買+借券空單回補主帥）動向及大摩/美林/富邦-台北賣壓；賣頂訊號出現宜果斷獲利了結70%~100%。",
+    "brokers": [
+      {
+        "broker_name": "富邦證券",
+        "category": "swing_accum",
+        "role": "認證買底神手 × 代操鎖碼",
+        "stats": "1Y買33.0/賣43.9(+32.8%)；12/18單日純買+238張(100%純度)鎖倉未賣",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "核心純多頭買底神手再加碼，若非爆量長紅可留意月線附近低接。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "100%純度鎖碼主帥罕見鬆動出貨！嚴防波段見高轉折，建議果斷獲利了結70%~100%。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "摩根大通",
+        "category": "swing_accum",
+        "role": "連買主力（兼借券回補指標）",
+        "stats": "12/15~12/31連12日零賣超(20D +829 / 60D +1,392 / 120D +2,566)，同步借券賣出由9,559降至7,624張",
+        "min_1d_lots": 30,
+        "min_5d_lots": 100,
+        "on_buy_action": "小摩續吸籌（含空單回補性質）提供紮實下檔支撐，但小量股勿追高，等回測20MA或站穩季線。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "連買主帥翻賣！下檔最大護城河鬆動，建議收緊防守或先減碼保護本金。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "玉山-台中",
+        "category": "swing_accum",
+        "role": "長線純囤貨實戶",
+        "stats": "240D鎖碼純度79.3%（60D +297 / 120D +477），歷史波段勝率92%",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "長線高純度實戶低檔續囤，波段籌碼底氣穩固。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "長線純囤實戶鬆動調節，留意上檔壓力與箱型整理。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "美商高盛",
+        "category": "swing_accum",
+        "role": "外資波段撐盤指標",
+        "stats": "240D純度52.1%（60D +585 / 120D +912），歷史波段勝率85%",
+        "min_1d_lots": 25,
+        "min_5d_lots": 80,
+        "on_buy_action": "外資波段買盤回流，配合小摩/富邦偏多看待。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "外資波段撐盤轉調節，短線反彈續航力恐受限。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "台灣摩根士丹利",
+        "category": "cb_counter",
+        "role": "破線調節指標外資",
+        "stats": "20D賣超第一(-221張)；歷史14次轉折驗證勝率79%",
+        "min_1d_lots": 25,
+        "min_5d_lots": 80,
+        "on_buy_action": "前期最大賣壓來源轉買收手，上檔壓力明顯緩解。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "破線調節外資重啟賣壓，勿急於月線下接刀並嚴防測試季線失敗。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "美林",
+        "category": "cb_counter",
+        "role": "外資壓盤調節指標",
+        "stats": "60D賣超第一(-466張) / 20D -155 / 5D -42",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "長期壓盤外資轉買回補，具止跌正向參考價值。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "主要外資賣方續倒貨，季線反壓區不宜追價。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "富邦-台北",
+        "category": "cb_counter",
+        "role": "地緣高純度調節對手盤",
+        "stats": "5D -54(96%純度) / 20D -119 / 60D -152",
+        "min_1d_lots": 20,
+        "min_5d_lots": 60,
+        "on_buy_action": "地緣調節對手盤罕見轉買，觀察短線供給壓力是否出清。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "地緣分點高純度連續出貨，反彈至季線(29.9~30.5)宜逢高獲利調節。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "凱基-台北",
+        "category": "short_margin",
+        "role": "短線隔日沖／破線調節",
+        "stats": "歷史15次驗證勝率93%（10D +88 / 20D +141）",
+        "min_1d_lots": 25,
+        "min_5d_lots": 75,
+        "on_buy_action": "短線隔日沖席位介入，提防隔日早盤(09:05~09:45)開高震盪勿追高。",
+        "on_buy_tone": "warn",
+        "on_sell_action": "短線浮額退場消化中，觀察月線承接力道。",
+        "on_sell_tone": "info"
+      }
+    ]
   }
 }

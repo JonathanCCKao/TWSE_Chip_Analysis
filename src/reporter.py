@@ -1831,9 +1831,15 @@ class ChipReporter:
                 f' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:700;margin-left:6px;{ct_pill_st}">'
                 f'{lc_52w.get("clean_trend_badge", "")}｜ER {float(lc_52w.get("er_12w") or 0):.2f}・r {float(lc_52w.get("mirror_corr_26w") or 0):+.2f}</span>'
             )
+            v3_pill = (
+                ' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:700;margin-left:6px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">'
+                f'⚡ 低檔4W鏡像轉折（早於12W・等分點確認｜ER4W {float(lc_52w.get("er_4w") or 0):.2f}・前4W {float(lc_52w.get("o400_prev4w") or 0):+.2f}%）</span>'
+                if lc_52w.get("is_v3_turn")
+                else ""
+            )
             lc_banner_html = (
                 f'<div style="margin:6px 0 10px;padding:8px 12px;border-radius:10px;font-size:0.83rem;line-height:1.5;{lc_style_map.get(lc_tone, lc_style_map["neutral"])}">'
-                f'<strong>🔭 52 週集保生命週期：{lc_52w["lifecycle_badge"]}</strong>（{lc_52w["weeks_count"]}W 真實序列）{ct_pill}<br>{lc_52w["summary_desc"]}'
+                f'<strong>🔭 52 週集保生命週期：{lc_52w["lifecycle_badge"]}</strong>（{lc_52w["weeks_count"]}W 真實序列）{ct_pill}{v3_pill}<br>{lc_52w["summary_desc"]}'
                 f'</div>'
             )
 

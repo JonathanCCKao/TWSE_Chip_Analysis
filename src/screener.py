@@ -854,6 +854,7 @@ def screen_52w_tdcc_lifecycle(
     """
     accumulation_list: List[Dict[str, Any]] = []
     divergence_list: List[Dict[str, Any]] = []
+    v3_turn_list: List[Dict[str, Any]] = []
     stage_counts: Dict[str, int] = {
         "stealth_accumulation": 0,
         "locked_markup": 0,
@@ -899,7 +900,9 @@ def screen_52w_tdcc_lifecycle(
         else:
             abstained_count += 1
 
-        if code not in ("stealth_accumulation", "top_divergence") or not lc.get("is_clean_trend"):
+        in_12w_dual = code in ("stealth_accumulation", "top_divergence") and bool(lc.get("is_clean_trend"))
+        in_v3_turn = bool(lc.get("is_v3_turn"))
+        if not (in_12w_dual or in_v3_turn):
             continue
 
         rev_info = (rev_map or {}).get(sid, {})
@@ -918,11 +921,18 @@ def screen_52w_tdcc_lifecycle(
             "holders_now": lc["holders_now"],
             "holders_4w_pct": lc["holders_4w_pct"],
             "holders_12w_pct": lc["holders_12w_pct"],
+            "price_4w_pct": lc["price_4w_pct"],
             "price_12w_pct": lc["price_12w_pct"],
             "price_pos_52w": lc["price_pos_52w"],
             "er_12w": lc["er_12w"],
             "mirror_corr_26w": lc["mirror_corr_26w"],
             "max_1w_share_12w": lc["max_1w_share_12w"],
+            "er_4w": lc["er_4w"],
+            "o400_prev4w": lc["o400_prev4w"],
+            "max_1w_share_4w": lc["max_1w_share_4w"],
+            "is_v3_turn": in_v3_turn,
+            "v3_turn_badge": lc["v3_turn_badge"],
+            "v3_turn_score": lc["v3_turn_score"],
             "is_clean_trend": bool(lc["is_clean_trend"]),
             "clean_trend_badge": lc["clean_trend_badge"],
             "lifecycle_code": code,
@@ -931,13 +941,17 @@ def screen_52w_tdcc_lifecycle(
             "signal_score": lc["signal_score"],
             "weeks_count": lc["weeks_count"],
         }
-        if code == "stealth_accumulation":
-            accumulation_list.append(item)
-        else:
-            divergence_list.append(item)
+        if in_12w_dual:
+            if code == "stealth_accumulation":
+                accumulation_list.append(item)
+            else:
+                divergence_list.append(item)
+        if in_v3_turn:
+            v3_turn_list.append(item)
 
     accumulation_list.sort(key=lambda x: x["signal_score"], reverse=True)
     divergence_list.sort(key=lambda x: x["signal_score"], reverse=True)
+    v3_turn_list.sort(key=lambda x: x["v3_turn_score"], reverse=True)
     return {
         "scanned_count": scanned_count,
         "total_universe": len(universe),
@@ -948,6 +962,8 @@ def screen_52w_tdcc_lifecycle(
         "divergence_list": divergence_list[:top_n],
         "accumulation_total": len(accumulation_list),
         "divergence_total": len(divergence_list),
+        "v3_turn_list": v3_turn_list[:top_n],
+        "v3_turn_total": len(v3_turn_list),
     }
 
 

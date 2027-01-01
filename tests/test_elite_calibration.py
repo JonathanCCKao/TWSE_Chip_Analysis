@@ -3878,6 +3878,105 @@ class TestEliteCalibration(unittest.TestCase):
             )
             self.assertIn("高秩序趨勢股", p_sm.read_text(encoding="utf-8"))
 
+    def test_v3_4w_mirror_inflection_radar(self) -> None:
+        from run_screener import _render_52w_lifecycle_section
+        from src.db import ChipDatabase
+        from src.reporter import ChipReporter
+        from src.screener import screen_52w_tdcc_lifecycle
+        from src.stock_detail_page import generate_fubon_style_detail_page
+        from src.tdcc_protection import evaluate_tdcc_52w_lifecycle
+
+        base = datetime.date(2025, 12, 26)
+        dates = [(base + datetime.timedelta(days=7 * i)).isoformat() for i in range(52)]
+
+        # Case A: Low/mid-range smooth 4W V-turn after steady decline (2327/2376 style)
+        # 12W start & end offset so ER(12W) is low (<0.45), proving V3 catches turns 12W ER misses
+        h_v3 = []
+        h_high = []
+        for i, d in enumerate(dates):
+            if i <= 47:
+                o4 = 74.0 - (12.0 / 47.0) * i
+                hd = 50000 + 500 * i
+                pr_low = 600.0 - (290.0 / 47.0) * i
+                pr_high = 300.0 + (650.0 / 47.0) * i
+            else:
+                k = i - 47
+                o4 = 62.0 + 0.60 * k
+                hd = 73500 - 1200 * k
+                pr_low = 310.0 + 6.25 * k
+                pr_high = 950.0 + 40.0 * k
+            h_v3.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr_low, 2)})
+            h_high.append({"week_date": d, "over_400_ratio": round(o4, 2), "total_holders": int(hd), "close_price": round(pr_high, 2)})
+
+        r_v3 = evaluate_tdcc_52w_lifecycle(h_v3)
+        self.assertTrue(r_v3["available"])
+        self.assertTrue(r_v3["is_v3_turn"])
+        self.assertEqual(r_v3["v3_turn_badge"], "⚡ 低檔4W鏡像轉折")
+        self.assertGreater(r_v3["v3_turn_score"], 50.0)
+        self.assertGreaterEqual(r_v3["er_4w"], 0.70)
+        self.assertLess(r_v3["max_1w_share_4w"], 0.75)
+        self.assertLessEqual(r_v3["o400_prev4w"], 0.0)
+        self.assertLessEqual(r_v3["mirror_corr_26w"], -0.75)
+        self.assertLessEqual(r_v3["price_pos_52w"], 70.0)
+        self.assertFalse(r_v3["is_clean_trend"])
+        self.assertNotEqual(r_v3["lifecycle_code"], "stealth_accumulation")
+
+        # Case B: Same 4W V-turn chips but high-altitude price (price_pos_52w > 70%, 3037 Aug trap)
+        r_high = evaluate_tdcc_52w_lifecycle(h_high)
+        self.assertTrue(r_high["available"])
+        self.assertFalse(r_high["is_v3_turn"])
+        self.assertEqual(r_high["v3_turn_score"], 0.0)
+        self.assertEqual(r_high["v3_turn_badge"], "")
+
+        # Screener isolates V3 into v3_turn_list without polluting 12W dual-board
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            db = ChipDatabase(str(Path(td) / "v3.db"))
+            recs = [{"stock_id": "2327", **r} for r in h_v3] + [{"stock_id": "3037", **r} for r in h_high]
+            db.save_tdcc_weekly_batch(recs)
+            scan = screen_52w_tdcc_lifecycle(
+                db,
+                {"2327": {"stock_name": "國巨"}, "3037": {"stock_name": "欣興"}},
+                {},
+            )
+            self.assertEqual(scan["v3_turn_total"], 1)
+            self.assertEqual([x["stock_id"] for x in scan["v3_turn_list"]], ["2327"])
+            self.assertEqual(scan["accumulation_total"], 0)
+            self.assertEqual(scan["divergence_total"], 0)
+
+            html_sec = _render_52w_lifecycle_section(scan)
+            self.assertIn("低中位階 4W 鏡像轉折觀察池", html_sec)
+            self.assertIn("⚡ 低檔4W轉折 1", html_sec)
+            self.assertIn("2327", html_sec)
+
+        # Reporter & detail page render V3 amber pill
+        disp_v3 = {
+            "date": dates[-1],
+            "over_200_ratio": 70.0, "over_200_diff": 0.6, "over_200_count": 300, "over_200_count_diff": 2,
+            "under_10_ratio": 10.0, "under_10_diff": -0.2, "under_10_count": 9000, "under_10_count_diff": -50,
+            "trend_chart": {
+                "dates": dates[-26:], "over_200_pct": [70.0] * 26, "under_10_pct": [10.0] * 26,
+                "prices": [r["close_price"] for r in h_v3[-26:]], "over_200_cnt": [300] * 26, "under_10_cnt": [9000] * 26,
+                "tiers_pct": [[1.0] * 10 + [5.0, 5.0, 5.0, 5.0, 50.0]] * 26,
+                "total_holders": [r["total_holders"] for r in h_v3[-26:]], "over_400_cnt": [200] * 26, "count_is_estimated": [False] * 26,
+            },
+            "trend_chart_52w": {
+                "dates": dates,
+                "over_400_pct": [r["over_400_ratio"] for r in h_v3],
+                "over_1000_pct": [50.0] * 52,
+                "total_holders": [r["total_holders"] for r in h_v3],
+                "over_400_cnt": [200] * 52,
+                "prices": [r["close_price"] for r in h_v3],
+            },
+        }
+        rep_sec = ChipReporter(key_path="", ai_policy="local")._build_dispersion_section("2327", disp_v3)
+        self.assertIn("⚡ 低檔4W鏡像轉折", rep_sec)
+        with tempfile.TemporaryDirectory() as td:
+            p_v3 = generate_fubon_style_detail_page(
+                "2327", "國巨", [], h_v3[-12:], pd.DataFrame(), Path(td), "w.html", hist_52w=h_v3
+            )
+            self.assertIn("⚡ 低檔4W鏡像轉折", p_v3.read_text(encoding="utf-8"))
+
+
 
 if __name__ == "__main__":
     unittest.main()

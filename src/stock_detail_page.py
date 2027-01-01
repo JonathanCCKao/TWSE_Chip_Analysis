@@ -184,9 +184,15 @@ def generate_fubon_style_detail_page(
             f' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;margin-left:4px;{ct_pill_st}">'
             f'{lifecycle.get("clean_trend_badge", "")}｜ER {float(lifecycle.get("er_12w") or 0):.2f}・r {float(lifecycle.get("mirror_corr_26w") or 0):+.2f}</span>'
         )
+        v3_pill = (
+            ' <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;margin-left:4px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">'
+            f'⚡ 低檔4W鏡像轉折（早於12W・等分點確認｜ER4W {float(lifecycle.get("er_4w") or 0):.2f}・前4W {float(lifecycle.get("o400_prev4w") or 0):+.2f}%）</span>'
+            if lifecycle.get("is_v3_turn")
+            else ""
+        )
         lc_banner_html = (
             f'<div style="margin:8px 16px 0;padding:8px 12px;border-radius:10px;font-size:0.8rem;line-height:1.45;{lc_st}">'
-            f'<strong>{lifecycle["lifecycle_badge"]}</strong>（{lifecycle["weeks_count"]}W 真實序列）{ct_pill}<br>{lifecycle["summary_desc"]}'
+            f'<strong>{lifecycle["lifecycle_badge"]}</strong>（{lifecycle["weeks_count"]}W 真實序列）{ct_pill}{v3_pill}<br>{lifecycle["summary_desc"]}'
             f'</div>'
         )
 

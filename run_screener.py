@@ -430,8 +430,10 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
     lc = lifecycle_scan or {}
     acc_list = lc.get("accumulation_list") or []
     div_list = lc.get("divergence_list") or []
+    v3_list = lc.get("v3_turn_list") or []
+    v3_total = int(lc.get("v3_turn_total") or len(v3_list))
     sc = lc.get("stage_counts") or {}
-    if not lc and not acc_list and not div_list:
+    if not lc and not acc_list and not div_list and not v3_list:
         return ""
 
     def _rows(items: List[Dict[str, Any]], is_acc: bool) -> str:
@@ -473,6 +475,36 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
             """
         return out
 
+    def _v3_rows(items: List[Dict[str, Any]]) -> str:
+        if not items:
+            return '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">本週無觸發「低中位階 4W 鏡像轉折（r≤-0.75・ER4W≥0.70・位階≤70%）」之早期標的</td></tr>'
+        out = ""
+        for idx, it in enumerate(items, 1):
+            mega_pill = (
+                ' <span class="etf-pill" style="background:#ede9fe;color:#6d28d9;border-color:#c4b5fd;">🏛️權值</span>'
+                if it.get("is_mega_cap") else ""
+            )
+            ind_pill = (
+                f' <span class="etf-pill" style="background:#f8fafc;color:#475569;border-color:#cbd5e1;">{it["industry"]}</span>'
+                if it.get("industry") else ""
+            )
+            p4_val = float(it.get("price_4w_pct") or 0)
+            p_cls = "val-red" if p4_val >= 0 else "val-green"
+            cap_val = float(it.get("cap_yi") or 0.0)
+            cap_txt = f"{cap_val:.1f}億" if cap_val > 0 else "—"
+            out += f"""
+            <tr>
+                <td><strong>#{idx}</strong></td>
+                <td><strong>{_stock_link(it['stock_id'], it['stock_name'])}</strong>{mega_pill}{ind_pill}<br><small style="color:#64748b;">股本 {cap_txt} ｜ ER4W {float(it.get('er_4w') or 0):.2f}・r(26W) {float(it.get('mirror_corr_26w') or 0):+.2f}</small></td>
+                <td style="text-align:right;"><strong>{it['price']}</strong><br><small class="{p_cls}">4W {p4_val:+.1f}% ｜ 位階 {float(it.get('price_pos_52w') or 0):.0f}%</small></td>
+                <td style="text-align:right;" class="val-red"><strong>{float(it.get('o400_now') or 0):.2f}%</strong><br><small style="color:#64748b;">4W {float(it.get('o400_4w') or 0):+.2f}% / 前4W {float(it.get('o400_prev4w') or 0):+.2f}%</small></td>
+                <td style="text-align:right;"><strong>{float(it.get('o400_pos_52w') or 0):.0f}%</strong></td>
+                <td style="text-align:right;" class="val-green"><strong>{int(it.get('holders_now') or 0):,}</strong><br><small style="color:#64748b;">4W {float(it.get('holders_4w_pct') or 0):+.1f}% / 12W {float(it.get('holders_12w_pct') or 0):+.1f}%</small></td>
+                <td style="text-align:center;"><span class="score-pill" style="background:#b45309;">{float(it.get('v3_turn_score') or 0):.0f}</span></td>
+            </tr>
+            """
+        return out
+
     return f"""
     <div class="card" style="border-color:#93c5fd;background:#f8fbff;">
         <div class="card-title" style="color:#1e3a8a;">🔭 52 週集保生命週期雙榜（🐟 潛伏吸籌剪刀差 × 🚨 高檔背離逃命警戒｜含台灣50前20大權值股）</div>
@@ -482,6 +514,7 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
                 <span class="etf-pill" style="background:#dcfce7;color:#166534;border-color:#86efac;">✅ 好球帶通過 {int(lc.get('clean_trend_count') or 0)} / {int(lc.get('scanned_count') or 0)}</span>
                 <span class="etf-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">🔇 雜亂棄權 {int(lc.get('abstained_count') or 0)}</span>
                 <span class="etf-pill" style="background:#ecfdf5;color:#047857;border-color:#6ee7b7;">🐟 潛伏吸籌 {sc.get('stealth_accumulation', 0)}</span>
+                <span class="etf-pill" style="background:#fef3c7;color:#b45309;border-color:#fcd34d;">⚡ 低檔4W轉折 {v3_total}</span>
                 <span class="etf-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🚀 高檔鎖碼 {sc.get('locked_markup', 0)}</span>
                 <span class="etf-pill" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;">🚨 高檔背離 {sc.get('top_divergence', 0)}</span>
                 <span class="etf-pill" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;">🧊 空頭派發 {sc.get('bear_distribution', 0)}</span>
@@ -496,10 +529,17 @@ def _render_52w_lifecycle_section(lifecycle_scan: Dict[str, Any] = None) -> str:
             </table>
         </div>
         <div style="font-weight:800;color:#b91c1c;font-size:0.9rem;margin:8px 0 6px;">🚨 高檔背離逃命警戒榜（Top {len(div_list)} / 共 {int(lc.get('divergence_total') or len(div_list))} 檔）— 股價相對高檔 × 大戶倒貨 × 散戶暴增</div>
-        <div class="table-wrap">
+        <div class="table-wrap" style="margin-bottom:14px;">
             <table>
                 <thead><tr><th>名次</th><th>標的 / 屬性</th><th style="text-align:right;">現價 / 12W位階</th><th style="text-align:right;">&gt;400張大戶%</th><th style="text-align:right;">52W分位</th><th style="text-align:right;">總股東人數</th><th style="text-align:center;">警戒強度</th></tr></thead>
                 <tbody>{_rows(div_list, False)}</tbody>
+            </table>
+        </div>
+        <div style="font-weight:800;color:#b45309;font-size:0.9rem;margin:8px 0 6px;">⚡ 低中位階 4W 鏡像轉折觀察池（Top {len(v3_list)} / 共 {v3_total} 檔）— 早期雷達｜303檔實測 T+4W 66.7%・PF 4.45（須等關鍵分點確認再試單，不混入上方 12W 雙榜）</div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>名次</th><th>標的 / 屬性</th><th style="text-align:right;">現價 / 52W位階</th><th style="text-align:right;">&gt;400張大戶%</th><th style="text-align:right;">52W分位</th><th style="text-align:right;">總股東人數</th><th style="text-align:center;">轉折評分</th></tr></thead>
+                <tbody>{_v3_rows(v3_list)}</tbody>
             </table>
         </div>
     </div>
@@ -965,6 +1005,7 @@ def main():
     logger.info(
         f"🔭 [52W Lifecycle] 已掃描 {lifecycle_scan['scanned_count']}/{lifecycle_scan['total_universe']} 檔（含前20大權值）"
         f" | 🐟潛伏吸籌={lifecycle_scan['accumulation_total']} 檔 | 🚨高檔背離={lifecycle_scan['divergence_total']} 檔"
+        f" | ⚡低檔4W轉折={lifecycle_scan.get('v3_turn_total', 0)} 檔"
     )
     wave_movers = select_big_wave_movers(lifecycle_universe, ohlcv_map, top_k=3)
     wave_forensics = analyze_wave_movers(db, wave_movers, ref_date=tdcc_week or ref_trade_date or "")
@@ -993,6 +1034,7 @@ def main():
         + floor_alerts[:10]
         + lifecycle_scan.get("accumulation_list", [])
         + lifecycle_scan.get("divergence_list", [])
+        + lifecycle_scan.get("v3_turn_list", [])
         + wave_forensics.get("rallies", [])
         + wave_forensics.get("selloffs", [])
     ):

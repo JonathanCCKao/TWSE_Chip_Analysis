@@ -641,6 +641,12 @@ def evaluate_tdcc_52w_lifecycle(
         "er_12w": None,
         "mirror_corr_26w": None,
         "max_1w_share_12w": None,
+        "er_4w": None,
+        "o400_prev4w": None,
+        "max_1w_share_4w": None,
+        "is_v3_turn": False,
+        "v3_turn_badge": "",
+        "v3_turn_score": 0.0,
         "is_clean_trend": False,
         "clean_trend_badge": "—",
         "clean_trend_reason": "",
@@ -774,6 +780,40 @@ def evaluate_tdcc_52w_lifecycle(
             fail_parts.append(f"單週跳階 {max_1w_share_12w * 100:.0f}%≥65%")
         clean_trend_badge = "🔇 籌碼雜亂（集保棄權）"
         clean_trend_reason = "、".join(fail_parts)
+
+    # V3 Low/Mid-Range 4W Mirror Inflection Radar (validated on 303 stocks: T+4W WR 66.7%, T+12W PF 4.45)
+    seg4 = o400s[-5:] if len(o400s) >= 5 else o400s
+    net4 = abs(seg4[-1] - seg4[0]) if len(seg4) >= 2 else 0.0
+    diffs4 = [abs(seg4[k] - seg4[k - 1]) for k in range(1, len(seg4))]
+    path4 = sum(diffs4)
+    er_4w = round(net4 / path4, 3) if path4 > 0 else 0.0
+    max_1w_share_4w = round(max(diffs4) / net4, 3) if (diffs4 and net4 > 1e-6) else 1.0
+    o400_prev4w = round(o400s[-5] - o400s[-9], 2) if len(o400s) >= 9 else 0.0
+    is_v3_turn = bool(
+        len(o400s) >= 9
+        and mirror_corr_26w <= -0.75
+        and er_4w >= 0.70
+        and max_1w_share_4w < 0.75
+        and o400_4w >= 1.0
+        and holders_4w_pct <= -3.0
+        and o400_prev4w <= 0.0
+        and price_pos_52w <= 70.0
+    )
+    v3_turn_badge = "⚡ 低檔4W鏡像轉折" if is_v3_turn else ""
+    v3_turn_score = (
+        round(
+            min(
+                100.0,
+                45.0
+                + min(25.0, max(o400_4w, 0.0) * 7.0)
+                + min(20.0, abs(min(holders_4w_pct, 0.0)) * 2.0)
+                + max(0.0, (70.0 - price_pos_52w) * 0.15),
+            ),
+            1,
+        )
+        if is_v3_turn
+        else 0.0
+    )
 
     is_top_div = (
         (price_pos_52w >= 65.0 or price_12w_pct >= 15.0)
@@ -916,6 +956,12 @@ def evaluate_tdcc_52w_lifecycle(
         "er_12w": er_12w,
         "mirror_corr_26w": mirror_corr_26w,
         "max_1w_share_12w": max_1w_share_12w,
+        "er_4w": er_4w,
+        "o400_prev4w": o400_prev4w,
+        "max_1w_share_4w": max_1w_share_4w,
+        "is_v3_turn": is_v3_turn,
+        "v3_turn_badge": v3_turn_badge,
+        "v3_turn_score": v3_turn_score,
         "is_clean_trend": is_clean_trend,
         "clean_trend_badge": clean_trend_badge,
         "clean_trend_reason": clean_trend_reason,

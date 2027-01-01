@@ -2,7 +2,7 @@
   "month": "202701",
   "generated_at": "2027-01-01 21:51",
   "verdict": "FAIL",
-  "emailed": false,
+  "emailed": true,
   "pillars": [
     {
       "name": "單元測試與文件設定一致性守門",

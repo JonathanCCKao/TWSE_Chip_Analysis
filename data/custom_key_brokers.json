@@ -1045,5 +1045,108 @@
         "on_sell_tone": "info"
       }
     ]
+  },
+  "2376": {
+    "stock_name": "技嘉",
+    "dna_label": "無CB・高息ETF對作 ✕ 外資控盤波段股",
+    "summary_rule": "無CB/SPO且融資僅6,349張，主戰場為「外資三駕馬車（大摩/瑞銀/美林）＋高盛 vs. 高息ETF（00919/00929）」。12月中下旬ETF換股被動買盤易撐平集保形成假吸籌失真；真2~3週波段買點須等：(1)大摩止賣＋瑞銀/美林/高盛至少2家同向翻買並搭配借券賣出餘額（48,153張基準）回補，(2)本土區間神手（台新/華南永昌-中正）高純度(>80%)再吃貨。",
+    "brokers": [
+      {
+        "broker_name": "台灣摩根士丹利",
+        "category": "swing_accum",
+        "role": "外資控盤總指揮（7波全勤）",
+        "stats": "W1(+8,342)與W2(+9,818)推升214→399；W3精準賣(-8,441)；W4 11天狂掃+12,303(86%)拉318→397；W5逃頂(-9,547)；W6回補(+9,196)；W7趁ETF反彈賣(-4,987,64%)",
+        "min_1d_lots": 500,
+        "min_5d_lots": 1500,
+        "on_buy_action": "控盤總指揮轉買，若瑞銀/美林/高盛至少1家同向且無ETF換股失真，具2~3週波段啟動參考價值。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "7波全勤總指揮調節！提防反彈受阻或進入波段修正，勿追價並收緊防守。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "新加坡商瑞銀",
+        "category": "swing_accum",
+        "role": "外資趨勢定錨手",
+        "stats": "W1(+7,825)與W4(+4,254,73%)皆同向作多；W3(-3,765)/W5(-1,631)同步逃頂；W6主跌領砸(-9,336)且W7續賣(-2,198,64%)",
+        "min_1d_lots": 400,
+        "min_5d_lots": 1200,
+        "on_buy_action": "長波段外資定錨手止賣翻買，若配合大摩同向與借券賣出下降，中線止跌訊號顯著轉強。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "趨勢賣壓尚未止血，即使投信ETF買超撐盤仍應防退潮後回測支撐，不宜搶接。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "美林",
+        "category": "swing_accum",
+        "role": "外資趨勢定錨手",
+        "stats": "W1大底狂買(+8,303,67%)、W4二波(+3,485,83%)；W5(-2,244)與W6(-2,665)同步轉賣調節",
+        "min_1d_lots": 400,
+        "min_5d_lots": 1200,
+        "on_buy_action": "波段趨勢外資回補，與瑞銀/大摩共振時可提升波段偏多信心。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "趨勢外資持續提款，反彈空間易受季線與外資賣壓壓抑。",
+        "on_sell_tone": "warn"
+      },
+      {
+        "broker_name": "美商高盛",
+        "category": "swing_accum",
+        "role": "外資衝刺點火／反彈壓盤手",
+        "stats": "W4爆發段聯手大摩狂掃+11,200(87%)急攻397；W7 ETF反彈卻成第一大賣超(-5,785,69%)",
+        "min_1d_lots": 400,
+        "min_5d_lots": 1200,
+        "on_buy_action": "爆發點火手進場！留意是否與大摩同步急買發動短波段攻勢。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "衝刺手趁反彈壓盤倒貨（W7賣超第一），上檔賣壓沉重勿急追高。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "台新",
+        "category": "swing_accum",
+        "role": "本土高純度區間神手",
+        "stats": "W3回檔吃貨+5,897(82%)→W4頂點精準全倒-6,182(93%)；W7反彈再賣-1,477(90%)",
+        "min_1d_lots": 300,
+        "min_5d_lots": 1000,
+        "on_buy_action": "本土區間神手高純度低接（歷史純度>80%），若回測月線有守可視為重要波段買點確認。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "區間神手再度高純度(>90%)獲利了結，視為短線波段滿足／反彈近頂警訊！",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "華南永昌-中正",
+        "category": "swing_accum",
+        "role": "本土高純度區間神手",
+        "stats": "W3回檔吃貨+3,184(94%)→W4頂點精準全倒-3,213(98%)，進出節奏極為乾淨",
+        "min_1d_lots": 250,
+        "min_5d_lots": 800,
+        "on_buy_action": "極高純度本土波段實戶再建倉，若與台新同步低接可提高2~3週反彈勝率評估。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "高純度波段實戶反手出清，嚴防短線見高拉回，宜分批獲利了結。",
+        "on_sell_tone": "danger"
+      },
+      {
+        "broker_name": "凱基-台北",
+        "category": "short_margin",
+        "role": "左側吃底／拉高全倒反指標",
+        "stats": "W1買+8,229→W2全倒-8,796；W6買+3,416→W7倒-4,664；常趁反彈大量出貨",
+        "min_1d_lots": 400,
+        "min_5d_lots": 1200,
+        "on_buy_action": "短線左側抄底／隔日沖資金介入，未見外資波段同向買進前勿盲目追價。",
+        "on_buy_tone": "warn",
+        "on_sell_action": "趁反彈大量出貨中，留意短線震盪加劇與開高走低風險。",
+        "on_sell_tone": "info"
+      },
+      {
+        "broker_name": "港商野村",
+        "category": "swing_accum",
+        "role": "外資低檔潛伏波段手",
+        "stats": "W1買+4,109(75%)→W2賣-1,945；W6下跌段再吃貨+4,113(64%)且W7尚未倒貨",
+        "min_1d_lots": 300,
+        "min_5d_lots": 900,
+        "on_buy_action": "外資低檔波段潛伏盤續買，屬W6後少數未反手倒貨之外資，觀察是否獲其他外資呼應。",
+        "on_buy_tone": "bull",
+        "on_sell_action": "低檔潛伏外資開始調節獲利，留意籌碼面支撐轉弱。",
+        "on_sell_tone": "warn"
+      }
+    ]
   }
 }

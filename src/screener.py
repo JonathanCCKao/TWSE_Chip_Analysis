@@ -1847,6 +1847,15 @@ def save_latest_screener_picks(
     )[:6]
     steady_out = [_serialize_screener_pick(it) for it in steady_ranked]
 
+    prev_emailed_week = ""
+    if out_path.exists():
+        try:
+            prev_obj = json.loads(out_path.read_text(encoding="utf-8"))
+            if isinstance(prev_obj, dict):
+                prev_emailed_week = str(prev_obj.get("emailed_tdcc_week") or "").strip()
+        except Exception:
+            prev_emailed_week = ""
+
     payload = {
         "tdcc_week": tdcc_week,
         "max_daily_picks": max_daily_picks,
@@ -1854,6 +1863,8 @@ def save_latest_screener_picks(
         "strict_picks": picks_out,
         "steady_picks": steady_out,
     }
+    if prev_emailed_week:
+        payload["emailed_tdcc_week"] = prev_emailed_week
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return out_path

@@ -1,6 +1,6 @@
 # 台股籌碼分析系統・全景架構與運作圖
 
-> 最後更新：**2027-01-02 00:55 (UTC+8)**（於 52 週集保生命週期雷達新增經 303 檔實證之「⚡ V3 低中位階 4W 鏡像轉折觀察池」：`r(26W)≤-0.75`＋`ER(4W)≥0.70`＋`單週<75%`＋`>400張4W≥+1%`＋`股東4W≤-3%`＋`前4W≤0%`＋`位階≤70%`，作為早期輔助雷達不混入 12W 好球帶雙榜；經回測 A-Turn 4W 翻空誤報過多故明確不設 4W 翻空警報；同步保留好球帶棄權濾網、雙視角圖表、LINE 高檔背離紅字警示與 `tdcc_pattern_stats`）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
+> 最後更新：**2027-01-02 01:20 (UTC+8)**（新增 `src/twse_calendar.py` 統一休市守門與週五休市自動轉跑週報機制：`daily_chip_report.yml` 平日休市／颱風停班自動略過防重複推播，遇週五休市且集保已公布時提前於週五 21:45 產出並寄送週報，週六 10:00 自動去重；同步與 `run_intraday_line.py` 共用單一事實來源）｜ 互動式網頁版：[docs/architecture.html](architecture.html)（[GitHub Pages 線上版](https://jonathancckao.github.io/TWSE_Chip_Analysis/docs/architecture.html)）
 
 本文件以 GitHub 原生 **Mermaid** 圖表呈現系統的資料流、日報／週報交接機制、三合一籌碼干擾防線與自動排程節奏，並已納入專案規則（`.gemini/rules/e2e_verification.md`）與單元測試守門（`test_project_docs_and_configs_stay_consistent`）**持續同步維護**。
 
@@ -141,8 +141,8 @@ flowchart LR
 | **平日 `08:30`** | `intraday_line_alert.yml` | 富邦成交信備援同步 → 美股隔夜／新聞／今日重點 **LINE Flex 雙卡** |
 | **平日 `09:30~12:30`** | `intraday_line_alert.yml` | 3 層即時報價（MIS → 鉅亨網 → 委託簿）＋事件警戒 **LINE Flex 雙卡** |
 | **平日 `13:32`** | `intraday_line_alert.yml` | 當日收盤結算＋均線乖離＋隔日觀察重點 **LINE Flex 雙卡** |
-| **平日 `21:45`** | `daily_chip_report.yml` | `trade_mail_sync` → `run_elite_broker_radar.py` → `run_agent.py`（4 區段，匯出 `latest_daily_radar.json`）→ 寄送 `--mode elite` 專信＋`--mode daily` 專信＋**4 區段盤後 LINE 雙卡雷達** |
-| **每週六 `10:00`** | `daily_chip_report.yml` | **方案 A 整併**：僅執行 `run_screener.py` 潛力股週報 → 寄送 `--mode screener` 專信（不再重複寄自選股週報） |
+| **平日 `21:45`** | `daily_chip_report.yml` | 經 `src/twse_calendar.py` 休市守門（非開盤日靜默略過；週五休市且集保已公布時自動提前轉跑週報）→ 正常開盤日執行 `trade_mail_sync` → `run_elite_broker_radar.py` → `run_agent.py`（4 區段）→ 雙專信＋**4 區段盤後 LINE 雙卡雷達** |
+| **每週六 `10:00`** | `daily_chip_report.yml` | **方案 A 整併**：僅執行 `run_screener.py` 潛力股週報 → 寄送 `--mode screener` 專信（若週五休市已提前寄出且 `emailed_tdcc_week` 相同則自動略過不重複寄） |
 | **每月 `1~7` 日首次** | `daily_chip_report.yml` | 自動執行 `run_elite_broker_calibration.py --monthly-auto` 與 `run_monthly_health_check.py --monthly-auto` 並寄出健檢信 |
 
 ---

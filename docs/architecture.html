@@ -419,7 +419,7 @@
     <div class="wrap">
       <div class="header-top">
         <a class="back-btn" href="../index.html">← 返回戰報總覽</a>
-        <span class="ver-pill">🕒 最後更新：2027-01-02 00:55 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
+        <span class="ver-pill">🕒 最後更新：2027-01-02 01:20 (UTC+8) ｜ 隨程式碼與 CI 自動檢核同步</span>
       </div>
       <h1>🗺️ 台股籌碼分析系統・全景運作架構圖</h1>
       <p>一眼看懂「資料來源 → 週報／神算選股 → 三合一防線 → 4 區段樞紐 → 日報／Email／LINE 雙卡」完整脈絡</p>
@@ -612,13 +612,13 @@
         </div>
         <div class="t-card t-blue">
           <span class="t-time">平日 21:45</span>
-          <h3>盤後主流程</h3>
-          <p>成交信同步 → 策略三神算 → 策略一（4 區段）→ 雙專信＋4 區段盤後 LINE 雙卡雷達。</p>
+          <h3>盤後主流程（含休市守門）</h3>
+          <p><code>src/twse_calendar.py</code> 先檢查證交所休市／颱風停班（平日休市略過；週五休市且集保已公布自動提前轉跑週報）→ 開盤日照常跑成交信、神算、策略一、雙專信與 4 區段盤後 LINE 雷達。</p>
         </div>
         <div class="t-card t-amber">
           <span class="t-time">每週六 10:00</span>
           <h3>潛力股週報＆波段覆盤</h3>
-          <p>方案 A 整併：跑 <code>run_screener.py</code> 產出 <code>latest_screener_picks.json</code>＋大漲／大跌 Top 3 主力覆盤（<code>wave_forensics.py</code>）並寄專信。</p>
+          <p>方案 A 整併：跑 <code>run_screener.py</code> 產出 <code>latest_screener_picks.json</code>＋大漲／大跌 Top 3 主力覆盤（<code>wave_forensics.py</code>）並寄專信（若週五休市已提前寄出則自動去重略過）。</p>
         </div>
         <div class="t-card t-purple">
           <span class="t-time">每月 1~7 日</span>
@@ -770,7 +770,7 @@
   </main>
 
   <footer>
-    🕒 最後更新：2027-01-02 00:55 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
+    🕒 最後更新：2027-01-02 01:20 (UTC+8) ｜ 持續維護說明：本頁已綁定專案規範與 <code>sanity_gate.py</code>（Gate 5/6）／<code>test_project_docs_and_configs_stay_consistent</code> 自動守門 ｜ 另見 <a href="SYSTEM_ARCHITECTURE.md">GitHub Mermaid 文字版文件</a> ｜ <a href="../index.html">返回戰報總覽</a>
   </footer>
 
   <script>

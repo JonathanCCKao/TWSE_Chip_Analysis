@@ -115,93 +115,11 @@ def load_portfolio_config() -> List[Dict[str, Any]]:
     ]
 
 
-def is_twse_official_holiday(today_tw: datetime.date) -> bool:
-    """Check TWSE official holidaySchedule for premarket skip before 09:00 open."""
-    if today_tw.weekday() >= 5:
-        return True
-    url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date={today_tw.year}0101&response=json"
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=5)
-        if r.status_code != 200:
-            return False
-        today_iso = today_tw.isoformat()
-        for row in r.json().get("data", []):
-            if not row or str(row[0]).strip() != today_iso:
-                continue
-            name = str(row[1]) if len(row) > 1 else ""
-            desc = str(row[2]) if len(row) > 2 else ""
-            if "開始交易" in name or "最後交易日" in name:
-                return False
-            combined = f"{name} {desc}"
-            if any(k in combined for k in ("放假", "無交易", "休市", "補假")):
-                return True
-    except Exception as exc:
-        print(f"[WARN] 查詢 TWSE holidaySchedule 略過: {exc}")
-    return False
-
-
-def _parse_taipei_suspension_from_html(
-    html_text: str, today_tw: datetime.date
-) -> Optional[str]:
-    """Parse DGPA nds.html and return Taipei's today work-suspension clause if closed."""
-    if not html_text or "無停班停課訊息" in html_text:
-        return None
-
-    m_tbody = re.search(
-        r"<tbody[^>]*class=[\"']?Table_Body[\"']?[^>]*>(.*?)</tbody>",
-        html_text,
-        flags=re.I | re.S,
-    )
-    body = m_tbody.group(1) if m_tbody else html_text
-
-    today_slash = f"{today_tw.month}/{today_tw.day}"
-    today_zh = f"{today_tw.month}月{today_tw.day}日"
-
-    for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>", body, flags=re.I | re.S):
-        tds = re.findall(r"<td\b[^>]*>(.*?)</td>", tr, flags=re.I | re.S)
-        if len(tds) < 2:
-            continue
-        city = html.unescape(re.sub(r"<[^>]+>", " ", tds[0])).strip()
-        if "臺北市" not in city and "台北市" not in city:
-            continue
-
-        raw_status = re.sub(r"<br\s*/?>|</p>", "\n", tds[1], flags=re.I)
-        status_text = html.unescape(re.sub(r"<[^>]+>", " ", raw_status))
-        for clause in re.split(r"[。\n]+", status_text):
-            c = re.sub(r"\s+", " ", clause).strip()
-            if not c or "停止上班" not in c:
-                continue
-            if "照常上班" in c or "尚未列入" in c:
-                continue
-            if any(
-                ev in c
-                for ev in (
-                    "晚上停止上班",
-                    "晚間停止上班",
-                    "今晚停止上班",
-                    "18:00起停止上班",
-                    "18時起停止上班",
-                )
-            ):
-                continue
-            if ("明天" in c or "明日" in c) and (today_slash not in c and today_zh not in c):
-                continue
-            return c
-    return None
-
-
-def check_taipei_typhoon_closure(today_tw: datetime.date) -> Optional[str]:
-    """Query DGPA natural disaster work-suspension page for Taipei City."""
-    url = "https://www.dgpa.gov.tw/typh/daily/nds.html"
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=6)
-        if r.status_code != 200:
-            return None
-        r.encoding = "utf-8"
-        return _parse_taipei_suspension_from_html(r.text, today_tw)
-    except Exception as exc:
-        print(f"[WARN] 查詢行政院人事行政總處停班課略過: {exc}")
-        return None
+from src.twse_calendar import (
+    check_taipei_typhoon_closure,
+    is_twse_official_holiday,
+    parse_taipei_suspension_from_html as _parse_taipei_suspension_from_html,
+)
 
 
 def fetch_yahoo_quote_and_mas(symbol: str) -> Optional[Dict[str, Any]]:

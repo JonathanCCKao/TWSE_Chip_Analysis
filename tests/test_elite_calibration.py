@@ -3976,6 +3976,115 @@ class TestEliteCalibration(unittest.TestCase):
             )
             self.assertIn("⚡ 低檔4W鏡像轉折", p_v3.read_text(encoding="utf-8"))
 
+    def test_twse_calendar_holiday_guard_and_friday_early_weekly(self) -> None:
+        from src.screener import save_latest_screener_picks
+        from src.twse_calendar import (
+            get_last_emailed_screener_week,
+            mark_screener_emailed,
+            resolve_workflow_dispatch_plan,
+        )
+
+        # 2027 official holidays fixture: New Year (Fri 1/1) + Lunar New Year (2/2~2/10)
+        hols = {
+            datetime.date(2027, 1, 1),
+            datetime.date(2027, 2, 2),
+            datetime.date(2027, 2, 3),
+            datetime.date(2027, 2, 4),
+            datetime.date(2027, 2, 5),
+            datetime.date(2027, 2, 8),
+            datetime.date(2027, 2, 9),
+            datetime.date(2027, 2, 10),
+        }
+        h_fn = lambda d: (d.weekday() >= 5 or d in hols)
+        t_none = lambda _d: None
+
+        # 1) Regular Monday (2027-01-04) daily -> run normally
+        p_mon = resolve_workflow_dispatch_plan(
+            "daily", today_tw=datetime.date(2027, 1, 4),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+        )
+        self.assertEqual(p_mon["effective_mode"], "daily")
+        self.assertFalse(p_mon["should_skip"])
+
+        # 2) Non-Friday holiday (Thu 2027-02-04) daily -> skip silently
+        p_lny = resolve_workflow_dispatch_plan(
+            "daily", today_tw=datetime.date(2027, 2, 4),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+        )
+        self.assertEqual(p_lny["effective_mode"], "skip")
+        self.assertTrue(p_lny["should_skip"])
+
+        # 3) Holiday Friday (2027-01-01) with Mon-Thu open & TDCC 2026-12-31 published -> promote to weekly
+        p_fri = resolve_workflow_dispatch_plan(
+            "daily", today_tw=datetime.date(2027, 1, 1),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+            tdcc_week_fetcher=lambda: "2026-12-31",
+            emailed_week_getter=lambda: "2026-12-24",
+        )
+        self.assertEqual(p_fri["effective_mode"], "weekly")
+        self.assertFalse(p_fri["should_skip"])
+        self.assertTrue(p_fri["promoted_to_weekly"])
+
+        # 4) Saturday (2027-01-02) weekly AFTER Friday already emailed 2026-12-31 -> skip duplicate
+        p_sat_dup = resolve_workflow_dispatch_plan(
+            "weekly", today_tw=datetime.date(2027, 1, 2),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+            tdcc_week_fetcher=lambda: "2026-12-31",
+            emailed_week_getter=lambda: "2026-12-31",
+        )
+        self.assertTrue(p_sat_dup["should_skip"])
+        self.assertEqual(p_sat_dup["effective_mode"], "skip")
+
+        # 5) Saturday (2027-01-02) weekly when Friday email failed -> retry automatically
+        p_sat_retry = resolve_workflow_dispatch_plan(
+            "weekly", today_tw=datetime.date(2027, 1, 2),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+            tdcc_week_fetcher=lambda: "2026-12-31",
+            emailed_week_getter=lambda: "2026-12-24",
+        )
+        self.assertFalse(p_sat_retry["should_skip"])
+        self.assertEqual(p_sat_retry["effective_mode"], "weekly")
+
+        # 6) Full-week holiday Friday (2027-02-05, Mon-Fri all closed) -> skip
+        p_full_hol_fri = resolve_workflow_dispatch_plan(
+            "daily", today_tw=datetime.date(2027, 2, 5),
+            holiday_checker=lambda d: True, typhoon_checker=t_none,
+            tdcc_week_fetcher=lambda: "2027-02-01",
+            emailed_week_getter=lambda: "2027-01-29",
+        )
+        self.assertTrue(p_full_hol_fri["should_skip"])
+
+        # 7) force=True or explicit stock_arg bypasses holiday guard
+        p_force = resolve_workflow_dispatch_plan(
+            "daily", force=True, today_tw=datetime.date(2027, 1, 1),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+        )
+        self.assertFalse(p_force["should_skip"])
+        self.assertEqual(p_force["effective_mode"], "daily")
+        p_stock = resolve_workflow_dispatch_plan(
+            "daily", stock_arg="2376", today_tw=datetime.date(2027, 1, 1),
+            holiday_checker=h_fn, typhoon_checker=t_none,
+        )
+        self.assertFalse(p_stock["should_skip"])
+        self.assertEqual(p_stock["effective_mode"], "daily")
+
+        # 8) emailed_tdcc_week round-trips and survives save_latest_screener_picks
+        with tempfile.TemporaryDirectory() as td:
+            picks_p = Path(td) / "latest_screener_picks.json"
+            save_latest_screener_picks("2026-12-31", [], out_path=picks_p, market_is_bull=True)
+            self.assertEqual(get_last_emailed_screener_week(picks_p), "")
+            self.assertEqual(mark_screener_emailed(picks_p), "2026-12-31")
+            self.assertEqual(get_last_emailed_screener_week(picks_p), "2026-12-31")
+            save_latest_screener_picks("2027-01-08", [], out_path=picks_p, market_is_bull=True)
+            self.assertEqual(get_last_emailed_screener_week(picks_p), "2026-12-31")
+
+        # 9) Workflow YAML wires the guard and idempotent marker properly
+        yml = (PROJECT_ROOT / ".github" / "workflows" / "daily_chip_report.yml").read_text(encoding="utf-8")
+        self.assertIn("--resolve-github-outputs", yml)
+        self.assertIn("--mark-screener-emailed", yml)
+        self.assertIn("should_skip != 'true'", yml)
+
+
 
 
 if __name__ == "__main__":

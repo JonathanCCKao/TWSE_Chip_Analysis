@@ -1,0 +1,1037 @@
+{
+  "generated_at": "2027-01-02 10:12",
+  "ref_date": "2026-12-31",
+  "rallies": [
+    {
+      "stock_id": "3529",
+      "stock_name": "力旺",
+      "etfs": [
+        {
+          "code": "00406A",
+          "name": "主動中信台灣收益",
+          "weight": 1.05
+        },
+        {
+          "code": "00991A",
+          "name": "主動復華未來50",
+          "weight": 3.35
+        },
+        {
+          "code": "00982A",
+          "name": "主動群益台灣強棒",
+          "weight": 0.01
+        },
+        {
+          "code": "00400A",
+          "name": "主動國泰動能高息",
+          "weight": 3.13
+        },
+        {
+          "code": "00980A",
+          "name": "主動野村臺灣優選",
+          "weight": 1.06
+        }
+      ],
+      "direction": "rally",
+      "window_days": 20,
+      "wave_ret_pct": 85.94,
+      "ret_5d": 6.61,
+      "ret_10d": 14.63,
+      "ret_20d": 85.94,
+      "price": 4035.0,
+      "ma20": 3406.0,
+      "vol_20d_avg": 1736.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "新竹",
+      "driver_tags": [
+        "🔄主力波段換手"
+      ],
+      "pattern_label": "🔄主力波段換手",
+      "pioneer_brokers": [
+        {
+          "broker_name": "富邦證券",
+          "net_shares": 493,
+          "buy_shares": 665,
+          "sell_shares": 172,
+          "purity_pct": 79.5,
+          "continued_in_wave": false
+        },
+        {
+          "broker_name": "元大證券",
+          "net_shares": 138,
+          "buy_shares": 1426,
+          "sell_shares": 1288,
+          "purity_pct": 52.5,
+          "continued_in_wave": true
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "美林",
+          "net_shares": 546,
+          "buy_shares": 1159,
+          "sell_shares": 613,
+          "purity_pct": 65.4,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "富邦-公益",
+          "net_shares": 341,
+          "buy_shares": 358,
+          "sell_shares": 17,
+          "purity_pct": 95.5,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "大和國泰",
+          "net_shares": 322,
+          "buy_shares": 386,
+          "sell_shares": 64,
+          "purity_pct": 85.8,
+          "is_geo": false,
+          "is_pioneer": false
+        }
+      ],
+      "counter_brokers": [
+        {
+          "broker_name": "富邦證券",
+          "net_shares": 1470,
+          "buy_shares": 1342,
+          "sell_shares": 2812,
+          "purity_pct": 67.7
+        },
+        {
+          "broker_name": "新光",
+          "net_shares": 362,
+          "buy_shares": 294,
+          "sell_shares": 656,
+          "purity_pct": 69.1
+        }
+      ],
+      "broker_proposals": [
+        {
+          "stock_id": "3529",
+          "stock_name": "力旺",
+          "broker_name": "富邦-公益",
+          "direction": "rally",
+          "suggested_role": "swing_accum",
+          "net_shares": 341,
+          "purity_pct": 95.5,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": 85.94,
+          "pattern_label": "🔄主力波段換手",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "3529",
+          "stock_name": "力旺",
+          "broker_name": "大和國泰",
+          "direction": "rally",
+          "suggested_role": "swing_accum",
+          "net_shares": 322,
+          "purity_pct": 85.8,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": 85.94,
+          "pattern_label": "🔄主力波段換手",
+          "review_status": "pending_user_approval"
+        }
+      ],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "neutral",
+        "pre_stage_badge": "⚪ 中性整理",
+        "pre_o400_4w": -0.51,
+        "pre_o400_12w": -0.67,
+        "pre_o400_pos_52w": 85.0,
+        "pre_holders_4w_pct": 3.6,
+        "pre_holders_12w_pct": 22.5,
+        "pre_price_12w_pct": -21.8,
+        "pre_price_pos_52w": 12.3,
+        "now_stage_code": "neutral",
+        "now_stage_badge": "⚪ 中性整理",
+        "lead_tag": "⚡ 無集保前兆（突發／題材驅動）",
+        "hit_expected": false
+      }
+    },
+    {
+      "stock_id": "3596",
+      "stock_name": "智易",
+      "etfs": [
+        {
+          "code": "00400A",
+          "name": "主動國泰動能高息",
+          "weight": 1.03
+        },
+        {
+          "code": "00713",
+          "name": "元大台灣高息低波",
+          "weight": 1.97
+        },
+        {
+          "code": "00929",
+          "name": "復華台灣科技優息",
+          "weight": 0.27
+        }
+      ],
+      "direction": "rally",
+      "window_days": 20,
+      "wave_ret_pct": 64.36,
+      "ret_5d": 8.65,
+      "ret_10d": 55.33,
+      "ret_20d": 64.36,
+      "price": 226.0,
+      "ma20": 167.32,
+      "vol_20d_avg": 5638.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "新竹",
+      "driver_tags": [
+        "🚫ETF剔除賣壓",
+        "🚗主力借資鎖倉",
+        "🏦投信主導"
+      ],
+      "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+      "pioneer_brokers": [
+        {
+          "broker_name": "合庫證券",
+          "net_shares": 882,
+          "buy_shares": 897,
+          "sell_shares": 15,
+          "purity_pct": 98.4,
+          "continued_in_wave": true
+        },
+        {
+          "broker_name": "(牛牛牛)亞證券",
+          "net_shares": 551,
+          "buy_shares": 551,
+          "sell_shares": 0,
+          "purity_pct": 100.0,
+          "continued_in_wave": false
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "富邦證券",
+          "net_shares": 3913,
+          "buy_shares": 4699,
+          "sell_shares": 786,
+          "purity_pct": 85.7,
+          "is_geo": false,
+          "is_pioneer": true
+        },
+        {
+          "broker_name": "凱基",
+          "net_shares": 1910,
+          "buy_shares": 2233,
+          "sell_shares": 323,
+          "purity_pct": 87.4,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "合庫證券",
+          "net_shares": 1013,
+          "buy_shares": 1130,
+          "sell_shares": 117,
+          "purity_pct": 90.6,
+          "is_geo": false,
+          "is_pioneer": true
+        }
+      ],
+      "counter_brokers": [
+        {
+          "broker_name": "永豐金-竹科",
+          "net_shares": 929,
+          "buy_shares": 88,
+          "sell_shares": 1017,
+          "purity_pct": 92.0
+        },
+        {
+          "broker_name": "凱基-台北",
+          "net_shares": 879,
+          "buy_shares": 5225,
+          "sell_shares": 6104,
+          "purity_pct": 53.9
+        }
+      ],
+      "broker_proposals": [
+        {
+          "stock_id": "3596",
+          "stock_name": "智易",
+          "broker_name": "富邦證券",
+          "direction": "rally",
+          "suggested_role": "swing_accum",
+          "net_shares": 3913,
+          "purity_pct": 85.7,
+          "is_pioneer": true,
+          "is_geo": false,
+          "wave_ret_pct": 64.36,
+          "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "3596",
+          "stock_name": "智易",
+          "broker_name": "凱基",
+          "direction": "rally",
+          "suggested_role": "swing_accum",
+          "net_shares": 1910,
+          "purity_pct": 87.4,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": 64.36,
+          "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "3596",
+          "stock_name": "智易",
+          "broker_name": "合庫證券",
+          "direction": "rally",
+          "suggested_role": "swing_accum",
+          "net_shares": 1013,
+          "purity_pct": 90.6,
+          "is_pioneer": true,
+          "is_geo": false,
+          "wave_ret_pct": 64.36,
+          "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+          "review_status": "pending_user_approval"
+        }
+      ],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "bear_distribution",
+        "pre_stage_badge": "🧊 空頭派發／冬眠",
+        "pre_o400_4w": -0.69,
+        "pre_o400_12w": -1.67,
+        "pre_o400_pos_52w": 6.3,
+        "pre_holders_4w_pct": 0.5,
+        "pre_holders_12w_pct": 4.5,
+        "pre_price_12w_pct": 0.0,
+        "pre_price_pos_52w": 50.0,
+        "now_stage_code": "noisy_abstain",
+        "now_stage_badge": "🔇 籌碼雜亂（集保棄權）",
+        "lead_tag": "⚡ 無集保前兆（突發／題材驅動）",
+        "hit_expected": false
+      }
+    },
+    {
+      "stock_id": "6166",
+      "stock_name": "凌華",
+      "etfs": [
+        {
+          "code": "00733",
+          "name": "富邦臺灣中小",
+          "weight": 1.45
+        }
+      ],
+      "direction": "rally",
+      "window_days": 20,
+      "wave_ret_pct": 52.58,
+      "ret_5d": 6.51,
+      "ret_10d": 32.38,
+      "ret_20d": 52.58,
+      "price": 139.0,
+      "ma20": 115.95,
+      "vol_20d_avg": 5363.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "桃園",
+      "driver_tags": [
+        "🔄主力波段換手"
+      ],
+      "pattern_label": "🔄主力波段換手",
+      "pioneer_brokers": [
+        {
+          "broker_name": "美商高盛",
+          "net_shares": 1084,
+          "buy_shares": 1833,
+          "sell_shares": 749,
+          "purity_pct": 71.0,
+          "continued_in_wave": true
+        },
+        {
+          "broker_name": "玉山-新莊",
+          "net_shares": 362,
+          "buy_shares": 419,
+          "sell_shares": 57,
+          "purity_pct": 88.0,
+          "continued_in_wave": false
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "摩根大通",
+          "net_shares": 1132,
+          "buy_shares": 2377,
+          "sell_shares": 1245,
+          "purity_pct": 65.6,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "凱基-信義",
+          "net_shares": 255,
+          "buy_shares": 529,
+          "sell_shares": 274,
+          "purity_pct": 65.9,
+          "is_geo": false,
+          "is_pioneer": false
+        }
+      ],
+      "counter_brokers": [
+        {
+          "broker_name": "凱基-台北",
+          "net_shares": 1459,
+          "buy_shares": 5506,
+          "sell_shares": 6965,
+          "purity_pct": 55.8
+        },
+        {
+          "broker_name": "玉山-新莊",
+          "net_shares": 1181,
+          "buy_shares": 97,
+          "sell_shares": 1278,
+          "purity_pct": 92.9
+        }
+      ],
+      "broker_proposals": [],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "bear_distribution",
+        "pre_stage_badge": "🧊 空頭派發／冬眠",
+        "pre_o400_4w": 0.77,
+        "pre_o400_12w": -0.93,
+        "pre_o400_pos_52w": 21.5,
+        "pre_holders_4w_pct": -3.2,
+        "pre_holders_12w_pct": -4.4,
+        "pre_price_12w_pct": -33.7,
+        "pre_price_pos_52w": 21.5,
+        "now_stage_code": "neutral",
+        "now_stage_badge": "⚪ 中性整理",
+        "lead_tag": "📈 4W大戶先偷買",
+        "hit_expected": true
+      }
+    }
+  ],
+  "selloffs": [
+    {
+      "stock_id": "6715",
+      "stock_name": "嘉基",
+      "etfs": [
+        {
+          "code": "00406A",
+          "name": "主動中信台灣收益",
+          "weight": 0.02
+        }
+      ],
+      "direction": "selloff",
+      "window_days": 20,
+      "wave_ret_pct": -44.57,
+      "ret_5d": -2.25,
+      "ret_10d": -19.68,
+      "ret_20d": -44.57,
+      "price": 173.5,
+      "ma20": 224.8,
+      "vol_20d_avg": 903.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "新北",
+      "driver_tags": [
+        "💥法人倒貨"
+      ],
+      "pattern_label": "💥法人倒貨",
+      "pioneer_brokers": [
+        {
+          "broker_name": "國票-安和",
+          "net_shares": 148,
+          "buy_shares": 12,
+          "sell_shares": 160,
+          "purity_pct": 93.0,
+          "continued_in_wave": false
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "華南永昌",
+          "net_shares": 1053,
+          "buy_shares": 23,
+          "sell_shares": 1076,
+          "purity_pct": 97.9,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "兆豐證券",
+          "net_shares": 684,
+          "buy_shares": 1,
+          "sell_shares": 685,
+          "purity_pct": 99.9,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "永豐金證券",
+          "net_shares": 655,
+          "buy_shares": 118,
+          "sell_shares": 773,
+          "purity_pct": 86.8,
+          "is_geo": false,
+          "is_pioneer": false
+        }
+      ],
+      "counter_brokers": [
+        {
+          "broker_name": "新加坡商瑞銀",
+          "net_shares": 779,
+          "buy_shares": 1309,
+          "sell_shares": 530,
+          "purity_pct": 71.2
+        }
+      ],
+      "broker_proposals": [
+        {
+          "stock_id": "6715",
+          "stock_name": "嘉基",
+          "broker_name": "華南永昌",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 1053,
+          "purity_pct": 97.9,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -44.57,
+          "pattern_label": "💥法人倒貨",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "6715",
+          "stock_name": "嘉基",
+          "broker_name": "兆豐證券",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 684,
+          "purity_pct": 99.9,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -44.57,
+          "pattern_label": "💥法人倒貨",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "6715",
+          "stock_name": "嘉基",
+          "broker_name": "永豐金證券",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 655,
+          "purity_pct": 86.8,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -44.57,
+          "pattern_label": "💥法人倒貨",
+          "review_status": "pending_user_approval"
+        }
+      ],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "neutral",
+        "pre_stage_badge": "⚪ 中性整理",
+        "pre_o400_4w": 1.76,
+        "pre_o400_12w": 1.75,
+        "pre_o400_pos_52w": 82.7,
+        "pre_holders_4w_pct": 6.0,
+        "pre_holders_12w_pct": -1.9,
+        "pre_price_12w_pct": -12.7,
+        "pre_price_pos_52w": 44.9,
+        "now_stage_code": "neutral",
+        "now_stage_badge": "⚪ 中性整理",
+        "lead_tag": "⚡ 無集保前兆（突發／消息面殺盤）",
+        "hit_expected": false
+      }
+    },
+    {
+      "stock_id": "6510",
+      "stock_name": "精測",
+      "etfs": [
+        {
+          "code": "00981A",
+          "name": "主動統一台股增長",
+          "weight": 0.34
+        },
+        {
+          "code": "00406A",
+          "name": "主動中信台灣收益",
+          "weight": 0.49
+        }
+      ],
+      "direction": "selloff",
+      "window_days": 20,
+      "wave_ret_pct": -36.85,
+      "ret_5d": -0.58,
+      "ret_10d": -19.19,
+      "ret_20d": -36.85,
+      "price": 1705.0,
+      "ma20": 2077.25,
+      "vol_20d_avg": 669.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "桃園",
+      "driver_tags": [
+        "🚫ETF剔除賣壓"
+      ],
+      "pattern_label": "🚫ETF剔除賣壓",
+      "pioneer_brokers": [
+        {
+          "broker_name": "富邦證券",
+          "net_shares": 160,
+          "buy_shares": 161,
+          "sell_shares": 321,
+          "purity_pct": 66.6,
+          "continued_in_wave": true
+        },
+        {
+          "broker_name": "中國信託",
+          "net_shares": 103,
+          "buy_shares": 33,
+          "sell_shares": 136,
+          "purity_pct": 80.5,
+          "continued_in_wave": false
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "富邦證券",
+          "net_shares": 567,
+          "buy_shares": 61,
+          "sell_shares": 628,
+          "purity_pct": 91.1,
+          "is_geo": false,
+          "is_pioneer": true
+        },
+        {
+          "broker_name": "國票-敦北法人",
+          "net_shares": 310,
+          "buy_shares": 52,
+          "sell_shares": 362,
+          "purity_pct": 87.4,
+          "is_geo": false,
+          "is_pioneer": false
+        },
+        {
+          "broker_name": "永豐金-匯立",
+          "net_shares": 258,
+          "buy_shares": 0,
+          "sell_shares": 258,
+          "purity_pct": 100.0,
+          "is_geo": false,
+          "is_pioneer": false
+        }
+      ],
+      "counter_brokers": [],
+      "broker_proposals": [
+        {
+          "stock_id": "6510",
+          "stock_name": "精測",
+          "broker_name": "富邦證券",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 567,
+          "purity_pct": 91.1,
+          "is_pioneer": true,
+          "is_geo": false,
+          "wave_ret_pct": -36.85,
+          "pattern_label": "🚫ETF剔除賣壓",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "6510",
+          "stock_name": "精測",
+          "broker_name": "國票-敦北法人",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 310,
+          "purity_pct": 87.4,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -36.85,
+          "pattern_label": "🚫ETF剔除賣壓",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "6510",
+          "stock_name": "精測",
+          "broker_name": "永豐金-匯立",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 258,
+          "purity_pct": 100.0,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -36.85,
+          "pattern_label": "🚫ETF剔除賣壓",
+          "review_status": "pending_user_approval"
+        }
+      ],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "neutral",
+        "pre_stage_badge": "⚪ 中性整理",
+        "pre_o400_4w": 1.34,
+        "pre_o400_12w": 2.8,
+        "pre_o400_pos_52w": 65.7,
+        "pre_holders_4w_pct": -12.4,
+        "pre_holders_12w_pct": 25.8,
+        "pre_price_12w_pct": -29.3,
+        "pre_price_pos_52w": 10.3,
+        "now_stage_code": "neutral",
+        "now_stage_badge": "⚪ 中性整理",
+        "lead_tag": "⚡ 無集保前兆（突發／消息面殺盤）",
+        "hit_expected": false
+      }
+    },
+    {
+      "stock_id": "4958",
+      "stock_name": "臻鼎-KY",
+      "etfs": [
+        {
+          "code": "00982A",
+          "name": "主動群益台灣強棒",
+          "weight": 0.37
+        },
+        {
+          "code": "00984A",
+          "name": "主動安聯台灣高息",
+          "weight": 0.42
+        }
+      ],
+      "direction": "selloff",
+      "window_days": 20,
+      "wave_ret_pct": -34.19,
+      "ret_5d": 3.07,
+      "ret_10d": -5.62,
+      "ret_20d": -34.19,
+      "price": 268.5,
+      "ma20": 308.95,
+      "vol_20d_avg": 19572.0,
+      "wave_start_date": "2026-12-02",
+      "wave_end_date": "2026-12-31",
+      "pre_start_date": "2026-11-18",
+      "company_city": "桃園",
+      "driver_tags": [
+        "🚫ETF剔除賣壓",
+        "💥法人倒貨",
+        "⚠️散戶接刀"
+      ],
+      "pattern_label": "🚫ETF剔除賣壓 · 💥法人倒貨 · ⚠️散戶接刀",
+      "pioneer_brokers": [
+        {
+          "broker_name": "凱基",
+          "net_shares": 1433,
+          "buy_shares": 1065,
+          "sell_shares": 2498,
+          "purity_pct": 70.1,
+          "continued_in_wave": true
+        },
+        {
+          "broker_name": "台新",
+          "net_shares": 1167,
+          "buy_shares": 1474,
+          "sell_shares": 2641,
+          "purity_pct": 64.2,
+          "continued_in_wave": true
+        }
+      ],
+      "persistent_brokers": [
+        {
+          "broker_name": "凱基",
+          "net_shares": 6592,
+          "buy_shares": 922,
+          "sell_shares": 7514,
+          "purity_pct": 89.1,
+          "is_geo": false,
+          "is_pioneer": true
+        },
+        {
+          "broker_name": "台新",
+          "net_shares": 5225,
+          "buy_shares": 2691,
+          "sell_shares": 7916,
+          "purity_pct": 74.6,
+          "is_geo": false,
+          "is_pioneer": true
+        },
+        {
+          "broker_name": "國票-敦北法人",
+          "net_shares": 4954,
+          "buy_shares": 308,
+          "sell_shares": 5262,
+          "purity_pct": 94.5,
+          "is_geo": false,
+          "is_pioneer": false
+        }
+      ],
+      "counter_brokers": [
+        {
+          "broker_name": "第一金",
+          "net_shares": 2560,
+          "buy_shares": 2949,
+          "sell_shares": 389,
+          "purity_pct": 88.3
+        }
+      ],
+      "broker_proposals": [
+        {
+          "stock_id": "4958",
+          "stock_name": "臻鼎-KY",
+          "broker_name": "凱基",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 6592,
+          "purity_pct": 89.1,
+          "is_pioneer": true,
+          "is_geo": false,
+          "wave_ret_pct": -34.19,
+          "pattern_label": "🚫ETF剔除賣壓 · 💥法人倒貨 · ⚠️散戶接刀",
+          "review_status": "pending_user_approval"
+        },
+        {
+          "stock_id": "4958",
+          "stock_name": "臻鼎-KY",
+          "broker_name": "國票-敦北法人",
+          "direction": "selloff",
+          "suggested_role": "cb_counter",
+          "net_shares": 4954,
+          "purity_pct": 94.5,
+          "is_pioneer": false,
+          "is_geo": false,
+          "wave_ret_pct": -34.19,
+          "pattern_label": "🚫ETF剔除賣壓 · 💥法人倒貨 · ⚠️散戶接刀",
+          "review_status": "pending_user_approval"
+        }
+      ],
+      "tdcc_pre_wave": {
+        "available": true,
+        "wave_start_date": "2026-12-02",
+        "pre_week_date": "2026-11-27",
+        "pre_stage_code": "bear_distribution",
+        "pre_stage_badge": "🧊 空頭派發／冬眠",
+        "pre_o400_4w": -1.51,
+        "pre_o400_12w": -0.34,
+        "pre_o400_pos_52w": 3.9,
+        "pre_holders_4w_pct": 5.3,
+        "pre_holders_12w_pct": 0.5,
+        "pre_price_12w_pct": -25.2,
+        "pre_price_pos_52w": 41.1,
+        "now_stage_code": "bear_distribution",
+        "now_stage_badge": "🧊 空頭派發／冬眠",
+        "lead_tag": "🧊 空頭派發延續型",
+        "hit_expected": true
+      }
+    }
+  ],
+  "broker_proposals": [
+    {
+      "stock_id": "3529",
+      "stock_name": "力旺",
+      "broker_name": "富邦-公益",
+      "direction": "rally",
+      "suggested_role": "swing_accum",
+      "net_shares": 341,
+      "purity_pct": 95.5,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": 85.94,
+      "pattern_label": "🔄主力波段換手",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "3529",
+      "stock_name": "力旺",
+      "broker_name": "大和國泰",
+      "direction": "rally",
+      "suggested_role": "swing_accum",
+      "net_shares": 322,
+      "purity_pct": 85.8,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": 85.94,
+      "pattern_label": "🔄主力波段換手",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "3596",
+      "stock_name": "智易",
+      "broker_name": "富邦證券",
+      "direction": "rally",
+      "suggested_role": "swing_accum",
+      "net_shares": 3913,
+      "purity_pct": 85.7,
+      "is_pioneer": true,
+      "is_geo": false,
+      "wave_ret_pct": 64.36,
+      "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "3596",
+      "stock_name": "智易",
+      "broker_name": "凱基",
+      "direction": "rally",
+      "suggested_role": "swing_accum",
+      "net_shares": 1910,
+      "purity_pct": 87.4,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": 64.36,
+      "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "3596",
+      "stock_name": "智易",
+      "broker_name": "合庫證券",
+      "direction": "rally",
+      "suggested_role": "swing_accum",
+      "net_shares": 1013,
+      "purity_pct": 90.6,
+      "is_pioneer": true,
+      "is_geo": false,
+      "wave_ret_pct": 64.36,
+      "pattern_label": "🚫ETF剔除賣壓 · 🚗主力借資鎖倉 · 🏦投信主導",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6715",
+      "stock_name": "嘉基",
+      "broker_name": "華南永昌",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 1053,
+      "purity_pct": 97.9,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -44.57,
+      "pattern_label": "💥法人倒貨",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6715",
+      "stock_name": "嘉基",
+      "broker_name": "兆豐證券",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 684,
+      "purity_pct": 99.9,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -44.57,
+      "pattern_label": "💥法人倒貨",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6715",
+      "stock_name": "嘉基",
+      "broker_name": "永豐金證券",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 655,
+      "purity_pct": 86.8,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -44.57,
+      "pattern_label": "💥法人倒貨",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6510",
+      "stock_name": "精測",
+      "broker_name": "富邦證券",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 567,
+      "purity_pct": 91.1,
+      "is_pioneer": true,
+      "is_geo": false,
+      "wave_ret_pct": -36.85,
+      "pattern_label": "🚫ETF剔除賣壓",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6510",
+      "stock_name": "精測",
+      "broker_name": "國票-敦北法人",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 310,
+      "purity_pct": 87.4,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -36.85,
+      "pattern_label": "🚫ETF剔除賣壓",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "6510",
+      "stock_name": "精測",
+      "broker_name": "永豐金-匯立",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 258,
+      "purity_pct": 100.0,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -36.85,
+      "pattern_label": "🚫ETF剔除賣壓",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "4958",
+      "stock_name": "臻鼎-KY",
+      "broker_name": "凱基",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 6592,
+      "purity_pct": 89.1,
+      "is_pioneer": true,
+      "is_geo": false,
+      "wave_ret_pct": -34.19,
+      "pattern_label": "🚫ETF剔除賣壓 · 💥法人倒貨 · ⚠️散戶接刀",
+      "review_status": "pending_user_approval"
+    },
+    {
+      "stock_id": "4958",
+      "stock_name": "臻鼎-KY",
+      "broker_name": "國票-敦北法人",
+      "direction": "selloff",
+      "suggested_role": "cb_counter",
+      "net_shares": 4954,
+      "purity_pct": 94.5,
+      "is_pioneer": false,
+      "is_geo": false,
+      "wave_ret_pct": -34.19,
+      "pattern_label": "🚫ETF剔除賣壓 · 💥法人倒貨 · ⚠️散戶接刀",
+      "review_status": "pending_user_approval"
+    }
+  ]
+}
